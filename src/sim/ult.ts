@@ -336,6 +336,7 @@ const POWERS: Record<UltKind, Power> = {
       c.speed = u.hit ? 340 : 150;
       if (!u.hit) c.ab = 0;
       c.vel.copy(c.fwd).multiplyScalar(c.speed);
+      c.pos.y = Math.max(c.pos.y, Math.max(0, d.terrain.heightAt(c.pos.x, c.pos.z)) + 25);
     },
   },
 

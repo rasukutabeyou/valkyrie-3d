@@ -1,8 +1,11 @@
 import { Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
+import { OPPONENTS } from '../src/data/opponents';
 import { baseBuild, computeBuild, DEFAULT_LOADOUT, modsOf, partById, PARTS, type Loadout } from '../src/data/parts';
+import { STAGES } from '../src/data/stages';
 import { Aircraft, neutralInput, type ControlInput } from '../src/sim/aircraft';
 import type { DuelEvent } from '../src/sim/duel';
+import { FlightSession } from '../src/sim/session';
 import { MOVES } from '../tools/chase';
 import { range } from '../tools/arms';
 
@@ -450,6 +453,24 @@ describe('ULT', () => {
     expect(x.d.ult.flying).toBe(true);
     x.d.damage(x.d.player, 90, new Vector3(), 'missile', x.events);
     expect(x.d.player.hp).toBe(100);
+  });
+  it('神鳥: 島や空母へ突っ込んでも墜ちない。出てきたところも、地面の中ではない', () => {
+    for (const stage of STAGES) for (let seed = 1; seed <= 12; seed++) {
+      const s = new FlightSession(stage, computeBuild({ ...DEFAULT_LOADOUT, ult: 'ult-bird' }), { assist: true, sensitivity: 1, aimAssist: 1 }, { smoke: 0, booster: 0 }, { ...OPPONENTS[0], hp: 1e6, missiles: 0 }, seed);
+      s.skipLaunch();
+      s.update(neutralInput(), DT);
+      const d = s.duel!, a = (seed / 12) * Math.PI * 2;
+      // 空母をはさんで、低い所にいる敵へ突っ込む
+      s.craft.place(new Vector3(Math.sin(a) * 900, 90, -Math.cos(a) * 900), a + Math.PI, 0, 300);
+      Object.assign(d.pilot, { think: () => neutralInput() });
+      d.enemy.craft.place(new Vector3(-Math.sin(a) * 500, 60, Math.cos(a) * 500), a, 0, 200);
+      d.ult.gauge = 1;
+      s.update({ ...neutralInput(), ult: true }, DT);
+      for (let i = 0; i < 240 && d.ult.phase; i++) s.update(neutralInput(), DT);
+      expect(s.phase, `${stage.id} ${seed}`).toBe('flight');
+      const c = s.craft;
+      expect(c.pos.y - Math.max(0, s.terrain.heightAt(c.pos.x, c.pos.z)), `${stage.id} ${seed}`).toBeGreaterThan(5);
+    }
   });
   it('神鳥: 「二度突き」は、離れてからもう一度当たる。海や島には突っ込まない', () => {
     expect(count(use('ult-bird', 'bird-twin').r, 'ram')).toBe(2);
