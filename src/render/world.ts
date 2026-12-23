@@ -18,6 +18,7 @@ import { JetModel } from './jet';
 import { Ocean } from './ocean';
 import { QUALITY } from './pipeline';
 import { bakeSkyEnv, createSky } from './sky';
+import { UltFx } from './ult-fx';
 
 export type ViewMode = 'chase' | 'cockpit';
 
@@ -63,6 +64,7 @@ export class World {
   private readonly foeRibbons = [new Ribbon(0.26), new Ribbon(0.26)];
   private readonly kit = new Kit(this.particles);
   private readonly arms = new ArmsFx(this.kit);
+  private readonly ult = new UltFx(this.kit, this.jet, this.foe, this.camera, this.screen);
   private readonly streaks = new AirStreaks();
   private readonly cone = new VaporCone();
   private readonly rig = new ChaseRig();
@@ -88,7 +90,7 @@ export class World {
     this.sun.shadow.normalBias = 0.06;
     this.sun.shadow.bias = -0.0002;
     this.ocean = new Ocean(QUALITY[quality].detail);
-    this.scene.add(this.sky, this.ocean.mesh, this.sun, this.sun.target, this.hemi, this.carrier.object, this.jet.object, this.islands.group, this.particles.mesh, this.streaks.mesh, this.cone.mesh, this.clouds.composite, this.foe.object, this.kit.group, this.arms.missiles.mesh);
+    this.scene.add(this.sky, this.ocean.mesh, this.sun, this.sun.target, this.hemi, this.carrier.object, this.jet.object, this.islands.group, this.particles.mesh, this.streaks.mesh, this.cone.mesh, this.clouds.composite, this.foe.object, this.kit.group, this.arms.missiles.mesh, this.ult.group);
     for (const r of [...this.ribbons, ...this.foeRibbons]) this.scene.add(r.mesh);
     this.foe.object.visible = false;
     // 遠くでも形が分かるよう、敵機は少し大きく見せる
@@ -148,7 +150,7 @@ export class World {
     this.smokeN = 0;
     this.kit.clear();
     this.arms.clear();
-    Object.assign(this.screen, { amount: 0, mono: 0 });
+    this.ult.clear();
   }
 
   setSession(s: FlightSession | null) {
@@ -170,6 +172,7 @@ export class World {
     this.view = 'chase';
     this.lookBack = false;
     this.jet.setCockpitView(false);
+    this.ult.setup(s, this.renderer, this.scene);
   }
 
   setLoadout(l: Partial<Loadout>) {
@@ -315,6 +318,7 @@ export class World {
         this.snapChase(s);
         break;
     }
+    this.ult.on(e);
   }
   /** 次に出す火花の色と、当たった相手の速さ。次の爆発の大きさ */
   private readonly hit = { color: SPARK, vel: new Vector3() };
@@ -323,7 +327,8 @@ export class World {
   /** 敵機、弾、ミサイル、フレア、煙を、戦闘の状態に合わせる */
   syncDuel(d: Duel, dt: number) {
     const e = d.enemy, c = e.craft, obj = this.foe.object;
-    obj.visible = d.active && !d.down;
+    // カメラが敵機の中を通り抜ける一瞬は描かない(画面が機体の色で埋まってしまう)
+    obj.visible = d.active && !d.down && e.viewPos.distanceTo(this.camera.position) > 22;
     this.foeEmit += dt * 60;
     const steps = Math.min(4, Math.floor(this.foeEmit));
     this.foeEmit -= Math.floor(this.foeEmit);
@@ -347,6 +352,7 @@ export class World {
     // 計算は一定の間隔で進むので、描く時刻とは少しずれる。そのぶんを戻さないと、弾が細かく震えて見える
     const me = d.player.craft, lag = Math.min(1 / 60, me.pos.distanceTo(this.jet.object.position) / Math.max(1, me.speed));
     this.arms.update(d, this.jet.object, obj, lag, dt);
+    this.ult.update(dt, this.view === 'cockpit');
     for (const f of d.flares) {
       for (let i = 0; i < Math.min(steps, 1); i++) {
         this.particles.add({ pos: f.pos, vel: f.vel, size: 3.2, grow: -4, life: 0.3, color: SPARK, alpha: 1, glow: 1 });

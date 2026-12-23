@@ -380,6 +380,7 @@ export class Beams {
           vec3 side = normalize(cross(aD.xyz, toC) + 1e-6);
           vec3 p = aP.xyz + aD.xyz * (position.y - 0.5) * aD.w + side * position.x * (0.2 + d * 0.004) * aP.w;
           vC = aC; vQ = vec2(position.x * 2.0, position.y + 0.5);
+          vC.a *= smoothstep(2.0, 10.0, distance(p, cameraPosition)); // 目の前をかすめる線は消す
           gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
         }`,
       // 縁は弾の色を濃く塗り、芯は白く飛ばす。加算だけで描くと、白い雲の上で見えなくなる

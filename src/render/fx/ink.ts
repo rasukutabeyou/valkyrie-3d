@@ -1,5 +1,5 @@
 import {
-  Color, DoubleSide, DynamicDrawUsage, Group, InstancedBufferGeometry, InstancedInterleavedBuffer, InterleavedBufferAttribute, Mesh, PlaneGeometry, ShaderMaterial, Vector3, type ShaderMaterialParameters,
+  Color, DoubleSide, DynamicDrawUsage, Group, InstancedBufferGeometry, InstancedInterleavedBuffer, InterleavedBufferAttribute, Mesh, Object3D, PlaneGeometry, Quaternion, ShaderMaterial, Vector3, type ShaderMaterialParameters,
 } from 'three';
 import { ATMO_GLSL, atmo } from '../atmosphere';
 import { Beams, type Particles } from '../effects';
@@ -36,7 +36,8 @@ const STRIP_VERTEX = /* glsl */ `
     vec3 side = cross(normalize(mix(aT0.xyz, aT1.xyz, e) + 1e-6), toC / max(d, 1e-3));
     side /= max(length(side), 1e-4);
     vC = mix(aC0, aC1, e);
-    vC.a *= mix(1.0, w / wide, 0.6);
+    // 細すぎる線は薄くし、目の前を横切る線は消す(画面が光るのを防ぐ)
+    vC.a *= mix(1.0, w / wide, 0.6) * smoothstep(3.0, 18.0, d);
     vQ = vec2(position.x * 2.0, mix(aT0.w, aT1.w, e));
     vP = P + side * vQ.x * wide;
     vSun = vec2(dot(side, uSunDir), -dot(toC, uSunDir) / max(d, 1e-3));
@@ -65,7 +66,7 @@ const smokeStrip = () => inkMaterial({
     void main() {
       float x = vQ.x, r = abs(x), v = vQ.y;
       float n = texture2D(uNoise, vec2(v * 0.019, x * 0.1 + v * 0.004)).g * 0.62 + texture2D(uNoise, vec2(v * 0.05 + 0.4, x * 0.22 - v * 0.007)).a * 0.38;
-      float a = smoothstep(1.0, 0.2, r + (0.5 - n) * 0.95) * vC.a * smoothstep(3.0, 16.0, distance(vP, cameraPosition));
+      float a = smoothstep(1.0, 0.2, r + (0.5 - n) * 0.95) * vC.a;
       if (a < 0.004) discard;
       float lit = x * vSun.x + sqrt(max(0.0, 1.0 - r * r)) * vSun.y;
       vec3 c = vC.rgb * (uHorizon * 0.5 + uSunColor * (0.13 + 0.1 * lit + 0.12 * (n - 0.4)));
@@ -144,6 +145,8 @@ export class Glows {
           vec4 mv = viewMatrix * vec4(aP.xyz, 1.0);
           float r = max(aP.w, -mv.z * uPx * aS.z), c = cos(aS.y), s = sin(aS.y);
           vC = aC; vS = aS; vQ = position.xy * 2.0;
+          // 光の中をカメラが通り抜けても、画面全体が光らないようにする
+          vC.a *= smoothstep(0.35, 1.25, length(mv.xyz) / r);
           mv.xy += mat2(c, s, -s, c) * vQ * r;
           gl_Position = projectionMatrix * mv;
         }`,
@@ -237,15 +240,21 @@ export class Sparks {
   }
 }
 
-interface Flash { p: Vector3; base: Vector3; c: Color; age: number; life: number; r0: number; r1: number; k: number; shape: number; spin: number }
+interface Flash { p: Vector3; base: Vector3; on: Object3D | null; c: Color; age: number; life: number; r0: number; r1: number; k: number; shape: number; spin: number }
 /** ぱっと光って消える玉や輪。r0 から r1 へ広がりながら薄れる */
 export class Flashes {
   private readonly list: Flash[] = [];
   private readonly free: Flash[] = [];
-  add(at: Vector3, base: Vector3 | null, r0: number, r1: number, c: Rgb, life: number, k = 1, shape = BALL) {
-    const f = this.free.pop() ?? { p: new Vector3(), base: new Vector3(), c: new Color(), age: 0, life: 1, r0: 1, r1: 1, k: 1, shape: 0, spin: 0 };
+  private readonly p = new Vector3();
+  private readonly q = new Quaternion();
+  /** from: 一緒に動く速さ、または付いていく機体 */
+  add(at: Vector3, from: Vector3 | Object3D | null, r0: number, r1: number, c: Rgb, life: number, k = 1, shape = BALL) {
+    const f = this.free.pop() ?? { p: new Vector3(), base: new Vector3(), on: null, c: new Color(), age: 0, life: 1, r0: 1, r1: 1, k: 1, shape: 0, spin: 0 };
     f.p.copy(at);
-    f.base.copy(base ?? NONE);
+    f.on = from instanceof Object3D ? from : null;
+    f.base.copy(from instanceof Vector3 ? from : NONE);
+    // 機体に付くものは、機体から見た位置で覚える
+    if (f.on) f.p.sub(f.on.position).applyQuaternion(this.q.copy(f.on.quaternion).invert());
     f.c.setRGB(c.r, c.g, c.b);
     f.spin = Math.random() * 0.6 - 0.3;
     this.list.push(Object.assign(f, { r0, r1, life, k, shape, age: 0 }));
@@ -262,9 +271,11 @@ export class Flashes {
         this.free.push(f);
         continue;
       }
-      f.p.addScaledVector(f.base, dt);
-      // 広がりは始めが速く、だんだん止まる
-      glows.add(f.p, f.r0 + (f.r1 - f.r0) * (1 - (1 - t) ** 2.4), f.c, f.k * (1 - t) ** 1.5, f.shape, 2, 0.05 + 0.2 * (1 - t), f.spin);
+      if (f.on) this.p.copy(f.p).applyQuaternion(f.on.quaternion).add(f.on.position);
+      else this.p.copy(f.p.addScaledVector(f.base, dt));
+      // 広がりは始めが速く、だんだん止まる。輪は大きいので、ふわっと現れるようにする
+      const k = f.k * (1 - t) ** 1.5 * (f.shape === RING ? Math.min(1, f.age / 0.1) : 1);
+      glows.add(this.p, f.r0 + (f.r1 - f.r0) * (1 - (1 - t) ** 2.4), f.c, k, f.shape, 2, 0.03 + 0.07 * (1 - t), f.spin);
       this.list[n++] = f;
     }
     this.list.length = n;

@@ -1,0 +1,47 @@
+import type { Color, Object3D, PerspectiveCamera, Vector3 } from 'three';
+import type { UltSpec } from '../../sim/arms';
+import type { Duel, DuelEvent } from '../../sim/duel';
+import type { FlightSession } from '../../sim/session';
+import type { Terrain } from '../../sim/terrain';
+import type { Ult } from '../../sim/ult';
+import type { JetModel } from '../jet';
+import type { Kit } from './ink';
+
+/** 演出から見える、出撃中のもの。位置は、機体の object(補間した位置)を使う */
+export interface Stage {
+  kit: Kit;
+  s: FlightSession;
+  d: Duel;
+  u: Ult;
+  spec: UltSpec;
+  color: Color;
+  jet: JetModel;
+  foe: JetModel;
+  terrain: Terrain;
+  camera: PerspectiveCamera;
+  /** 操縦席から見ている */
+  cockpit: boolean;
+  /** 画面全体の演出(World.screen) */
+  screen: { veil: Color; amount: number; mono: number };
+  /** 自機から見た座標(機首 -Z)を、世界の座標にする */
+  at(x: number, y: number, z: number, out: Vector3): Vector3;
+}
+
+/** ULT 1種類の演出 */
+export interface Fx {
+  /** シーンに置きっぱなしにするもの。使っていない間は visible = false にしておく */
+  readonly group?: Object3D;
+  on?(e: DuelEvent, g: Stage): void;
+  /** 毎フレーム。余韻があるので、効果が終わったあとも呼ばれる */
+  update(g: Stage, dt: number): void;
+  clear(): void;
+  dispose?(): void;
+}
+
+/** 0..1 に収めた、なめらかな立ち上がり */
+export const ease = (t: number) => {
+  const x = Math.min(1, Math.max(0, t));
+  return x * x * (3 - 2 * x);
+};
+/** v を want へ、1秒あたり rate の速さで近づける */
+export const toward = (v: number, want: number, rate: number, dt: number) => (v < want ? Math.min(want, v + rate * dt) : Math.max(want, v - rate * dt));
