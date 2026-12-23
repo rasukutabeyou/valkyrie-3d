@@ -1,4 +1,4 @@
-import { AdditiveBlending, Color, DoubleSide, MeshPhysicalMaterial, MeshStandardMaterial, RepeatWrapping, ShaderMaterial, Vector2, Vector3, Vector4, type Texture } from 'three';
+import { AdditiveBlending, Color, DoubleSide, MeshPhysicalMaterial, MeshStandardMaterial, RepeatWrapping, ShaderMaterial, Vector3, Vector4, type Texture } from 'three';
 import { partById } from '../data/parts';
 import { rng } from '../sim/noise';
 import type { Airframe } from './airframe';
@@ -202,7 +202,7 @@ uniform sampler2D uPanel;
 uniform vec3 uTop; uniform vec3 uBottom; uniform vec3 uAccent; uniform vec3 uSecond; uniform int uStyle;
 // 機体の寸法。どの形の機体でも、同じ部位に同じ塗り分けが来るようにする
 uniform vec3 uFore; // 銃口の z(ここより前がレドーム)、機首の半径、操縦士の目の z
-uniform vec2 uAft; // 排気口の x、z
+uniform vec3 uAft; // 排気口の x、z、半径
 uniform vec4 uRoot, uTip; // 主翼の付け根と翼端: 前縁の x、y、z と、翼弦
 vec3 gPanel; float gMetal; float gRough; float gGlow;
 vec3 triPanel(vec3 p, vec3 n) {
@@ -248,7 +248,7 @@ vec2 trace(vec3 P, vec3 N) {
   float x = abs(P.x);
   vec2 g = beam(x - uFore.y * 0.83, 0.03) * step(uFore.z + 2.5, P.z) * step(0.5, N.y);
   g = max(g, beam(x - uFore.y, 0.022) * step(uFore.x, P.z) * step(P.z, uFore.z - 1.1) * step(0.2, N.y));
-  g = max(g, beam(P.z - uAft.y + 1.7, 0.035) * step(length(vec2(x - uAft.x, P.y)), 0.95));
+  g = max(g, beam(P.z - uAft.y + 1.7, 0.035) * step(length(vec2(x - uAft.x, P.y)), uAft.z * 1.27));
   float t = (x - uRoot.x) / (uTip.x - uRoot.x), le = mix(uRoot.z, uTip.z, t) + 0.2, te = le + mix(uRoot.w, uTip.w, t) * 0.74 - 0.2, end = uTip.x - 0.24;
   if (t > 0.0 && t < 1.0 && abs(N.y) > 0.6 && abs(P.y - mix(uRoot.y, uTip.y, t)) < 0.3) {
     vec2 rim = max(beam(P.z - le, 0.03), beam(P.z - te, 0.03)) * step(x, end + 0.03);
@@ -404,7 +404,7 @@ export function liveryMaterials(id: string, frame: Airframe): LiveryMaterials {
     uSecond: { value: new Color((look.second ?? look.accent) as number) },
     uStyle: { value: STYLE[look.pattern ?? id] ?? 0 },
     uFore: { value: new Vector3(gun.at.z, gun.r, frame.anchors.eye.z) },
-    uAft: { value: new Vector2(nozzle.at.x, nozzle.at.z) },
+    uAft: { value: new Vector3(nozzle.at.x, nozzle.at.z, nozzle.r) },
     uRoot: { value: new Vector4(...wing.root, wing.rootChord) },
     uTip: { value: new Vector4(...wing.tip, wing.tipChord) },
   };
