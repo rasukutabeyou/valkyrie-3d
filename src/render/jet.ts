@@ -1,12 +1,14 @@
 import { BufferAttribute, BufferGeometry, Color, Group, Mesh, type Object3D, type ShaderMaterial, Vector3 } from 'three';
 import { DEFAULT_LOADOUT, partById, type BodyId, type Loadout } from '../data/parts';
 import type { Airframe, Hinge, JetState } from './airframe';
+import { EAGLE_FRAME } from './airframes/eagle';
+import { SWALLOW_FRAME } from './airframes/swallow';
 import { addonsFor, sweepAngle, type Addon } from './jet-addons';
 import { flameMaterial, glassMaterial, hudGlassMaterial, liveryMaterials } from './jet-materials';
 import { parkedGeometry, STD_FRAME } from './jet-parts';
 
-/** 機体の形の一覧。まだ作っていない形は、標準機で代える */
-export const AIRFRAMES: Record<BodyId, Airframe> = { std: STD_FRAME, swallow: STD_FRAME, eagle: STD_FRAME };
+/** 機体の形の一覧 */
+export const AIRFRAMES: Record<BodyId, Airframe> = { std: STD_FRAME, swallow: SWALLOW_FRAME, eagle: EAGLE_FRAME };
 
 /** 排気炎の形状。中心線からの向きと半径を属性で持ち、長さはシェーダーが決める */
 const flames = new Map<Airframe, BufferGeometry>();
@@ -73,6 +75,10 @@ export class Pivot {
   }
   turn(a: number) {
     this.group.quaternion.setFromAxisAngle(this.axis, a);
+  }
+  /** 中に置いた点 p が、回ったあとにある場所 */
+  carry(p: Vector3, out: Vector3) {
+    return out.copy(p).sub(this.group.position).applyQuaternion(this.group.quaternion).add(this.group.position);
   }
 }
 
@@ -205,6 +211,8 @@ function glassMesh(g: BufferGeometry) {
  */
 export class JetModel {
   readonly object = new Group();
+  /** モデル座標での取り付け位置。翼端は、可変翼と一緒に動く */
+  readonly anchors = { wingtipL: new Vector3(), wingtipR: new Vector3(), eye: new Vector3() };
   readonly state: JetState = { pitch: 0, roll: 0, brake: 0, burner: 0, gear: 1, speed: 0, firing: false, heat: 0, missiles: null };
   private readonly rigs: Partial<Record<BodyId, Rig>> = {};
   private rig: Rig | null = null;
@@ -224,11 +232,6 @@ export class JetModel {
       this.object.add(this.parked.body, this.parked.decal, glassMesh(g.glass));
     }
     this.setLoadout(DEFAULT_LOADOUT);
-  }
-
-  /** モデル座標での取り付け位置 */
-  get anchors() {
-    return (this.rig?.frame ?? STD_FRAME).anchors;
   }
 
   setLoadout(part: Partial<Loadout>) {
@@ -314,7 +317,11 @@ export class JetModel {
 
   /** 速さや武器の状態で動く部品 */
   private pose(dt: number) {
-    for (const p of this.rig!.pivots.wing!) p.turn(this.swing ? -sweepAngle(this.state.speed) : 0);
+    const { pivots, frame } = this.rig!, a = this.swing ? -sweepAngle(this.state.speed) : 0;
+    for (const p of pivots.wing!) p.turn(a);
+    pivots.wing![0].carry(frame.anchors.wingtipR, this.anchors.wingtipR);
+    pivots.wing![1].carry(frame.anchors.wingtipL, this.anchors.wingtipL);
+    this.anchors.eye.copy(frame.anchors.eye);
     for (const { box, addon } of this.extras) addon.move?.(box, this.state, dt);
   }
 
@@ -340,7 +347,8 @@ export class JetModel {
       p.aileron![i]?.turn(droop * 0.45 - roll * s * 0.42);
       p.stab![i]?.turn(-pitch * 0.34 - roll * s * 0.14);
       p.canard![i]?.turn(pitch * 0.36);
-      p.rudder![i]?.turn(roll * s * 0.2 + brake * 0.4);
+      // 減速板を開くと、2枚の方向舵はハの字に開く。1枚だけなら動かさない
+      p.rudder![i]?.turn(roll * s * 0.2 + (p.rudder!.length > 1 ? brake * 0.4 : 0));
     });
     r.brake.turn(-brake * 0.95);
     r.nozzle.turn(-pitch * 0.28);

@@ -251,7 +251,9 @@ export class FlightSession {
         return;
     }
 
-    this.topSpeed = Math.max(this.topSpeed, c.speed);
+    // 神鳥の突進中は無敵で、速さも記録に入れない
+    const bird = this.duel?.ult.flying ?? false;
+    if (!bird) this.topSpeed = Math.max(this.topSpeed, c.speed);
     // 音速を超えた瞬間。境目で何度も鳴らないよう、解除には余裕を持たせる
     if (!this.supersonic && c.speed > MACH * 1.02) {
       this.supersonic = true;
@@ -259,7 +261,7 @@ export class FlightSession {
     } else if (this.supersonic && c.speed < MACH * 0.93) this.supersonic = false;
 
     if (this.phase === 'flight') this.runDuel(input, out);
-    const what = this.duel && !this.duel.player.alive ? 'shot' : this.hitTest();
+    const what = this.duel && !this.duel.player.alive ? 'shot' : bird ? null : this.hitTest();
     if (what) {
       this.cause = what;
       this.duel?.lostPlayer();

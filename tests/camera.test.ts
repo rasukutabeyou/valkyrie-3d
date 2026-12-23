@@ -1,9 +1,11 @@
 import { Quaternion, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { KeyAxis } from '../src/app/keyaxis';
-import { BASE_SPEC } from '../src/data/parts';
+import { BASE_SPEC, modsOf, PARTS } from '../src/data/parts';
 import { ChaseRig } from '../src/render/chase';
 import { Aircraft, MAX_BANK, neutralInput } from '../src/sim/aircraft';
+import { range as spar } from '../tools/arms';
+import { MOVES } from '../tools/chase';
 
 const DT = 1 / 60;
 const DEG = 180 / Math.PI;
@@ -121,5 +123,38 @@ describe('カメラの酔い対策', () => {
       console.log('手動: 画面の回転 最大', Math.max(...l.spin).toFixed(0), '度/秒');
       expect(Math.max(...l.spin)).toBeLessThan(260);
     }
+  });
+});
+
+describe('ULT の間の画面', () => {
+  const ALL = PARTS.filter((p) => p.slot === 'ult').flatMap((u) => modsOf(u.id).map((m) => [`${u.name}(${m.name})`, u.id, m.id] as const));
+  /** ULT を使っている間に、画面が回った速さの最大(度/秒) */
+  const spin = (ult: string, mod: string, dist: number, side: number, aspect: number) => {
+    const r = spar({ ult, mod }, dist, MOVES['切り返し'], { side, aspect }), s = r.s, rig = new ChaseRig();
+    const target = () => ({ pos: s.viewPos, quat: s.viewQuat, speed: s.craft.speed, boosting: s.craft.boosting, brake: s.craft.surf.brake, rolling: s.craft.rolling, assist: true });
+    r.run(0.3, {}, true);
+    rig.snap(target());
+    r.d.ult.gauge = 1;
+    let max = 0;
+    const q = new Quaternion().copy(rig.quat);
+    for (let i = 0; i < 60 * 9 && (i < 5 || r.d.ult.phase); i++) {
+      const n = r.events.length;
+      r.run(1 / 60, { ult: i === 0 }, r.d.ult.spec.kind !== 'bird');
+      // 燕返しでは、カメラも一緒に跳ぶ(World.onDuel)。跳んだコマは数えない
+      if (r.events.slice(n).some((e) => e.type === 'blink')) {
+        rig.snap(target());
+        q.copy(rig.quat);
+        continue;
+      }
+      rig.update(target(), 1 / 60);
+      max = Math.max(max, (q.angleTo(rig.quat) * 60 * 180) / Math.PI);
+      q.copy(rig.quat);
+    }
+    return max;
+  };
+  it.each(ALL)('%s: どの向きの敵に使っても、画面が回る速さは急旋回と同じくらいに収まる', (_, ult, mod) => {
+    const v = [[800, 40, 0], [600, 500, 1.5], [-500, 60, 0], [1800, 200, Math.PI]].map(([d, x, a]) => spin(ult, mod, d, x, a));
+    if (ult === 'ult-bird') console.log(`${mod}: 画面の回転 最大 ${v.map((x) => x.toFixed(0)).join(' / ')} 度/秒(前 / 横 / 後ろ / 正面)`);
+    for (const x of v) expect(x).toBeLessThan(150);
   });
 });

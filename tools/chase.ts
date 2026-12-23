@@ -32,7 +32,7 @@ export function chase(move: (t: number) => Partial<ControlInput>, skill: Skill |
   const human = skill ? new Human(skill, seed * 13 + 5, device, target) : null;
   let on = 0, near = 0, n = 0, err = 0;
   for (; t < 10; t += DT) {
-    s.update({ ...(human ? human.drive(s, DT) : neutralInput()), missile: false }, DT);
+    s.update({ ...(human ? human.drive(s, DT) : neutralInput()), missile: false, ult: false }, DT);
     const lead = leadPoint(d.player, d.enemy, new Vector3()).sub(s.craft.pos), dist = lead.length();
     const off = lead.normalize().angleTo(s.craft.fwd);
     n++;

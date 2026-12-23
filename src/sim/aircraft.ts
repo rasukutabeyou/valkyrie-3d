@@ -84,6 +84,8 @@ export class Aircraft {
   /** 戦闘の状況で変わる、旋回と推力の倍率。毎ステップ、戦闘側(Duel)が決める */
   turnMul = 1;
   thrustMul = 1;
+  /** 進む速さの倍率。刻止めの間、向きや射撃の速さはそのままに、移動だけを遅くする */
+  drift = 1;
   /** AB が減らない状態(背水タンク) */
   abFree = false;
   /** 舵の見た目用 -1..1 */
@@ -243,7 +245,8 @@ export class Aircraft {
 
     if (this.pos.y > CEILING && this.fwd.y > 0) {
       const h = this.heading;
-      this.rotateWorld(this.tmp.set(Math.cos(h), 0, Math.sin(h)), -0.9 * dt);
+      // 越えるほど強く押し戻す。一定だと、機首を上げ続ければどこまでも昇れてしまう
+      this.rotateWorld(this.tmp.set(Math.cos(h), 0, Math.sin(h)), -0.9 * (1 + (this.pos.y - CEILING) / 150) * dt);
     }
     this.quat.normalize();
     this.syncAxes();
@@ -251,7 +254,7 @@ export class Aircraft {
     // --- 速度の向きは機首に遅れて追従する ---
     this.tmp.copy(this.vel).normalize().lerp(this.fwd, damp(7.5, dt)).normalize();
     this.vel.copy(this.tmp).multiplyScalar(this.speed);
-    this.pos.addScaledVector(this.vel, dt);
+    this.pos.addScaledVector(this.vel, dt * this.drift);
     if (this.barrelT > 0) {
       const k = Math.sin((1 - this.barrelT / BARREL_TIME) * Math.PI);
       const h = this.heading;

@@ -112,8 +112,10 @@ describe('空中戦の強さ', () => {
     expect(sum.none).toBeLessThanOrEqual(0.09);
     expect(sum.median).toBeGreaterThan(12);
     expect(sum.median).toBeLessThan(130);
-    // 機銃が使いものになっている
-    expect(r.reduce((a, b) => a + b.accuracy, 0) / r.length).toBeGreaterThan(0.25);
+    // 機銃が使いものになっている。キーだけの操縦では、エースにはなかなか当たらない
+    expect(r.reduce((a, b) => a + b.accuracy, 0) / r.length).toBeGreaterThan(device === 'keys' ? 0.15 : 0.35);
+    // ULT が、1回の戦いで1回は使える
+    expect(r.reduce((a, b) => a + b.ults, 0) / r.length).toBeGreaterThan(0.7);
     expect(new Set(r.flatMap((b) => Object.keys(b.modes))).size).toBeGreaterThanOrEqual(7);
     // 地形にぶつかって終わるのは、まれ
     expect(r.filter((b) => ['land', 'sea', 'ship', 'ground'].includes(b.cause)).length).toBeLessThanOrEqual(4);
@@ -424,6 +426,24 @@ describe('射撃訓練の標的機', () => {
       far = Math.max(far, Math.hypot(s.duel!.enemy.craft.pos.x, s.duel!.enemy.craft.pos.z));
     }
     expect(far).toBeLessThan(3600);
+  });
+  it('ミサイルと ULT がすぐにたまり、標的の傷は直る。装備を続けて試せる', () => {
+    const s = make(TARGET, 5), d = s.duel!;
+    run(s, 0.1);
+    d.player.missiles = 0;
+    d.damage(d.enemy, 500, new Vector3(), 'gun', []);
+    run(s, 1.5);
+    expect(d.enemy.hp).toBe(d.enemy.maxHp - 500);
+    run(s, 4);
+    expect(d.enemy.hp).toBe(d.enemy.maxHp);
+    run(s, 7);
+    expect([d.player.missiles >= 2, d.ult.gauge]).toEqual([true, 1]);
+    // ほかの相手は直らない
+    const foe = make({ ...OPPONENTS[0], missiles: 0 }, 5);
+    run(foe, 0.1);
+    foe.duel!.damage(foe.duel!.enemy, 50, new Vector3(), 'gun', []);
+    run(foe, 6);
+    expect(foe.duel!.enemy.hp).toBeLessThanOrEqual(foe.duel!.enemy.maxHp - 50);
   });
   it('倒しても、報酬も最短記録も付かない', () => {
     const s = make(TARGET, 5);

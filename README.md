@@ -18,6 +18,8 @@ npm test               # 飛行モデル、カメラ、空中戦、コース、�
 npm run balance        # 自動対戦で、相手ごとの勝率と決着時間を測る(キー、スマホの操縦桿、マウス)
 npx vite-node tools/missile.ts guide  # 画面の指示どおりに動いたとき、ミサイルを避けられるかを測る
 npx vite-node tools/gun.ts [bout]     # 機銃の命中率を、照準の補助の強さごとに測る(bout は対戦での値)
+npx vite-node tools/arms.ts gun       # 武器を1つずつ測る(gun、missile、ult)
+npx vite-node tools/parts.ts wing     # 装備を1つ替えたときの有利・不利を、自動対戦で測る(body、engine、wing、tank、gun、missile、ult)
 npm run build:single   # VALKYRIE.html を作り直す
 npm run build          # Web サーバーに置く公開用一式を dist/ に出力
 ```
@@ -48,19 +50,24 @@ npm run build          # Web サーバーに置く公開用一式を dist/ に�
 |---|---|
 | `src/app` | メインループ、画面遷移、入力 |
 | `src/screens` | 各画面 |
-| `src/sim` | 飛行、地形、コース、出撃の進行。描画に依存しないのでテストできる |
+| `src/sim` | 飛行、地形、コース、空中戦、ULT、出撃の進行。描画に依存しないのでテストできる |
 | `src/render` | 海、空、雲、島、機体、空母、格納庫、エフェクト、追従カメラ(`chase.ts`) |
 | `src/ui` | HUD、部品、スタイル |
-| `src/data` | ステージ、パーツ、消耗品、セーブ |
+| `src/data` | ステージ、パーツ、機関銃、ミサイル、ULT、相手、消耗品、セーブ |
 | `src/audio` | 効果音の合成 |
 | `tools` | 強さを測る道具。`human.ts` が、反応の遅れを持つ模擬の操縦者 |
 
 - ステージを足す: `src/data/stages.ts` に1件追加。ゲートが地形に埋まっていないか、完走できるかは `npm test` が調べる。
 - マウス操縦の追従の鋭さを変える: `src/sim/pointer.ts`。マウスの固定(ポインターロック)は `src/app/app.ts`。
-- 照準の補助(追従、減速、吸い付き)の強さを変える: `src/sim/aim.ts` の `AIM_LEVELS`。弾の速さは `src/sim/fighter.ts`、弾の太さは `src/sim/duel.ts`。
+- 照準の補助(追従、減速、吸い付き)の強さを変える: `src/sim/aim.ts` の `AIM_LEVELS`。
 - 機体の当たり判定: `src/sim/hull.ts`。機体の形を変えたら合わせて直す(`tests/hull.test.ts` がずれを検出する)。
-- 相手を足す・強さを変える: `src/data/opponents.ts`。判断のしかたは `src/sim/pilot.ts`、武器の性能は `src/sim/duel.ts` と `src/sim/fighter.ts`。
-- パーツを足す: `src/data/parts.ts` に1件追加。
+- 相手を足す・強さを変える: `src/data/opponents.ts`。判断のしかたは `src/sim/pilot.ts`。敵の武器は `ENEMY_GUN`(`guns.ts`)と `ENEMY_MISSILE`(`missiles.ts`)。
+- 装備を足す: `src/data/parts.ts` に1件追加すると、カスタムと備品調達に並ぶ。
+  - 機関銃とミサイルは、同じ id で `src/data/guns.ts` / `missiles.ts` に性能も書く。
+  - ULT は `src/data/ults.ts` に書く(改造も同じ場所)。動きは `src/sim/ult.ts`。新しい種類なら `UltKind`(`src/sim/arms.ts`)と、見た目(`src/render/ult-fx.ts`)も足す。
+  - 機体の形は `src/render/airframes/` に作り、`jet.ts` の `AIRFRAMES` に登録する。取り決めは `src/render/airframe.ts`。
+  - 外付けの部品の見た目は `src/render/jet-addons.ts`。どの機体にも、`mounts` の位置だけを頼りに付く。
+- ULT ゲージのたまり方: `src/sim/ult.ts` の `GAIN`。種類ごとの差は `ults.ts` の `fill`。
 - 操縦の重さを変える: `src/data/parts.ts` の `BASE_SPEC`(推力、旋回、ロール)と `src/app/keyaxis.ts`(キーの組み合わせによる強弱)。
 - カメラの追い方を変える: `src/render/chase.ts` の先頭の定数。`tests/camera.test.ts` が旋回の応答と画面の揺れを測り、酔いやすくなる変更を検出する。
 - モデル単体の確認(開発時): `/viewer.html?model=jet`(`carrier`、`hangar` も可)。
