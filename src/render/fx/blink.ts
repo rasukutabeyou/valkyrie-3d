@@ -5,8 +5,11 @@ import { ease, toward, type Fx, type Stage } from './fx';
 import { BALL } from './ink';
 import { bakeShape, Shades } from './shades';
 
-/** 画面に重ねる光の濃さの上限と、消えるまでの秒数。急に明るくなって目が疲れないようにする */
-const VEIL = { max: 0.45, fade: 0.45 };
+/**
+ * 画面に重ねる光の濃さの上限と、消えるまでの秒数。急に明るくなって目が疲れないようにする。
+ * cut は、溜めずに跳ぶとき(二段目)の濃さ。1コマで明るさが変わるので、薄くする
+ */
+const VEIL = { max: 0.45, cut: 0.2, fade: 0.45 };
 const CURVE = 26;
 
 /** 燕返し: 跳ぶ前の場所に光の残像が残り、燕の飛んだあとのような弧が、跳んだ先までつながる */
@@ -47,7 +50,7 @@ export class BlinkFx implements Fx {
     this.from.quat.copy(g.jet.object.quaternion);
     this.to.copy(e.to);
     this.t = 0;
-    this.veil = VEIL.max;
+    this.veil = Math.max(this.veil, VEIL.cut);
     const far = e.from.distanceTo(e.to);
     this.bend.subVectors(e.to, e.from).cross(this.p.set(0, 1, 0)).normalize().multiplyScalar((Math.random() < 0.5 ? -1 : 1) * Math.min(160, far * 0.22));
     this.bend.y += Math.min(90, far * 0.12);
