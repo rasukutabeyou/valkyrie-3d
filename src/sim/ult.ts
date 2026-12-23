@@ -1,5 +1,6 @@
 import { Vector3 } from 'three';
 import { STD_MISSILE } from '../data/missiles';
+import { DRILL } from '../data/opponents';
 import { AIM_LEVELS } from './aim';
 import type { MissileSpec, UltKind, UltSpec } from './arms';
 import type { Duel, DuelEvent } from './duel';
@@ -124,7 +125,7 @@ export class Ult {
 
   gain(x: number, d: Duel, out: DuelEvent[]) {
     if (this.phase || this.gauge >= 1) return;
-    this.gauge = Math.min(1, this.gauge + x * this.rate * this.spec.fill * (d.pilot.mode === 'rest' ? GAIN.opening : 1));
+    this.gauge = Math.min(1, this.gauge + x * this.rate * this.spec.fill * (d.pilot.mode === 'rest' ? GAIN.opening : 1) * (d.def.target ? DRILL.fast : 1));
     if (this.gauge >= 1) out.push({ type: 'ready' });
   }
 

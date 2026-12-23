@@ -50,11 +50,14 @@ export interface OpponentDef {
   reward: number;
 }
 
+/** 射撃訓練では、ミサイルの補充と ULT ゲージがこの倍の速さで進む。標的は、撃たれずに healWait 秒たつと1秒に heal ずつ直る */
+export const DRILL = { fast: 5, heal: 250, healWait: 2 };
+
 /** 射撃の練習相手。ゆるく左右に曲がりながら飛ぶだけで、撃ってこない */
 export const TARGET: OpponentDef = {
   id: 'target', name: '標的機', rank: '射撃訓練', level: 0, target: true,
-  desc: 'ゆるく曲がりながら飛ぶだけで、撃ってこない。感度を決める練習用。飛びながら一時停止すると、感度をその場で変えられる。',
-  hp: 400, power: 0.9, agility: 0.8,
+  desc: 'ゆるく曲がりながら飛ぶだけで、撃ってこない。ミサイルと ULT がすぐにたまり、的の傷もしばらくすると直るので、装備を何度でも試せる。一時停止すると、感度も変えられる。',
+  hp: 900, power: 0.9, agility: 0.8,
   loadout: { engine: 'eng-std', wing: 'wing-std', tank: 'tank-std', livery: 'liv-aggressor' },
   react: 9, stamina: 99, rest: 0, aim: 9, track: 0, burst: 0, pause: 99, missiles: 0, flares: 0,
   lockTime: 9, missileGap: 99, reload: 99, opening: 0, saveAb: 1, evasion: 0, press: 99, patience: 99, reset: 0, standoff: 3000,

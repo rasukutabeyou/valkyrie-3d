@@ -1,7 +1,7 @@
 import { Quaternion, Vector3 } from 'three';
 import { ENEMY_GUN } from '../data/guns';
 import { ENEMY_MISSILE } from '../data/missiles';
-import type { OpponentDef } from '../data/opponents';
+import { DRILL, type OpponentDef } from '../data/opponents';
 import { BASE_STATS, partById, type BodyId, type Build, type Stats } from '../data/parts';
 import { AimAssist } from './aim';
 import { Aircraft, neutralInput, type ControlInput } from './aircraft';
@@ -147,6 +147,8 @@ export class Duel {
   /** 幻影の間、敵が追いかける「最後に見た動きの続き」 */
   private phantom: Fighter | null = null;
   private bump = 0;
+  /** 標的機が、最後に撃たれてからの秒数 */
+  private rested = 0;
   private wasResting = false;
 
   constructor(readonly def: OpponentDef, playerCraft: Aircraft, build: Build, readonly terrain: Terrain, aimAssist: number, seed = Math.floor(Math.random() * 1e9)) {
@@ -306,7 +308,7 @@ export class Duel {
     if (me.alive) {
       this.lockOn(me, foe, dt, out);
       this.arm(me, foe, input, dt, out);
-      this.restock(me, me.missile.reload * me.kit.reload, dt);
+      this.restock(me, me.missile.reload * me.kit.reload, dt * (this.def.target ? DRILL.fast : 1));
       const { phase, spec } = this.ult, special = phase === 'active' && (spec.kind === 'laser' || spec.kind === 'frenzy');
       me.craft.turnMul = (special ? spec.extra : 1) * (1 + (me.kit.gripTurn - 1) * this.aim.grip);
       me.craft.abFree = me.hp <= me.maxHp * me.kit.lastStand;
@@ -339,6 +341,7 @@ export class Duel {
     const foe = this.enemy, me = this.player, c = foe.craft;
     foe.dazed -= dt;
     foe.shocked -= dt;
+    if (this.def.target && (this.rested += dt) > DRILL.healWait) foe.hp = Math.min(foe.maxHp, foe.hp + DRILL.heal * dt);
     foe.jam = Math.max(0, foe.jam - (JAM.max / JAM.fade) * dt);
     const shocked = foe.shocked > 0, helpless = shocked || foe.dazed > 0;
     c.turnMul = (1 - foe.jam) * (shocked ? this.ult.spec.extra : 1);
@@ -663,6 +666,7 @@ export class Duel {
     if (!f.alive || f.immune || f.grace > 0 || (f.side === 'player' && this.outcome === 'win')) return;
     amount *= f.kit.armor;
     if (f.side === 'enemy') {
+      this.rested = 0;
       if (by === 'gun' || by === 'missile') amount *= this.player.power;
       if (by !== 'ult' && by !== 'ground') this.ult.gain(Math.min(amount, f.hp) * GAIN.dealt, this, out);
     } else this.ult.gain(amount * GAIN.hurt, this, out);

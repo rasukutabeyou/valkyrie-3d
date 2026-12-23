@@ -427,6 +427,24 @@ describe('射撃訓練の標的機', () => {
     }
     expect(far).toBeLessThan(3600);
   });
+  it('ミサイルと ULT がすぐにたまり、標的の傷は直る。装備を続けて試せる', () => {
+    const s = make(TARGET, 5), d = s.duel!;
+    run(s, 0.1);
+    d.player.missiles = 0;
+    d.damage(d.enemy, 500, new Vector3(), 'gun', []);
+    run(s, 1.5);
+    expect(d.enemy.hp).toBe(d.enemy.maxHp - 500);
+    run(s, 4);
+    expect(d.enemy.hp).toBe(d.enemy.maxHp);
+    run(s, 7);
+    expect([d.player.missiles >= 2, d.ult.gauge]).toEqual([true, 1]);
+    // ほかの相手は直らない
+    const foe = make({ ...OPPONENTS[0], missiles: 0 }, 5);
+    run(foe, 0.1);
+    foe.duel!.damage(foe.duel!.enemy, 50, new Vector3(), 'gun', []);
+    run(foe, 6);
+    expect(foe.duel!.enemy.hp).toBeLessThanOrEqual(foe.duel!.enemy.maxHp - 50);
+  });
   it('倒しても、報酬も最短記録も付かない', () => {
     const s = make(TARGET, 5);
     run(s, 0.1);
