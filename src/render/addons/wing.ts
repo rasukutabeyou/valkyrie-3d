@@ -2,9 +2,11 @@ import type { BufferGeometry, Vector3 } from 'three';
 import { partById } from '../../data/parts';
 import type { Airframe, Hinge, JetState } from '../airframe';
 import { V, ball, both, foilPiece, halfThick, lathe, loft, mirror, outward, type Foil } from '../geo';
-import { K, glow } from '../jet-materials';
+import { K, glow, tint } from '../jet-materials';
 import { UP, aileronAngle, bolt, carry, clamp, edged, flapAngle, make, onWing, range, slab, turn, wingAt, type Addon } from './kit';
 
+/** 塗装がはげた鋼板の縁と、ボルトの頭。明るすぎると、小さな画面でちらつく */
+const WORN = tint(0x7e868c);
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 const SIDES = [1, -1] as const;
 /** 主翼の外側(可変翼で動く側)に付けるときの入れ物の名前 */
@@ -145,7 +147,7 @@ function armor(f: Airframe): Addon[] {
   const plate = (x0: number, x1: number, f0: number, f1: number, side: number) => {
     const spot = (u: number, v: number, lift: number) => onWing(m, lerp(x0, x1, u), lerp(f0, f1, v), side, lift), up = V(0, side, 0);
     const holes = [0.09, 0.37, 0.63, 0.91].flatMap((u) => [0.09, 0.91].map((v) => [u, v])).concat([[0.09, 0.5], [0.91, 0.5]]);
-    return [slab(spot, 0.07, edged(K.steel, K.white, 2, 4), 2, 4, 0.045), ...(side > 0 ? holes.map(([u, v]) => bolt(spot(u, v, 0.07), up, 0.05, 0.035)) : [])];
+    return [slab(spot, 0.07, edged(K.steel, WORN, 2, 4), 2, 4, 0.045), ...(side > 0 ? holes.map(([u, v]) => bolt(spot(u, v, 0.07), up, 0.05, 0.035, WORN)) : [])];
   };
   /** 前縁を包む鋼板 */
   const guard = (x0: number, x1: number) => outward(loft([x0, x0 + 0.03, x1 - 0.03, x1].map((x, i) => {
@@ -160,7 +162,7 @@ function armor(f: Airframe): Addon[] {
   const eye = f.anchors.eye, bw = m.belly.half * 2;
   const door = () => {
     const y0 = eye.y - 0.98, y1 = eye.y - 0.4, spot = (u: number, v: number, lift: number) => V(bw * (1.02 - 0.2 * v * v) + lift, lerp(y0, y1, v), lerp(eye.z - 1.0 + 0.25 * v, eye.z + 1.5 - 0.2 * v, u));
-    return [slab(spot, 0.09, edged(K.steel, K.white, 3, 3), 3, 3, 0.05, 0.3), ...[0.08, 0.36, 0.64, 0.92].flatMap((u) => [0.14, 0.86].map((v) => bolt(spot(u, v, 0.09), V(1, 0, 0), 0.045, 0.03)))];
+    return [slab(spot, 0.09, edged(K.steel, WORN, 3, 3), 3, 3, 0.05, 0.3), ...[0.08, 0.36, 0.64, 0.92].flatMap((u) => [0.14, 0.86].map((v) => bolt(spot(u, v, 0.09), V(1, 0, 0), 0.045, 0.03, WORN)))];
   };
   return [
     { geo: make(f, 'armor', () => [...inner(), ...door()].flatMap(both), 25) },
