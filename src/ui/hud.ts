@@ -549,7 +549,7 @@ export class Hud {
       const hint = (k: string) => (o.touch ? '' : ` [${k}]`);
       if (now) this.text(`今、${way}へ急旋回${s.pointer.active ? hint(`マウスを大きく${way}へ`) : s.craft.assist ? hint(`${right ? 'D' : 'A'} + Space`) : ''}`, w / 2, top + 52 * u, 25 * u, 'center', MARK, 700);
       if (now && me.flares) this.text(`またはフレア${hint('F')}`, w / 2, top + 78 * u, 17 * u, 'center', MAIN);
-      if (inc.time >= DODGE.from) this.text(`引きつけて、${way}へ急旋回`, w / 2, top + 52 * u, 20 * u, 'center', MAIN);
+      if (inc.time >= DODGE.from) this.text(`引きつけて、${way}へ急旋回`, w / 2, top + 52 * u, Math.min(20 * u, pw / 12), 'center', MAIN);
       else if (!now && me.flares) this.text(`フレア${hint('F')}`, w / 2, top + 52 * u, 25 * u, 'center', MARK, 700);
 
       const m = this.project(inc.pos, cam);
