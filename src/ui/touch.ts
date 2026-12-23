@@ -62,7 +62,11 @@ export function touchControls(input: Input, arms: { gun: string; missile: string
     const b = tap('', fn), n = h('span');
     b.className = 'stock';
     b.append(h('b', { text }), n);
-    return { b, show: watch<number>((v) => { n.textContent = `×${v}`; b.classList.toggle('out', !v); }) };
+    return {
+      b,
+      show: watch<number>((v) => { n.textContent = `×${v}`; b.classList.toggle('out', !v); }),
+      fill: watch<number>((v) => b.style.setProperty('--k', `${v}`)),
+    };
   };
   const top = h('div', { class: 'top' }, tap('視点', () => input.press('view')), tap('メニュー', () => input.press('pause')));
   if (!arms) {
@@ -72,9 +76,10 @@ export function touchControls(input: Input, arms: { gun: string; missile: string
   }
 
   const flare = stock('フレア', () => input.dropFlare()), missile = stock(arms.missile, () => input.fireMissile());
+  const gun = hold(arms.gun, 'gun');
   const pads = h('div', { class: 'pads duel' }, flare.b,
     // ロールは、操縦桿を倒している側へ回る
-    tap('ロール', () => input.roll(input.touch.x < 0 ? -1 : 1)), hold('注視', 'focus'), hold('減速', 'brake'), missile.b, hold('加速', 'boost'), hold(arms.gun, 'gun'));
+    tap('ロール', () => input.roll(input.touch.x < 0 ? -1 : 1)), hold('注視', 'focus'), hold('減速', 'brake'), missile.b, hold('加速', 'boost'), gun);
   const note = h('span'), ult = tap('', () => input.fireUlt());
   ult.className = 'ult';
   ult.append(note, h('b', { text: arms.ult }));
@@ -83,13 +88,16 @@ export function touchControls(input: Input, arms: { gun: string; missile: string
   const ring = watch<number>((v) => ult.style.setProperty('--k', `${v}`));
   const say = watch<string>((v) => { note.textContent = v; });
   const hot = watch<boolean>((v) => missile.b.classList.toggle('hot', v));
-  /** 残りの数、ミサイルの撃ちどき、ULT のたまり具合を、ボタンに映す */
+  const cooling = watch<boolean>((v) => { gun.classList.toggle('cooling', v); gun.textContent = v ? '冷却中' : arms.gun; });
+  /** 残りの数と補充の進み、過熱、ミサイルの撃ちどき、ULT のたまり具合を、ボタンに映す */
   const sync = (d: Duel) => {
     const u = ultView(d);
     state(u.state);
     ring(Math.round(u.k * 100) / 100);
-    say(u.note);
+    say(u.left && u.state === 'busy' ? `${u.left}` : u.note);
+    cooling(d.player.overheated);
     missile.show(d.player.missiles);
+    missile.fill(Math.round(d.reloading * 25) / 25);
     flare.show(d.player.flares);
     hot(missileCue(d) === 'ok');
   };

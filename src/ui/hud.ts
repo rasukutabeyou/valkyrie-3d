@@ -372,7 +372,7 @@ export class Hud {
       g.textAlign = 'right';
       g.fillText(`${d.ult.phase ? v.note : name}   [X]`, x, y(199));
     } else {
-      const tail = v.state === 'busy' ? (d.ult.phase === 'active' ? `残り${v.note}秒` : v.note) : v.state === 'far' ? `${v.note}   [X]` : '[X]';
+      const tail = v.left ? `残り${v.left}秒` : v.state === 'busy' ? v.note : v.state === 'far' ? `${v.note}   [X]` : '[X]';
       this.text(`${name}   ${tail}`, x, y(199), 20 * u, 'right', v.state === 'wait' ? DIM : MARK, 700);
     }
     this.bar(x - W, y(178), W, 7 * u, v.k, v.state === 'wait' ? MAIN : MARK);
@@ -388,7 +388,7 @@ export class Hud {
   /** 十字の左に ULT、右に砲身の熱。撃ちながらでも見えるよう、視線のそばに出す */
   private gauges(d: Duel, x: number, y: number, u: number) {
     const v = ultView(d), me = d.player;
-    if (v.state !== 'wait') this.arc(x, y, -1, v.k, v.state === 'far' ? DIM : d.ult.phase === 'active' && v.k < 0.2 ? WARN : MARK, u, (v.state === 'busy' ? 4.5 : 2.5) * u);
+    if (v.state !== 'wait') this.arc(x, y, -1, v.k, v.state === 'far' ? DIM : v.left && v.k < 0.2 ? WARN : MARK, u, (v.state === 'busy' ? 4.5 : 2.5) * u);
     if (me.heat < 0.02) return;
     const c = this.heatColor(d), { temper } = me.gun;
     this.arc(x, y, 1, me.heat, c, u, 3 * u);

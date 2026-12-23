@@ -43,10 +43,12 @@
 .pads.duel button:last-child { grid-column: 1 / -1; }
 .touch button { min-width: 76px; min-height: 52px; padding: 6px 10px; text-align: center; font-size: 14px; font-weight: 700; color: #fff; background: rgba(18, 24, 29, .5); touch-action: none; }
 .touch button.on, .touch button:active { background: var(--yellow); color: var(--ink); }
-/* 上に名前、下に残りの数。撃ちどきのミサイルは黄色い枠が付く */
-.touch .stock { display: grid; place-content: center; justify-items: center; gap: 3px; padding: 4px; white-space: nowrap; }
+.touch button.cooling { background: var(--red); color: #fff; }
+/* 上に名前、下に残りの数。底の線は補充の進み。撃ちどきのミサイルは黄色い枠が付く */
+.touch .stock { --k: 0; position: relative; display: grid; place-content: center; justify-items: center; gap: 3px; padding: 4px; white-space: nowrap; }
 .stock b { font-size: 11.5px; line-height: 1.2; }
 .stock span { font: 700 18px/1 var(--num); }
+.stock::after { content: ''; position: absolute; left: 6px; bottom: 5px; width: calc((100% - 12px) * var(--k)); height: 3px; background: #e6fff0; }
 .touch .stock.hot { box-shadow: inset 0 0 0 3px var(--yellow); }
 .touch .stock.out { color: rgba(255, 255, 255, .5); }
 

@@ -1,3 +1,4 @@
+import { Vector3 } from 'three';
 import type { Duel } from '../sim/duel';
 
 /** ULT の見せ方。計器(PC)と丸いボタン(スマホ)が、同じ基準で描く */
@@ -6,23 +7,30 @@ export interface UltView {
   state: 'wait' | 'far' | 'ready' | 'busy';
   /** 輪や帯の長さ 0..1。ふだんはたまり具合、溜め中は進み、発動中は残り */
   k: number;
-  /** 名前に添える文字。発動中は残りの秒数 */
+  /** 発動中の残り秒数。数えるものがなければ 0 */
+  left: number;
+  /** 名前に添える文字 */
   note: string;
 }
 
 export function ultView(d: Duel): UltView {
   const u = d.ult;
-  if (u.phase === 'charge') return { state: 'busy', k: u.t / u.spec.charge, note: '溜め' };
-  if (u.phase) return u.ready ? { state: 'ready', k: u.remain, note: 'もう一度' } : { state: 'busy', k: u.remain, note: String(Math.ceil(u.left)) };
-  if (!u.ready || !d.active || d.outcome) return { state: 'wait', k: u.gauge, note: 'ULT' };
-  return u.reaches(d.enemy.craft.pos.distanceTo(d.player.craft.pos)) ? { state: 'ready', k: 1, note: 'ULT' } : { state: 'far', k: 1, note: '遠い' };
+  if (u.phase === 'charge') return { state: 'busy', k: u.t / u.spec.charge, left: 0, note: '溜め' };
+  // 麻痺網は、広がる輪が敵に届いてから、効いている時間を数える
+  if (u.wave && !u.hit) return { state: 'busy', k: u.wave.r / u.wave.max, left: 0, note: '発動' };
+  if (u.phase) return { state: u.ready ? 'ready' : 'busy', k: u.remain, left: Math.ceil(u.left), note: 'もう一度' };
+  if (!u.ready || !d.active || d.outcome) return { state: 'wait', k: u.gauge, left: 0, note: 'ULT' };
+  const near = u.reaches(d.enemy.craft.pos.distanceTo(d.player.craft.pos));
+  return { state: near ? 'ready' : 'far', k: 1, left: 0, note: near ? 'ULT' : '遠い' };
 }
+
+const to = new Vector3();
 
 /** いまミサイルを撃った場合の間合い。撃てない、または撃っても無駄なら null */
 export function missileCue(d: Duel): Duel['zone'] | null {
   const me = d.player, c = me.craft;
   if (me.lock < 1 || !me.missiles || !d.enemy.alive) return null;
   // 手綱は捕捉がいらないぶん、敵が前にいるときだけを撃ちどきとする
-  if (me.missile.guide === 'nose' && d.enemy.craft.pos.clone().sub(c.pos).normalize().dot(c.fwd) < 0.6) return null;
+  if (me.missile.guide === 'nose' && to.subVectors(d.enemy.craft.pos, c.pos).normalize().dot(c.fwd) < 0.6) return null;
   return d.zone;
 }
