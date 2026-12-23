@@ -224,6 +224,8 @@ export class World {
   }
 
   setLoadout(l: Partial<Loadout>) {
+    // 幻影の途中で飛行をやめた場合に、入れ替えていた材質を先に戻す(あとから戻すと、新しい塗装を上書きする)
+    this.ult.clear();
     this.jet.setLoadout(l);
   }
 
@@ -302,7 +304,7 @@ export class World {
     this.jet.setBurner(s.phase === 'ready' ? 0 : burner * (s.duel?.player.hidden ? 0.45 : 1.3));
     this.jet.setControls(c.surf.pitch, c.surf.roll, c.surf.brake);
     const me = s.duel?.player;
-    this.jet.setState({ speed: c.speed, firing: me?.firing ?? false, heat: me?.heat ?? 0, missiles: me ? me.missiles : null });
+    this.jet.setState({ speed: c.speed, firing: me?.firing ?? false, heat: me?.glow ?? 0, missiles: me ? me.missiles : null });
     this.jet.update(dt);
     this.gates?.update(dt);
 
@@ -403,7 +405,7 @@ export class World {
       obj.quaternion.copy(e.viewQuat);
       this.foe.setBurner(c.boosting && d.dying < 0 ? 1.3 : 0);
       this.foe.setControls(c.surf.pitch, c.surf.roll, c.surf.brake);
-      this.foe.setState({ speed: c.speed, firing: e.firing, heat: e.heat, missiles: e.missiles });
+      this.foe.setState({ speed: c.speed, firing: e.firing, heat: e.glow, missiles: e.missiles });
       this.foe.update(dt);
       obj.updateMatrixWorld();
       const vapor = d.dying < 0 ? smoothstep(4, 7, c.g) * 0.55 : 0;

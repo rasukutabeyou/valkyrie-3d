@@ -1,6 +1,7 @@
 import type { App } from '../app/app';
 import type { Action } from '../app/input';
 import type { Screen } from '../app/screen';
+import { DRILL } from '../data/opponents';
 import { partById } from '../data/parts';
 import { save } from '../data/save';
 import { ultById } from '../data/ults';
@@ -14,7 +15,7 @@ import { touchRows } from '../ui/touch-settings';
 import { fmt, h } from '../ui/dom';
 import { Hud } from '../ui/hud';
 import { touchControls } from '../ui/touch';
-import { newSession } from './launch';
+import { foeOf, newSession } from './launch';
 
 /** 初めてたまったときに教える、ULT の使いどころ。[押す前にすること, 押すとどうなるか] */
 const USAGE: Record<UltKind, [string, string]> = {
@@ -73,11 +74,11 @@ export class FlightScreen implements Screen {
         btn('帰投して精算する', () => this.finish()),
         btn('精算せず戦闘準備へ戻る', () => { app.audio.back(); app.session = null; void app.go('sortie'); })),
       // 感度は、飛びながら試して決めるものなので、ここでも変えられるようにする
-      h('div', {}, h('h2', { text: '感度と照準' }), ...aimRows(app, save.data.lastMission === 'duel'),
+      h('div', {}, h('h2', { text: '感度と照準' }), ...aimRows(app, !!foeOf(app)),
         ...(this.touch ? [h('h2', { text: '操作ボタン' }), touchRows(app, () => this.arrange())] : []))));
     const { loadout } = save.data;
     this.hud = new Hud({ gun: partById(loadout.gun).name, missile: partById(loadout.missile).name }, () => this.pad?.spots() ?? []);
-    this.pad = this.touch ? touchControls(app.input, save.data.lastMission === 'duel' ? ultById(loadout.ult) : null) : null;
+    this.pad = this.touch ? touchControls(app.input, foeOf(app) ? ultById(loadout.ult) : null) : null;
     this.el = h('div', { class: `screen flight${this.touch ? ' touching' : ''}` }, this.hud.el, this.msg, this.pad?.el, this.pause);
     // マウスで撃つ。メニューの上では反応させない。
     // 1つ押したまま2つ目を押すと、pointerdown ではなく pointermove で届く(button が -1 以外になる)
@@ -185,7 +186,7 @@ export class FlightScreen implements Screen {
     const me = d.player, m = me.missile;
     if (what === 'flare') return 'フレアは使い切った';
     if (what === 'ult') return `${d.ult.spec.name}はまだ使えない。あと${Math.ceil((1 - d.ult.gauge) * 100)}%`;
-    if (!me.missiles) return `ミサイルは補充中。あと${Math.ceil((1 - d.reloading) * m.reload * me.kit.reload)}秒`;
+    if (!me.missiles) return `ミサイルは補充中。あと${Math.ceil(((1 - d.reloading) * m.reload * me.kit.reload) / (d.def.target ? DRILL.fast : 1))}秒`;
     return m.guide === 'rear' ? '後ろの敵を捕捉すると撃てる' : m.guide === 'nose' ? '敵が遠すぎる' : 'まだ捕捉していない';
   }
 
@@ -439,10 +440,11 @@ export class FlightScreen implements Screen {
     const d = this.s.duel!, a = this.app.audio, me = d.player, u = d.ult;
     const fired = (d.shots - this.shots) / me.gun.pellets;
     this.shots = d.shots;
-    a.shots(me.gun, fired, me.gun.rate * me.rapid, me.heat);
+    a.shots(me.gun, fired, me.gun.rate * me.rapid, me.glow);
     if (fired && this.touch) this.teach('slide', '機銃を押したまま、加速へ指を滑らせると、両方効く', 4);
-    if (this.ended || d.down) return;
-    a.ultHum(u.spec, u.phase, u.t / (u.spec.charge || 1), dt);
+    const over = this.ended > 0 || d.down;
+    a.ultHum(u.spec, over ? null : u.phase, u.t / (u.spec.charge || 1), dt);
+    if (over) return;
     // 手綱は捕捉がいらないので、捕捉音を鳴らし続けない
     if (me.missiles > 0 && me.missile.guide !== 'nose') a.seeker(me.lock, dt);
     const m = d.incoming('player');

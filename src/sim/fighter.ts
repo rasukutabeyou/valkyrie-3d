@@ -80,6 +80,15 @@ export class Fighter {
     return this.hp > 0;
   }
 
+  /** 計器に出す砲身の熱さ 0..1。狂い咲きの間は過熱しないが、熱いほど強い焼入れ弾だけは、いちばん熱いままになる */
+  get glow() {
+    return this.cold && this.gun.temper ? 1 : this.heat;
+  }
+  /** 熱さで変わる、1発の威力の倍率(焼入れ弾だけ) */
+  get temper() {
+    return this.gun.temper ? 1 + (this.gun.temper - 1) * this.glow : 1;
+  }
+
   sync() {
     this.prevPos.copy(this.craft.pos);
     this.prevQuat.copy(this.craft.quat);

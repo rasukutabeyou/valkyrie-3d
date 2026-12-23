@@ -11,10 +11,7 @@ export function unlockRow(app: App, changed?: () => void) {
   const s = save.data.settings;
   return row('全パーツを試す\u200b(テスト用)', '買っていないパーツも全部使える。所持金は減らない',
     segmented([{ id: 'on', name: '入' }, { id: 'off', name: '切' }], s.unlockAll ? 'on' : 'off', (v) => {
-      s.unlockAll = v === 'on';
-      // 切ったら、買っていない装備は標準へ戻る
-      if (s.unlockAll) save.commit();
-      else save.dropUnowned();
+      save.tryAll(v === 'on');
       app.applyLoadout();
       app.audio.move();
       changed?.();

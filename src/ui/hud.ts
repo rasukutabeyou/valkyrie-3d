@@ -387,7 +387,7 @@ export class Hud {
   private weapons(d: Duel, x: number, u: number) {
     const me = d.player, W = 176 * u, y = (up: number) => this.h - up * u;
     this.text(`${me.overheated ? '冷却中' : this.arms.gun}   [J]`, x, y(150), 17 * u, 'right', me.overheated ? WARN : MAIN);
-    this.bar(x - W, y(138), W, 5 * u, me.heat, this.heatColor(d));
+    this.bar(x - W, y(138), W, 5 * u, me.glow, this.heatColor(d));
     this.text(`${this.arms.missile} ×${me.missiles}   [K]`, x, y(118), 17 * u, 'right', me.missiles ? MAIN : DIM);
     // 使ったぶんの補充の進み
     if (d.reloading > 0) this.bar(x - W, y(106), W, 3 * u, d.reloading, DIM);
@@ -411,9 +411,9 @@ export class Hud {
 
   /** 砲身の熱の色。焼入れ弾は熱いほど強いので、強いところを黄色で見せる */
   private heatColor(d: Duel) {
-    const { heat, overheated, gun } = d.player;
+    const { glow, overheated, gun } = d.player;
     if (overheated) return WARN;
-    return gun.temper ? (heat > 0.6 ? MARK : MAIN) : heat > 0.75 ? WARN : HEAT;
+    return gun.temper ? (glow > 0.6 ? MARK : MAIN) : glow > 0.75 ? WARN : HEAT;
   }
 
   /**
@@ -424,9 +424,9 @@ export class Hud {
     const v = ultView(d), me = d.player;
     if (touch ? v.state === 'busy' : v.state !== 'wait') this.arc(x, y, -1, v.k, v.state === 'far' ? DIM : v.left && v.k < 0.2 ? WARN : MARK, u, (v.state === 'busy' ? 4.5 : 2.5) * u);
     const c = this.heatColor(d), { temper } = me.gun;
-    if (me.heat < 0.02 || (touch && !temper)) return;
-    this.arc(x, y, 1, me.heat, c, u, 3 * u);
-    if (temper) this.text(`×${(1 + (temper - 1) * me.heat).toFixed(1)}`, x + 46 * u, y - 42 * u, 16 * u, 'left', c, 700);
+    if (me.glow < 0.02 || (touch && !temper)) return;
+    this.arc(x, y, 1, me.glow, c, u, 3 * u);
+    if (temper) this.text(`×${me.temper.toFixed(1)}`, x + 46 * u, y - 42 * u, 16 * u, 'left', c, 700);
   }
 
   /** 手綱: 飛んでいるミサイルと十字を線で結び、機首で操っていることを見せる */

@@ -109,7 +109,7 @@ export const ULTS: UltDef[] = [
     mods: [
       std('frenzy-std', '7秒間、1.6倍の速さで撃ち続ける。'),
       { id: 'frenzy-long', name: '長丁場', desc: '11秒続く。連射は1.35倍まで。', price: 1500, set: { time: 11, power: 1, size: 1.35, color: 0xffa05a } },
-      { id: 'frenzy-focus', name: '一点集中', desc: '4.5秒だけ、威力が1.6倍になる。', price: 1800, set: { time: 4.5, power: 1.8, size: 1.5, extra: 1.18, color: 0xff4a90 } },
+      { id: 'frenzy-focus', name: '一点集中', desc: '4.5秒だけ、威力が1.8倍になる。', price: 1800, set: { time: 4.5, power: 1.8, size: 1.5, extra: 1.18, color: 0xff4a90 } },
     ],
   },
   {

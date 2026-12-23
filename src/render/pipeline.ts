@@ -64,13 +64,17 @@ export class Pipeline {
     this.setQuality(quality, scene, camera);
   }
 
-  setQuality(q: Quality, scene: Scene, camera: PerspectiveCamera) {
+  /** again: 設定で選び直した。前に下げた段は忘れて、細かいほうから始める */
+  setQuality(q: Quality, scene: Scene, camera: PerspectiveCamera, again = false) {
     const o = QUALITY[q];
     this.composer?.dispose();
     this.quality = q;
     const top = Math.min(devicePixelRatio, o.pixelRatio);
     let known: { q?: Quality; level?: number } = {};
-    try { known = JSON.parse(localStorage.getItem(RES_KEY) ?? '{}') ?? {}; } catch { /* 読めなければ、細かいほうから始める */ }
+    try {
+      if (again) localStorage.removeItem(RES_KEY);
+      known = JSON.parse(localStorage.getItem(RES_KEY) ?? '{}') ?? {};
+    } catch { /* 読めなければ、細かいほうから始める */ }
     this.adapt = new Adapt([top, ...STEPS.filter((x) => x < top)], known.q === q ? known.level : 0);
     this.renderer.setPixelRatio(this.adapt.ratio);
     this.composer = new EffectComposer(this.renderer, new WebGLRenderTarget(4, 4, { type: HalfFloatType, samples: o.samples }));
@@ -91,7 +95,16 @@ export class Pipeline {
 
   /** 飛行中に1コマごとに呼ぶ。dt は実際にかかった時間。間に合わない機種では、解像度を下げる */
   keepUp(dt: number) {
-    if (!this.adapt.tick(dt)) return;
+    if (this.adapt.tick(dt)) this.redo();
+  }
+
+  /** 出撃のたびに、暗転の間に呼ぶ。一時的に重かっただけなら、下げた解像度を1段ずつ戻す */
+  retry() {
+    if (this.adapt.retry()) this.redo();
+  }
+
+  /** 変わった解像度で、描き先を作り直す */
+  private redo() {
     this.renderer.setPixelRatio(this.adapt.ratio);
     this.composer.setPixelRatio(this.adapt.ratio);
     this.resize(this.width, this.height);

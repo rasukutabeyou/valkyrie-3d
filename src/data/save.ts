@@ -55,6 +55,8 @@ export interface SaveData {
   loadout: Loadout;
   /** ULT ごとに、最後に選んだ改造 */
   mods: Record<string, string>;
+  /** 「全パーツを試す」を入れる前の装備と改造。切ったときに、ここへ戻す */
+  kept: Pick<SaveData, 'loadout' | 'mods'> | null;
   supplies: Record<SupplyId, number>;
   settings: Settings;
   records: Record<string, StageRecord>;
@@ -74,6 +76,7 @@ export const defaultSave = (): SaveData => ({
   owned: PARTS.filter((p) => p.price === 0).map((p) => p.id),
   loadout: { ...DEFAULT_LOADOUT },
   mods: {},
+  kept: null,
   supplies: { smoke: 2, booster: 1 },
   settings: { assist: true, invertPitch: false, sensitivity: 1, bank: 35, aimAssist: 1, aimSens: 0.4, mouse: true, mouseSens: 1, quality: coarse ? 'low' : 'high', fov: 62, tilt: 0.3, speedFx: 0.8, master: 0.7, engine: 0.7, effects: 0.8, padSize: 1, padAlpha: 0.8, stickFloat: true, lefty: false, unlockAll: false },
   records: {},
@@ -101,10 +104,16 @@ export function parseSave(raw: string | null): SaveData {
       }
     }
     // 装備は、持っているもの(または全部使える設定)だけを引き継ぐ
-    const usable = (id: unknown, slot: string): id is string => typeof id === 'string' && findPart(id)?.slot === slot && (d.settings.unlockAll || d.owned.includes(id));
-    for (const { id } of SLOTS) if (usable(s.loadout?.[id], id)) d.loadout[id] = s.loadout![id];
-    for (const [ult, mod] of Object.entries(s.mods ?? {})) if (usable(mod, 'mod') && partById(mod).of === ult) d.mods[ult] = mod;
-    d.loadout.mod = d.mods[d.loadout.ult] ?? modsOf(d.loadout.ult)[0].id;
+    const read = (from: Partial<Pick<SaveData, 'loadout' | 'mods'>>, all: boolean) => {
+      const loadout = { ...DEFAULT_LOADOUT }, mods: Record<string, string> = {};
+      const usable = (id: unknown, slot: string): id is string => typeof id === 'string' && findPart(id)?.slot === slot && (all || d.owned.includes(id));
+      for (const { id } of SLOTS) if (usable(from.loadout?.[id], id)) loadout[id] = from.loadout![id];
+      for (const [ult, mod] of Object.entries(from.mods ?? {})) if (usable(mod, 'mod') && partById(mod).of === ult) mods[ult] = mod;
+      loadout.mod = mods[loadout.ult] ?? modsOf(loadout.ult)[0].id;
+      return { loadout, mods };
+    };
+    Object.assign(d, read(s, d.settings.unlockAll));
+    if (d.settings.unlockAll && s.kept) d.kept = read(s.kept, false);
     if (s.records && typeof s.records === 'object') {
       d.records = s.records;
       // 版2でコースと機体性能が変わったので、以前のタイムとは比べられない
@@ -154,11 +163,21 @@ class SaveStore {
     this.commit();
     return true;
   }
-  /** 「全部使える」を切ったとき、買っていない装備を標準へ戻す */
-  dropUnowned() {
-    const { loadout } = this.data;
-    for (const { id } of SLOTS) if (!this.owns(loadout[id])) loadout[id] = DEFAULT_LOADOUT[id];
-    if (!this.owns(loadout.mod) || partById(loadout.mod).of !== loadout.ult) loadout.mod = modsOf(loadout.ult)[0].id;
+  /** 「全パーツを試す」の切り替え。切ると、買っていない装備だけが、入れる前のものに戻る */
+  tryAll(on: boolean) {
+    const d = this.data, { loadout, mods } = d;
+    if (on && !d.settings.unlockAll) d.kept = { loadout: { ...loadout }, mods: { ...mods } };
+    d.settings.unlockAll = on;
+    if (!on) {
+      const was = d.kept ?? { loadout: DEFAULT_LOADOUT, mods: {} };
+      for (const { id } of SLOTS) if (!this.owns(loadout[id])) loadout[id] = this.owns(was.loadout[id]) ? was.loadout[id] : DEFAULT_LOADOUT[id];
+      for (const [ult, mod] of Object.entries(mods)) if (!this.owns(mod)) {
+        if (was.mods[ult]) mods[ult] = was.mods[ult];
+        else delete mods[ult];
+      }
+      loadout.mod = mods[loadout.ult] ?? modsOf(loadout.ult)[0].id;
+      d.kept = null;
+    }
     this.commit();
   }
   buyPart(id: string): boolean {

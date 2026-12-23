@@ -79,8 +79,11 @@ export class Pilot {
   think(me: Fighter, foe: Fighter, incoming: Incoming | null, terrain: Terrain, dt: number): ControlInput {
     const d = this.def, c = me.craft, f = foe.craft;
     this.t += dt;
-    if (d.target) return this.drift(me, terrain, dt);
     this.left -= dt;
+    if (d.target) {
+      if (this.mode === 'rest' && this.left <= 0) this.start('attack', 0);
+      return this.drift(me, terrain, dt);
+    }
     const to = this.to.subVectors(f.pos, c.pos);
     const dist = to.length();
     to.divideScalar(dist || 1);
@@ -263,7 +266,7 @@ export class Pilot {
     goal.addScaledVector(this.flat, Math.sin(this.t * 0.55) * 0.55);
     goal.y = clamp((900 + Math.sin(this.t * 0.31) * 160 - c.pos.y) / 700, -0.35, 0.35);
     this.avoidGround(goal, c.pos, c.vel, c.pos.y - Math.max(0, terrain.heightAt(c.pos.x, c.pos.z)), terrain);
-    this.steer(input, me, goal, this.avoiding ? 1 : 0.4, dt);
+    this.steer(input, me, goal, this.avoiding ? 1 : this.mode === 'rest' ? 0.12 : 0.4, dt);
     return input;
   }
 

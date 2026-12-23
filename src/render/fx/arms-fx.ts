@@ -145,7 +145,7 @@ export class ArmsFx {
     const k = f.firing && f.gun.rate > 3 ? 0.5 + 0.5 * kick : kick;
     if (k < 0.02 || !f.alive || !obj.visible) return;
     const shot = f.gun.pellets > 1 ? 1.5 : 1, size = (0.6 + 0.7 * L.width) * shot * big * (this.blaze && mine ? 1.35 : 1);
-    const hot = f.gun.temper ? 0.35 + 0.65 * f.heat : 1, c = this.blaze && mine ? this.blaze : tint(L.color);
+    const hot = f.gun.temper ? 0.35 + 0.65 * f.glow : 1, c = this.blaze && mine ? this.blaze : tint(L.color);
     this.p.copy(AIRFRAMES[f.body].mounts.gun.at).applyMatrix4(obj.matrixWorld);
     this.v.copy(f.craft.fwd);
     this.p.addScaledVector(this.v, 1);

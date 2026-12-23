@@ -37,6 +37,8 @@ export class App {
   private broken = false;
   private queued: string | null = null;
   private last = 0;
+  /** 格納庫から始めた射撃訓練の最中か。戦闘準備で選んだ任務と相手は、変えずに残す */
+  training = false;
   private readonly ui = document.getElementById('ui')!;
   private readonly curtain = document.getElementById('curtain')!;
 
@@ -171,6 +173,7 @@ export class App {
       this.curtain.classList.add('on');
       await wait(260);
     }
+    if (!path.startsWith('sortie/')) this.training = false;
     prev?.leave?.();
     prev?.el.remove();
     this.input.reset();
@@ -229,7 +232,7 @@ export class App {
   setQuality() {
     const q = save.data.settings.quality;
     this.world.setQuality(q);
-    this.pipeline.setQuality(q, this.world.scene, this.world.camera);
+    this.pipeline.setQuality(q, this.world.scene, this.world.camera, true);
     this.resize();
   }
 

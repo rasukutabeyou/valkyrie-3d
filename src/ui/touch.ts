@@ -140,8 +140,8 @@ export function touchControls(input: Input, ult: UltName | null) {
       return;
     }
     const me = duel.player, u = ultView(duel), blocked = me.sight !== me.gun || duel.ult.flying, shot = duel.incoming('player');
-    key.gun.level(round(me.heat));
-    key.gun.tint(me.overheated ? WARN : me.gun.temper ? (me.heat > 0.6 ? MARK : LINE) : me.heat > 0.75 ? WARN : me.heat > 0.4 ? HEAT : LINE);
+    key.gun.level(round(me.glow));
+    key.gun.tint(me.overheated ? WARN : me.gun.temper ? (me.glow > 0.6 ? MARK : LINE) : me.heat > 0.75 ? WARN : me.heat > 0.4 ? HEAT : LINE);
     key.gun.state(me.overheated ? 'bad' : blocked ? 'off' : '');
     key.gun.text(me.overheated ? '冷却中' : '機銃');
     key.missile.level(round((me.missiles + duel.reloading) / me.maxMissiles), me.maxMissiles);

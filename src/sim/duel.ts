@@ -428,7 +428,7 @@ export class Duel {
     if (a.trigger(input.gun && !(mine && (this.ult.flying || a.sight !== g)), dt)) {
       // 補助: 照準が近ければ、弾道をほんの少し寄せる
       const dir = mine ? this.aimed(this.v) : this.v.copy(c.fwd);
-      const damage = g.damage * (g.temper ? 1 + (g.temper - 1) * a.heat : 1);
+      const damage = g.damage * a.temper;
       for (let i = 0; i < g.pellets; i++) {
         const vel = dir.clone();
         vel.x += (this.rand() - 0.5) * g.spread;
@@ -552,6 +552,12 @@ export class Duel {
       if (m.gone || !this.moveMissile(m, step * this.of(m.side).pace, out)) continue;
       this.missiles.push(m);
     }
+    if (this.outcome === 'win') this.disarm();
+  }
+
+  /** 撃った敵が墜ちたら、残ったミサイルは誘導を失う */
+  private disarm() {
+    for (const m of this.missiles) if (m.side === 'enemy') m.chase = null;
   }
 
   /** ミサイル1発を進める。消えたら false */
@@ -593,7 +599,8 @@ export class Duel {
       if (jet && d < 380) m.close = true;
       if (jet && !target.immune && d < s.fuse) {
         out.push({ type: 'boom', pos: m.pos.clone(), hit: true });
-        this.damage(target, s.damage, m.pos, 'missile', out);
+        // 全弾斉射の小型ミサイルは、ULT の損害として数える(とどめの記録、報酬、ゲージのたまり方)
+        this.damage(target, s.damage, m.pos, s === this.ult.swarm ? 'ult' : 'missile', out);
         if (s.shake && target.alive && target.side === 'enemy') this.pilot.tire(s.shake);
         return false;
       }
@@ -681,8 +688,7 @@ export class Duel {
     } else if (f.hp <= 0) {
       this.outcome ??= 'win';
       f.lock = 0;
-      // 撃った機体が墜ちたら、残ったミサイルは誘導を失う
-      for (const m of this.missiles) if (m.side === 'enemy') m.chase = null;
+      this.disarm();
       this.by = by;
       this.dying = by === 'ground' ? 0 : 1.5;
       out.push({ type: 'dying', by });

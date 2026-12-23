@@ -103,14 +103,30 @@ describe('セーブ', () => {
     expect(parseSave(JSON.stringify(save.data)).loadout).toEqual(save.data.loadout);
     expect(parseSave(JSON.stringify(save.data)).mods).toEqual(save.data.mods);
   });
-  it('「全部使える」を切ると、買っていない装備だけが標準に戻る', () => {
+  it('「全パーツを試す」を切ると、買っていない装備だけが、入れる前のものに戻る', () => {
+    save.data.owned.push('eng-high', 'eng-dash', 'gun-heavy', 'laser-sweep', 'ult-emp', 'emp-wide');
+    for (const id of ['emp-wide', 'eng-high', 'gun-heavy', 'laser-sweep']) save.equip(partById(id));
+    const mine = { ...save.data.loadout };
+    save.tryAll(true);
+    for (const id of ['body-eagle', 'gun-long', 'emp-over', 'laser-flash', 'liv-neon']) save.equip(partById(id));
+    // 途中で読み込み直しても、戻す先を覚えている
+    save.data = parseSave(JSON.stringify(save.data));
+    save.tryAll(false);
+    expect(save.data.loadout).toEqual(mine);
+    expect(save.data.mods).toEqual({ 'ult-laser': 'laser-sweep', 'ult-emp': 'emp-wide' });
+    // 試している間に選んだ、持っている装備は残る
+    save.tryAll(true);
+    for (const id of ['body-eagle', 'eng-dash']) save.equip(partById(id));
+    save.tryAll(false);
+    expect(save.data.loadout).toEqual({ ...mine, engine: 'eng-dash' });
+  });
+  it('「全パーツを試す」を入れる前の記録がなければ、買っていない装備は標準に戻る', () => {
     save.data.owned.push('eng-dash', 'ult-emp');
     save.data.settings.unlockAll = true;
     for (const id of ['body-eagle', 'eng-dash', 'gun-long', 'msl-bee', 'emp-over', 'liv-neon']) save.equip(partById(id));
-    save.data.settings.unlockAll = false;
-    save.dropUnowned();
+    save.tryAll(false);
     expect(save.data.loadout).toEqual({ ...DEFAULT_LOADOUT, engine: 'eng-dash', ult: 'ult-emp', mod: 'emp-std' });
-    // 「全部使える」を切ったまま ULT を選び直しても、買っていない改造は付かない
+    // そのあと ULT を選び直しても、買っていない改造は付かない
     save.equip(partById('ult-laser'));
     save.equip(partById('ult-emp'));
     expect(save.data.loadout.mod).toBe('emp-std');

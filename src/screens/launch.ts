@@ -3,7 +3,7 @@ import type { App } from '../app/app';
 import type { Screen } from '../app/screen';
 import { computeBuild, partById } from '../data/parts';
 import { save } from '../data/save';
-import { opponentById } from '../data/opponents';
+import { opponentById, TARGET } from '../data/opponents';
 import { stageById } from '../data/stages';
 import { damp, smoothstep } from '../sim/noise';
 import { FlightSession } from '../sim/session';
@@ -11,13 +11,16 @@ import { h } from '../ui/dom';
 
 const UP = new Vector3(0, 1, 0);
 
+/** これから飛ぶ任務の相手。コース飛行なら null */
+export const foeOf = (app: App) => (app.training ? TARGET : save.data.lastMission === 'duel' ? opponentById(save.data.lastOpponent) : null);
+
 /** 新しい出撃を用意する。飛行画面を直接開いたときにも使う */
 export function newSession(app: App) {
   const stage = stageById(save.data.lastStage);
   app.world.load(stage);
-  app.session = new FlightSession(stage, computeBuild(save.data.loadout), app.handling(), save.data.supplies,
-    save.data.lastMission === 'duel' ? opponentById(save.data.lastOpponent) : null);
+  app.session = new FlightSession(stage, computeBuild(save.data.loadout), app.handling(), save.data.supplies, foeOf(app));
   app.world.setSession(app.session);
+  app.pipeline.retry();
   app.world.rehearse();
   return app.session;
 }
@@ -44,7 +47,7 @@ export class LaunchScreen implements Screen {
     const keys: [string, string][] = touch
       ? [['操縦', `${stick}側に触れて倒す`], ['急旋回', '端まで倒す'], ['武器', `${pads}の丸いボタン`], [ult, '光ったら押す'], ['敵を見る', '注視を長押し']]
       : [...(app.mouseSteer ? [['操縦', 'マウス / WASD'] as [string, string]] : []), ['機銃', 'J / 左クリック'], ['ミサイル', 'K / 右クリック'], ['フレア', 'F'], [ult, 'X'], ['敵を見る', 'R 長押し']];
-    const arms = save.data.lastMission === 'duel'
+    const arms = foeOf(app)
       ? h('dl', { class: 'arms' }, ...keys.map(([k, v]) => h('div', {}, h('dt', { text: k }), h('dd', { text: v })))) : null;
     this.prompt = h('div', { class: 'launch-prompt' }, this.status, arms,
       h('button', { class: 'btn go', onclick: () => this.go() }, '発艦', touch ? null : h('kbd', { text: 'Space' })));

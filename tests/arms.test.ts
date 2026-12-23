@@ -1,6 +1,6 @@
 import { Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
-import { OPPONENTS } from '../src/data/opponents';
+import { OPPONENTS, TARGET } from '../src/data/opponents';
 import { baseBuild, computeBuild, DEFAULT_LOADOUT, modsOf, partById, PARTS, type Loadout } from '../src/data/parts';
 import { STAGES } from '../src/data/stages';
 import { Aircraft, neutralInput, type ControlInput } from '../src/sim/aircraft';
@@ -190,6 +190,32 @@ describe('ミサイル', () => {
     for (let i = 0; i < 300 && !dealt(r); i++) r.run(DT, {}, true);
     expect(dealt(r)).toBeGreaterThan(0);
     expect(r.d.pilot.mode).toBe('rest');
+  });
+  it('射撃訓練の標的機も、息切れすると曲がりが鈍り、時間がたつと戻る', () => {
+    const s = new FlightSession(STAGES[0], baseBuild(), { assist: true, sensitivity: 1, aimAssist: 1 }, { smoke: 0, booster: 0 }, TARGET, 3);
+    s.skipLaunch();
+    const d = s.duel!, foe = d.enemy.craft;
+    const turn = (secs: number) => {
+      const from = foe.fwd.clone();
+      for (let t = 0; t < secs; t += DT) s.update(neutralInput(), DT);
+      return from.angleTo(foe.fwd);
+    };
+    for (let i = 0; i < 600 && !d.active; i++) s.update(neutralInput(), DT);
+    turn(3);
+    const usual = turn(2);
+    d.pilot.tire(4);
+    expect(turn(2)).toBeLessThan(usual * 0.75);
+    expect(d.pilot.mode).toBe('rest');
+    turn(2.2);
+    expect(d.pilot.mode).toBe('attack');
+  });
+  it('敵を墜とすと、飛んでいた敵のミサイルは、撃った順によらず誘導を失う', () => {
+    const r = range({ missile: 'msl-std' }, 700, straight, { hp: 10 });
+    r.run(2.5, {}, true);
+    r.run(0.02, { missile: true }, true);
+    const c = r.s.craft, late = r.d.launch('enemy', c.pos.clone().addScaledVector(c.fwd, 4000), c.fwd.clone().negate(), 300);
+    for (let i = 0; i < 300 && r.d.enemy.alive; i++) r.run(DT, {}, true);
+    expect([r.d.enemy.alive, r.d.missiles.includes(late), late.chase]).toEqual([false, true, null]);
   });
   it('機体によって、積める数が変わる。どの組み合わせでも1発は積める', () => {
     const n = (l: Partial<Loadout>) => range(l, 900, straight).d.player.maxMissiles;
@@ -538,6 +564,9 @@ describe('ULT', () => {
       r.run(DT, { ult: true });
     }
     expect([count(r, 'blink'), r.d.ult.uses, r.s.phase]).toEqual([2, 0, 'flight']);
+    // 跳び終えたら、残り時間を待たずに終わり、次のゲージがたまり始める
+    r.run(0.3, {});
+    expect([r.d.ult.phase, r.d.ult.gauge > 0]).toEqual([null, true]);
   });
   it('全弾斉射: 決まった数だけ撃ち、手持ちのミサイルは減らない', () => {
     for (const m of modsOf('ult-barrage')) {
@@ -545,6 +574,20 @@ describe('ULT', () => {
       expect(r.events.filter((e) => e.type === 'missile' && e.small).length, m.name).toBe(r.d.ult.spec.count);
       expect(r.d.player.missiles).toBe(4);
     }
+  });
+  it('全弾斉射: 当てても自分のゲージはたまらず、とどめは ULT として数える', () => {
+    const after = (ult: string) => {
+      const { r } = use(ult, modsOf(ult)[0].id);
+      r.run(4, {}, true);
+      return { r, gauge: r.d.ult.gauge / r.d.ult.spec.fill };
+    };
+    const a = after('ult-barrage');
+    expect(dealt(a.r)).toBeGreaterThan(100);
+    expect(a.gauge).toBeLessThan(after('ult-frenzy').gauge + 0.05);
+    const r = range({ ult: 'ult-barrage' }, 800, straight, { hp: 40 });
+    r.d.ult.gauge = 1;
+    r.run(6, { ult: true }, true);
+    expect(r.events.flatMap((e) => (e.type === 'dying' ? [e.by] : []))).toEqual(['ult']);
   });
   it('狂い咲き: 過熱せずに速く撃て、終わると過熱している', () => {
     const r = range({ ult: 'ult-frenzy' }, 3000, straight);
@@ -555,6 +598,14 @@ describe('ULT', () => {
     expect(r.d.player.overheated).toBe(true);
     // 補助を切っている人の設定は、変えない
     expect(r.d.aim.over).toBeNull();
+  });
+  it('狂い咲き: 熱いほど強い焼入れ弾は、いちばん強いまま撃ち続けられる', () => {
+    const r = range({ ult: 'ult-frenzy', gun: 'gun-temper' }, 3000, straight), me = r.d.player;
+    expect(me.temper).toBe(1);
+    r.d.ult.gauge = 1;
+    r.run(1, { ult: true, gun: true });
+    expect([me.heat, me.temper, me.overheated]).toEqual([0, me.gun.temper, false]);
+    expect(range({ ult: 'ult-frenzy' }, 3000, straight).d.player.temper).toBe(1);
   });
   it('刻止め: 敵と、敵の弾とミサイルが遅くなる。自機は、進む速さだけが落ち、曲がる速さは変わらない', () => {
     const r = range({ ult: 'ult-chrono' }, 2500, straight);

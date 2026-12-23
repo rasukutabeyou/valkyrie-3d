@@ -243,6 +243,8 @@ function jump(u: Ult, d: Duel, out: DuelEvent[]) {
   d.jumped = true;
   u.uses--;
   u.hit = true;
+  // 跳び終えて、損害も増えない改造なら、敵のひるみが解けたところで終える(何も起きない待ち時間を作らない)
+  if (u.uses <= 0 && u.spec.power <= 1) u.left = Math.min(u.left, u.spec.extra);
   out.push({ type: 'blink', from, to: c.pos.clone() });
 }
 

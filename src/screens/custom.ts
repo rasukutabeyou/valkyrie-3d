@@ -1,5 +1,4 @@
 import type { App } from '../app/app';
-import { TARGET } from '../data/opponents';
 import { computeBuild, modsOf, partById, PARTS, SLOTS, statsFor, type Loadout, type PartDef, type PartSlot } from '../data/parts';
 import { save } from '../data/save';
 import { arrowFocus, fmt, foldable, h, panelScreen, statBars, tabGrid } from '../ui/dom';
@@ -125,8 +124,7 @@ export class CustomScreen extends HangarBacked {
   private act() {
     const p = this.wanted, { app } = this;
     if (!p) {
-      Object.assign(save.data, { lastMission: 'duel', lastOpponent: TARGET.id });
-      save.commit();
+      app.training = true;
       app.audio.confirm();
       void app.go('sortie/launch');
       return;
