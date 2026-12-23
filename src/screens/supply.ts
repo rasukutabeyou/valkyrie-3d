@@ -1,80 +1,126 @@
-import type { App } from '../app/app';
-import { PARTS, SLOTS, type PartSlot } from '../data/parts';
+import { HAS_MOUSE, type App } from '../app/app';
+import { partById, PARTS, SLOTS, type PartDef } from '../data/parts';
 import { save } from '../data/save';
 import { SUPPLIES } from '../data/supplies';
-import { fmt, h, panelScreen, segmented } from '../ui/dom';
+import { arrowFocus, fmt, h, panelScreen, tabGrid } from '../ui/dom';
 import { HangarBacked } from './base';
-import { swatch } from './custom';
+import { customAt, swatch } from './custom';
 
-type Tab = 'consumable' | Exclude<PartSlot, 'mod'>;
-const TABS: { id: Tab; name: string }[] = [{ id: 'consumable', name: '消耗品' }, ...SLOTS];
+type Tab = 'all' | 'consumable' | (typeof SLOTS)[number]['id'];
+const TABS: { id: Tab; name: string }[] = [{ id: 'all', name: 'すべて' }, { id: 'consumable', name: '消耗品' }, ...SLOTS];
+
+/** 改造は ULT の項目に入れる */
+const slotOf = (p: PartDef) => (p.slot === 'mod' ? 'ult' : p.slot);
+/** 買ったか。「全パーツを試す」で使えるだけのものは含めない */
+const bought = (id: string) => save.data.owned.includes(id);
+const missing = (tab: Tab) => PARTS.filter((p) => !bought(p.id) && (tab === 'all' || slotOf(p) === tab));
 
 export class SupplyScreen extends HangarBacked {
   readonly el: HTMLElement;
-  private tab: Tab;
-  private readonly list = h('div', { class: 'cards' });
-  private readonly refreshCredits: () => void;
+  private tab: Tab = 'all';
+  /** 並べる品物。買ったものも、項目を開き直すまでは残しておく */
+  private stock: PartDef[] = [];
+  private readonly tabs;
+  private readonly credits;
+  private readonly list = h('div', { class: 'goods' });
 
   constructor(app: App) {
     super(app);
-    const want = sessionStorage.getItem('supply-tab') as Tab | null;
-    sessionStorage.removeItem('supply-tab');
-    this.tab = TABS.some((t) => t.id === want) ? want! : 'consumable';
-    const tabs = segmented(TABS, this.tab, (v) => {
-      this.tab = v;
+    this.tabs = tabGrid(TABS, this.tab, (v) => {
       app.audio.move();
-      this.look();
-      this.paint();
+      this.open(v);
     }, '品目');
-    const p = panelScreen(app, 'hangar/supply', { lead: '飛行で得た報酬で買えます。', body: [tabs, this.list] });
+    this.tabs.el.classList.add('ten');
+    const p = panelScreen(app, 'hangar/supply', {
+      body: [this.list],
+      footer: [h('button', { class: 'btn', text: 'カスタムへ', onclick: () => { app.audio.confirm(); void app.go('hangar/custom'); } })],
+    });
+    p.panel.classList.add('picker');
+    p.body.before(this.tabs.el);
+    arrowFocus(p.panel);
+    this.credits = p.credits;
     this.el = p.el;
-    this.refreshCredits = p.credits.refresh;
-    this.paint();
   }
 
   enter() {
     super.enter();
-    this.look();
+    this.open(this.tab);
   }
 
-  private look() {
-    this.focus(this.tab === 'consumable' ? 'supply' : this.tab);
+  private open(tab: Tab) {
+    this.tab = tab;
+    this.stock = missing(tab);
+    this.focus(tab === 'all' || tab === 'consumable' ? 'supply' : tab);
+    this.paint();
+    this.list.parentElement!.scrollTop = 0;
   }
 
   private done(ok: boolean, id: string) {
     if (ok) this.app.audio.buy();
     else this.app.audio.deny();
-    this.refreshCredits();
+    this.credits.refresh();
     this.paint(id);
   }
 
   private paint(refocus?: string) {
-    const money = save.data.credits;
-    const lack = (price: number) => (money < price ? `あと ${fmt(price - money)} Cr` : null);
-    const item = (id: string, sw: Node | null, name: string, desc: string, state: string | null, action: Node | null) =>
-      h('div', { class: 'card item', attrs: { 'data-id': id } }, sw, h('div', {}, h('b', { text: name }), h('span', { text: desc }), state ? h('small', { text: state }) : null), action);
-
-    if (this.tab === 'consumable') {
-      this.list.replaceChildren(...SUPPLIES.map((s) => {
-        const n = save.data.supplies[s.id], full = n >= s.max;
-        return item(s.id, null, s.name, s.desc, `所持 ${n} / ${s.max}　飛行中に [${s.key}]${!full && lack(s.price) ? `　${lack(s.price)}` : ''}`,
-          h('button', { class: 'btn', text: full ? '満載' : `${fmt(s.price)} Cr`, disabled: full || money < s.price, onclick: () => this.done(save.buySupply(s.id), s.id) }));
-      }));
-    } else {
-      this.list.replaceChildren(...PARTS.filter((p) => p.slot === this.tab && p.price > 0).map((p) => {
-        const owned = save.data.owned.includes(p.id), on = save.data.loadout[p.slot] === p.id;
-        const action = !owned
-          ? h('button', { class: 'btn', text: `${fmt(p.price)} Cr`, disabled: money < p.price, onclick: () => this.done(save.buyPart(p.id), p.id) })
-          : on ? h('em', { text: '装備中' })
-          : h('button', { class: 'btn quiet', text: '装備する', onclick: () => {
-              save.equip(p);
-              this.app.applyLoadout();
-              this.app.audio.confirm();
-              this.paint(p.id);
-            } });
-        return item(p.id, swatch(p), p.name, p.desc, owned ? '購入済み' : lack(p.price), action);
-      }));
+    const { tab, stock } = this, rows: Node[] = [];
+    if (stock.length) rows.push(h('p', { class: 'lead', text: '名前を押すと、カスタムで試着できます。' }));
+    if (tab === 'all' || tab === 'consumable') rows.push(h('h2', { text: '消耗品' }), ...SUPPLIES.map((s) => this.supply(s)));
+    for (const s of SLOTS) {
+      const list = stock.filter((p) => slotOf(p) === s.id);
+      if (!list.length) continue;
+      rows.push(h('h2', { text: s.name }));
+      if (s.id !== 'ult') rows.push(...list.map((p) => this.part(p)));
+      // 改造は、その ULT のすぐ下に並べる。ULT を持っていれば、見出しだけを出す
+      else for (const u of PARTS.filter((p) => p.slot === 'ult')) {
+        const mods = list.filter((p) => p.of === u.id);
+        if (list.includes(u)) rows.push(this.part(u));
+        else if (mods.length) rows.push(h('h3', { text: `${u.name}(購入済み)` }));
+        rows.push(...mods.map((m) => this.part(m)));
+      }
     }
-    if (refocus) this.list.querySelector<HTMLElement>(`[data-id="${refocus}"] button`)?.focus({ preventScroll: true });
+    if (!rows.length) rows.push(h('p', { class: 'lead', text: 'この項目のパーツは、全部そろっています。' }));
+    this.list.replaceChildren(...rows);
+    this.tabs.note((id) => {
+      if (id === 'consumable') return `${SUPPLIES.reduce((n, s) => n + save.data.supplies[s.id], 0)}個`;
+      const n = missing(id).length;
+      return n ? `あと${n}` : 'そろった';
+    });
+    if (refocus) this.list.querySelector<HTMLElement>(`[data-id="${refocus}"] .btn:not(:disabled)`)?.focus({ preventScroll: true });
+  }
+
+  /** 値段のボタン。足りなければ、あといくらかを添える */
+  private price(price: number, buy: () => void) {
+    const lack = price - save.data.credits;
+    return h('div', { class: 'deal' }, h('button', { class: 'btn', text: `${fmt(price)} Cr`, disabled: lack > 0, onclick: buy }), lack > 0 ? h('small', { text: `あと ${fmt(lack)} Cr` }) : null);
+  }
+
+  private supply(s: (typeof SUPPLIES)[number]) {
+    const n = save.data.supplies[s.id];
+    return h('div', { class: 'card item', attrs: { 'data-id': s.id } },
+      h('div', {}, h('b', { text: s.name }), h('span', { text: s.desc }), h('small', { text: `所持 ${n} / ${s.max}${HAS_MOUSE ? `　飛行中に [${s.key}]` : ''}` })),
+      n >= s.max ? h('em', { text: '満載' }) : this.price(s.price, () => this.done(save.buySupply(s.id), s.id)));
+  }
+
+  private part(p: PartDef) {
+    const { loadout } = save.data;
+    const action = !bought(p.id)
+      ? p.of && !bought(p.of)
+        ? h('div', { class: 'deal' }, h('em', { class: 'num', text: `${fmt(p.price)} Cr` }), h('small', { text: `先に${partById(p.of).name}を買う` }))
+        : this.price(p.price, () => this.done(save.buyPart(p.id), p.id))
+      : loadout[p.slot] === p.id
+        ? h('em', { text: '装備中' })
+        : h('button', { class: 'btn quiet', text: '装備する', onclick: () => {
+            save.equip(p);
+            this.app.applyLoadout();
+            this.app.audio.confirm();
+            this.paint(p.id);
+          } });
+    return h('div', { class: `card item${p.of ? ' sub' : ''}`, attrs: { 'data-id': p.id } }, swatch(p),
+      h('button', { class: 'look', onclick: () => {
+        customAt.slot = slotOf(p);
+        customAt.part = p;
+        void this.app.go('hangar/custom');
+      } }, h('b', { text: p.of ? `改造 ${p.name}` : p.name }), h('span', { text: p.desc })), action);
   }
 }

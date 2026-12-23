@@ -5,6 +5,21 @@ import { aimRows } from '../ui/aim-settings';
 import { h, panelScreen, row, segmented, slider } from '../ui/dom';
 import { FlybyBackdrop } from './backdrop';
 
+/** 買っていないパーツも全部使えるようにする切り替え。カスタム画面にも出す */
+export function unlockRow(app: App, changed?: () => void) {
+  const s = save.data.settings;
+  return row('全パーツを試す\u200b(テスト用)', '買っていないパーツも全部使える。所持金は減らない',
+    segmented([{ id: 'on', name: '入' }, { id: 'off', name: '切' }], s.unlockAll ? 'on' : 'off', (v) => {
+      s.unlockAll = v === 'on';
+      // 切ったら、買っていない装備は標準へ戻る
+      if (s.unlockAll) save.commit();
+      else save.dropUnowned();
+      app.applyLoadout();
+      app.audio.move();
+      changed?.();
+    }, '全パーツを試す'));
+}
+
 export class SettingsScreen implements Screen {
   readonly view = 'world' as const;
   readonly inset = true;
@@ -39,6 +54,7 @@ export class SettingsScreen implements Screen {
 
     const p = panelScreen(app, 'settings', {
       body: [
+        unlockRow(app),
         h('h2', { text: '操縦' }),
         row('操縦の方式', 'アシストは左右入力で旋回し、離すと水平に戻る。手動は宙返りもできる', onoff('アシスト', '手動', 'assist', '操縦の方式')),
         row('上下の反転', '反転すると、上入力で機首が下がる', onoff('反転', '標準', 'invertPitch', '上下の反転')),
