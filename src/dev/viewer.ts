@@ -2,9 +2,10 @@
  * モデル単体の確認用ページ(開発時のみ)。
  * viewer.html?model=jet&cam=x,y,z&at=x,y,z&fov=35&stage=archipelago&gear=1&burner=1&loadout=body-swallow,eng-vec,wing-canard
  * 舵は pitch、roll、brake。speed(m/s)で可変翼、missiles で残りの弾数、heat で砲身の熱を指定する
+ * back=1 で、面の裏を赤紫に塗る。外から赤紫が見えたら、面が裏返っているか、穴があいている
  */
 import {
-  ACESFilmicToneMapping, BackSide, DirectionalLight, HemisphereLight, Mesh, MeshStandardMaterial, PCFShadowMap, PMREMGenerator,
+  ACESFilmicToneMapping, BackSide, DirectionalLight, HemisphereLight, Mesh, MeshBasicMaterial, MeshStandardMaterial, PCFShadowMap, PMREMGenerator,
   PerspectiveCamera, PlaneGeometry, Scene, ShaderMaterial, SphereGeometry, Vector3, WebGLRenderer, type Camera, type Object3D,
 } from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
@@ -66,6 +67,12 @@ async function build(): Promise<Object3D | null> {
     j.setBurner(num('burner', 0));
     j.setState({ speed: num('speed', 0), heat: num('heat', 0), missiles: q.has('missiles') ? num('missiles', 0) : null });
     if (q.has('cockpit')) j.setCockpitView(true);
+    if (q.has('back')) {
+      const mark = new MeshBasicMaterial({ color: 0xff00ff, side: BackSide });
+      const list: Mesh[] = [];
+      j.object.traverse((o) => { if (o instanceof Mesh && o.geometry.hasAttribute('aKind') && !o.material.transparent) list.push(o); });
+      for (const m of list) m.add(new Mesh(m.geometry, mark));
+    }
     tick = (dt) => j.update(dt);
     if (num('ground', 1)) {
       const g = new Mesh(new PlaneGeometry(400, 400).rotateX(-Math.PI / 2), patchMaterial(new MeshStandardMaterial({ color: 0x3d4247, roughness: 0.9 })));

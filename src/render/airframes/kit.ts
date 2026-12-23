@@ -80,10 +80,10 @@ export interface Intake {
   /** 吸気口の傾きと、それが消える z */
   rake: number;
   square: number;
-  /** 奥へ続く穴の長さと、中心のずれ */
-  duct: { len: number; dx: number; dy: number };
-  /** 奥に見える圧縮機の羽根 */
-  fan: { at: Vector3; r: number };
+  /** 奥へ続く穴の長さと、中心のずれ。dip は天井の下がり(主翼が上を通る機体で使う) */
+  duct: { len: number; dx: number; dy: number; dip?: number };
+  /** 奥に見える圧縮機の羽根。wall は、その後ろをふさぐ壁(羽根より穴が広い機体で使う) */
+  fan: { at: Vector3; r: number; wall?: boolean };
 }
 export function nacelle(t: Tube, o: Intake, n: number, m: number) {
   const { z0, duct, fan: f } = o;
@@ -95,8 +95,8 @@ export function nacelle(t: Tube, o: Intake, n: number, m: number) {
   const [, cx, cy, w, h, b, e] = t.at(z0);
   const inner = loft([...range(z0, z0 + duct.len, 5).map((z, i) => {
     const q = i / 5, s = 1 - 0.1 * q;
-    return superRing(z + 0.02 * (1 - q), cx + duct.dx * q, cy + duct.dy * q, (w - 0.045) * s, (h - 0.045) * s, (b - 0.045) * s, e + (2.1 - e) * q, n, o.rake * (1 - q) ** 2);
-  })].reverse(), { kind: (i) => (i > 3 ? K.dark : K.black) });
+    return superRing(z + 0.02 * (1 - q), cx + duct.dx * q, cy + duct.dy * q, (w - 0.045) * s, (h - 0.045) * s - (duct.dip ?? 0) * Math.min(1, q * 4), (b - 0.045) * s, e + (2.1 - e) * q, n, o.rake * (1 - q) ** 2);
+  })].reverse(), { kind: (i) => (i > 3 ? K.dark : K.black), capA: f.wall && K.black });
   const k = f.r / 0.42;
   const blades = loft([0.12, 0.42].map((r) => Array.from({ length: 32 }, (_, j) => {
     const a = (j / 32) * Math.PI * 2 + (r < 0.2 ? 0.25 : 0);

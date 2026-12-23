@@ -158,7 +158,7 @@ function build(): JetParts {
   const smooth = (l: BufferGeometry[], a = 38) => finish(merge(l), a);
   const pair = (x: BufferGeometry) => [x, mirror(x)];
   const w = wings(), t = tail(), g = gears(), cp = canopy(BODY, CANOPY, [-4.25, -1.75], 20, 12);
-  const duct = nacelle(DUCT, { z0: -1.85, z1: 4.9, rake: 0.5, square: 0.4, duct: { len: 2.6, dx: -0.2, dy: 0.05 }, fan: { at: V(0.67, -0.03, 0.7), r: 0.17 } }, 40, 20);
+  const duct = nacelle(DUCT, { z0: -1.85, z1: 4.9, rake: 0.5, square: 0.4, duct: { len: 2.6, dx: -0.2, dy: 0.05 }, fan: { at: V(0.67, -0.03, 0.7), r: 0.17, wall: true } }, 40, 20);
   const nz = roundNozzle(0, 14).map(jet), vn = vectorNozzle(0);
 
   const shoulder = (x: number, z: number) => Math.max(BODY.top(z, x), DUCT.top(z, x));

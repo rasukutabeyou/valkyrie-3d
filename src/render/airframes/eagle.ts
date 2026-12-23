@@ -160,12 +160,13 @@ function build(): JetParts {
   const smooth = (l: BufferGeometry[], a = 38) => finish(merge(l), a);
   const pair = (x: BufferGeometry) => [x, mirror(x)];
   const w = wings(), t = tail(), g = gears(), cp = canopy(POD, CANOPY, [-6.15, -4.35, -2.15], 20, 10);
-  const boom = nacelle(BOOM, { z0: -3.3, z1: 7.9, rake: 0.7, square: 0, duct: { len: 3.6, dx: 0.06, dy: 0.16 }, fan: { at: V(2.61, 0, 0.2), r: 0.62 } }, 44, 26);
+  const boom = nacelle(BOOM, { z0: -3.3, z1: 7.9, rake: 0.7, square: 0, duct: { len: 3.6, dx: 0.06, dy: 0.16, dip: 0.45 }, fan: { at: V(2.61, -0.28, 0.2), r: 0.41, wall: true } }, 44, 26);
   const nz = roundNozzle(0, 16), vn = vectorNozzle(0);
 
   const gunY = POD.top(-8.6, 0);
   const small = [
-    // 機関砲の口、機首の側面の小さな棒、風防の前のセンサー
+    // 機首の先の計測管、機関砲の口、側面の小さな棒、風防の前のセンサー
+    rod(V(0, -0.42, -10.2), V(0, -0.43, -10.7), 0.03, 8, K.dark, 0.012),
     ball(V(0, gunY + 0.02, -8.6), 0.055, 0.025, 0.24, 10, K.black),
     ...both(rod(V(0.42, -0.5, -8.6), V(0.54, -0.58, -8.95), 0.02, 6, K.dark)),
     ball(V(0.3, POD.top(-7.65, 0.3) + 0.01, -7.65), 0.09, 0.1, 0.11, 14, K.visor),
