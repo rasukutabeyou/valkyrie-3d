@@ -330,4 +330,12 @@ export const wingDecal = (at: (x: number) => Foil, id: DecalId, x: number, z: nu
   const px = x + (u - 0.5) * w * side, pz = z - (v - 0.5) * h;
   return V(side * px, foilTop(at(px), pz) + LIFT, pz);
 }, nu, nv);
+/** 立った尾翼の両面。at(y) は高さ y の断面。左右に1枚ずつあるときは sides を [1, -1] にする */
+export const finDecals = (at: (y: number) => Foil, id: DecalId, y: number, f: number, w: number, h: number, sides = [1]) => sides.flatMap((s) => [1, -1].map((face) => decal(id, (u, v) => {
+  const sec = at(y + (v - 0.5) * h), c = at(y);
+  const z = c.le.z + c.chord * f + (u - 0.5) * w * s * face;
+  const p = foilPoint(sec, Math.min(1, Math.max(0.001, (z - sec.le.z) / sec.chord)), face, V(-1, 0, 0), LIFT);
+  p.x *= s;
+  return p;
+}, 6, 4)));
 export const mergeDecals = (a: BufferGeometry[]) => mergeGeometries(a.map((g) => (g.index ? g.toNonIndexed() : g)), false)!;

@@ -1,12 +1,13 @@
 import { BufferAttribute, BufferGeometry, Color, Group, Mesh, type Object3D, type ShaderMaterial, Vector3 } from 'three';
 import { DEFAULT_LOADOUT, partById, type BodyId, type Loadout } from '../data/parts';
 import type { Airframe, Hinge, JetState } from './airframe';
+import { SWALLOW_FRAME } from './airframes/swallow';
 import { addonsFor, sweepAngle, type Addon } from './jet-addons';
 import { flameMaterial, glassMaterial, hudGlassMaterial, liveryMaterials } from './jet-materials';
 import { parkedGeometry, STD_FRAME } from './jet-parts';
 
 /** 機体の形の一覧。まだ作っていない形は、標準機で代える */
-export const AIRFRAMES: Record<BodyId, Airframe> = { std: STD_FRAME, swallow: STD_FRAME, eagle: STD_FRAME };
+export const AIRFRAMES: Record<BodyId, Airframe> = { std: STD_FRAME, swallow: SWALLOW_FRAME, eagle: STD_FRAME };
 
 /** 排気炎の形状。中心線からの向きと半径を属性で持ち、長さはシェーダーが決める */
 const flames = new Map<Airframe, BufferGeometry>();
@@ -340,7 +341,8 @@ export class JetModel {
       p.aileron![i]?.turn(droop * 0.45 - roll * s * 0.42);
       p.stab![i]?.turn(-pitch * 0.34 - roll * s * 0.14);
       p.canard![i]?.turn(pitch * 0.36);
-      p.rudder![i]?.turn(roll * s * 0.2 + brake * 0.4);
+      // 減速板を開くと、2枚の方向舵はハの字に開く。1枚だけなら動かさない
+      p.rudder![i]?.turn(roll * s * 0.2 + (p.rudder!.length > 1 ? brake * 0.4 : 0));
     });
     r.brake.turn(-brake * 0.95);
     r.nozzle.turn(-pitch * 0.28);
