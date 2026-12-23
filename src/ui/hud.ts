@@ -22,6 +22,10 @@ export class Hud {
   private left = 0;
   private right = 0;
   private pads: Spot[] = [];
+  /** 縦向きのスマホの、速度と高度の数字。矢印を重ねない */
+  private readonly nums: Spot[] = [];
+  /** カメラの正面が映るところ(px)。スマホの縦向きでは、画面の真ん中より上にある */
+  private readonly mid = { x: 0, y: 0 };
   /** 敵が画面に見えているか。見えない間は、注視のボタンを目立たせる */
   seen = true;
 
@@ -54,6 +58,15 @@ export class Hud {
     g.strokeText(s, x, y);
     g.fillStyle = color;
     g.fillText(s, x, y);
+  }
+
+  /** 数字と、小さな単位。side は、そろえる側 */
+  private pair(value: string, unit: string, x: number, y: number, size: number, side: 'left' | 'right', color: string) {
+    const g = this.g, small = Math.max(12, size * 0.35), left = side === 'left';
+    g.font = `700 ${left ? size : small}px ${FONT}`;
+    const gap = g.measureText(left ? value : unit).width + size * 0.12, far = left ? x + gap : x - gap;
+    this.text(value, left ? x : far, y, size, side, color, 700);
+    this.text(unit, left ? far : x, y + size * 0.17, small, side, DIM);
   }
 
   /** 暗い板を敷いた文字。赤い警告は、夕焼けの空の上だと板がないと読めない */
@@ -117,10 +130,13 @@ export class Hud {
     this.fit();
   }
 
-  draw(s: FlightSession, cam: PerspectiveCamera, info: { best: number | null; warn: boolean; touch: boolean; time: number; grab: boolean }) {
+  draw(s: FlightSession, cam: PerspectiveCamera, info: { best: number | null; warn: boolean; touch: boolean; lefty: boolean; time: number; grab: boolean }) {
     this.fit();
     cam.updateMatrixWorld();
-    const c = s.craft, { w, h } = this;
+    const c = s.craft, { w, h, mid } = this;
+    this.tmp.set(0, 0, -1).applyMatrix4(cam.projectionMatrix);
+    mid.x = (this.tmp.x * 0.5 + 0.5) * w;
+    mid.y = (-this.tmp.y * 0.5 + 0.5) * h;
     const small = Math.min(w, h) < 520;
     const u = small ? 0.8 : clamp(h / 860, 0.85, 1.25);
     const kt = Math.round(c.speed * 1.944), ft = Math.max(0, Math.round((c.pos.y * 3.281) / 10) * 10);
@@ -160,23 +176,27 @@ export class Hud {
     }
 
     // --- 速度と高度 ---
-    // 横向きのスマホでは、左右の端を操作に使うので、速度と高度を照準の左にまとめる
+    // 横向きのスマホでは、左右の端を操作に使うので、速度と高度を、照準の横の操縦桿の側にまとめる
     const wide = small && w > h && info.touch;
     /** 左右の端。切り欠きを避ける */
     const tx = Math.max(small ? 14 : 30, this.left), rx = w - Math.max(small ? 14 : 30, this.right);
-    const cy = wide ? Math.max(h * 0.38, 124) : small ? h * 0.36 : h * 0.5, sx = wide ? w * 0.5 - 210 : small ? tx : Math.max(tx, w * 0.5 - 440 * u);
+    const cy = wide ? Math.max(h * 0.38, 124) : small ? (info.touch ? mid.y - 60 : h * 0.36) : h * 0.5, sx = wide ? w * 0.5 - 210 : small ? tx : Math.max(tx, w * 0.5 - 440 * u);
     const ax = small ? rx : w - sx, alt = ft.toLocaleString('en-US'), sky = info.warn ? WARN : MAIN;
-    this.text(String(kt), sx, cy, 46 * u, 'left', MAIN, 700);
-    this.text('kt', sx + (String(kt).length * 20 + 6) * u, cy + 8 * u, 16 * u, 'left', DIM);
+    this.nums.length = 0;
+    if (small && info.touch && !wide) this.nums.push({ x: sx + 34, y: cy, r: 56 }, { x: ax - 34, y: cy, r: 56 });
     if (wide) {
-      this.text(alt, sx, cy + 64 * u, 28 * u, 'left', sky, 700);
-      this.text('ft', sx + (alt.length * 12.5 + 5) * u, cy + 68 * u, 15 * u, 'left', DIM);
+      const side = info.lefty ? 'right' : 'left', x = info.lefty ? w - sx : sx;
+      this.pair(String(kt), 'kt', x, cy, 46 * u, side, MAIN);
+      this.pair(alt, 'ft', x, cy + 64 * u, 28 * u, side, sky);
+      this.text(`M ${(c.speed / MACH).toFixed(2)}`, x, cy - 34 * u, 20 * u, side, c.speed > MACH ? MARK : DIM);
+      this.text(`${c.g.toFixed(1)} G`, x, cy + 36 * u, 20 * u, side, c.g > 8.5 ? WARN : MAIN);
     } else {
+      this.pair(String(kt), 'kt', sx, cy, 46 * u, 'left', MAIN);
       this.text(alt, ax, cy, 46 * u, 'right', sky, 700);
       this.text('ft', ax, cy + 32 * u, 16 * u, 'right', DIM);
+      this.text(`M ${(c.speed / MACH).toFixed(2)}`, sx, cy - 34 * u, 20 * u, 'left', c.speed > MACH ? MARK : DIM);
+      this.text(`${c.g.toFixed(1)} G`, sx, cy + 36 * u, 20 * u, 'left', c.g > 8.5 ? WARN : MAIN);
     }
-    this.text(`M ${(c.speed / MACH).toFixed(2)}`, sx, cy - 34 * u, 20 * u, 'left', c.speed > MACH ? MARK : DIM);
-    this.text(`${c.g.toFixed(1)} G`, sx, cy + 36 * u, 20 * u, 'left', c.g > 8.5 ? WARN : MAIN);
 
     // --- アフターバーナー残量(スマホでは、加速のボタンの輪で見せる) ---
     if (!info.touch) {
@@ -238,7 +258,7 @@ export class Hud {
         this.arrow(p, label, MARK, u);
       }
     }
-    if (info.warn && Math.floor(info.time * 5) % 2 === 0) this.tag('引き起こせ', w / 2, h * 0.68, 32 * u, WARN);
+    if (info.warn && Math.floor(info.time * 5) % 2 === 0) this.tag('引き起こせ', w / 2, info.touch && h > w ? mid.y + 90 : h * 0.68, 32 * u, WARN);
   }
 
   /** 画面の外にあるものの方向を矢印で示す */
@@ -250,10 +270,10 @@ export class Hud {
     let R = Math.min(w, h) * k, x = 0, y = 0;
     // 操作ボタンに隠れるところなら、同じ向きのまま、中央へ寄せる
     do {
-      x = w / 2 + Math.cos(a) * R;
-      y = h / 2 + Math.sin(a) * R * flat;
+      x = this.mid.x + Math.cos(a) * R;
+      y = this.mid.y + Math.sin(a) * R * flat;
       R -= 6;
-    } while (R > 40 && this.pads.some((b) => Math.hypot(b.x - x, b.y - y) < b.r + 17 * u));
+    } while (R > 40 && this.pads.some((b) => Math.hypot(b.x - x, b.y - y) < b.r + 17 * u) || this.nums.some((b) => Math.hypot(b.x - x, b.y - y) < b.r));
     g.save();
     g.translate(x, y);
     g.rotate(a);
@@ -424,14 +444,15 @@ export class Hud {
     const { u, small, tx, ty } = o, { w, h } = this, g = this.g;
     const me = d.player, foe = d.enemy, blink = Math.floor(o.time * 8) % 2 === 0;
 
-    // 横向きのスマホでは、すぐ下に ULT のボタンが来るので、名前と時間を1行に収める
+    // スマホでは、お知らせやレーダーの場所を空けるため、名前と時間を1行に収める
+    const tight = small && o.touch;
     const clock = `${Math.floor(d.time / 60)}:${(d.time % 60).toFixed(1).padStart(4, '0')}`;
-    this.text(o.wide ? d.def.name : `${d.def.name}  ${d.def.rank}`, tx, ty, 19 * u, 'left', MAIN);
-    if (o.wide) this.text(clock, tx + 184 * u, ty, 27 * u, 'right', MAIN, 700);
+    this.text(tight ? d.def.name : `${d.def.name}  ${d.def.rank}`, tx, ty, 19 * u, 'left', MAIN);
+    if (tight) this.text(clock, tx + 184 * u, ty, 27 * u, 'right', MAIN, 700);
     else this.text(clock, tx, ty + 31 * u, 34 * u, 'left', MAIN, 700);
 
     // --- 自機の耐久 ---
-    const hy = ty + (o.wide ? 26 : 58) * u, hp = me.hp / me.maxHp;
+    const hy = ty + (tight ? 26 : 58) * u, hp = me.hp / me.maxHp;
     this.text('機体', tx, hy + 4 * u, 15 * u, 'left', DIM);
     this.bar(tx + 36 * u, hy, 118 * u, 8 * u, hp, hp < 0.35 ? WARN : MAIN);
     this.text(String(Math.ceil(me.hp)), tx + 162 * u, hy + 4 * u, 17 * u, 'left', hp < 0.35 ? WARN : MAIN);
@@ -442,7 +463,7 @@ export class Hud {
 
     // --- レーダー(機首が上) ---
     const R = (small ? 44 : 64) * u;
-    const cx = o.wide ? tx + 205 * u + R : small ? tx + R : tx + R + 6, cy = o.wide ? ty - 8 + R : o.touch ? hy + 34 * u + R : h - R - 30 * u;
+    const cx = o.wide ? tx + 205 * u + R : small ? tx + R : tx + R + 6, cy = o.wide ? ty - 8 + R : o.touch ? hy + 26 * u + R : h - R - 30 * u;
     g.fillStyle = 'rgba(8,20,28,.34)';
     g.beginPath();
     g.arc(cx, cy, R, 0, 7);
@@ -540,7 +561,8 @@ export class Hud {
 
     // --- 危険 ---
     const inc = d.incoming('player');
-    const top = o.wide ? 0.13 * h : small ? Math.max(205, 0.2 * h) : 0.17 * h;
+    // 縦向きのスマホでは、照準のすぐ上の、レーダーと高度の間に出す
+    const top = o.wide ? 0.13 * h : small ? this.mid.y - 120 : 0.17 * h;
     if (inc) {
       // 曲がり始めると左右の見え方が変わるので、避けどきに入ったら向きを固定する
       if (this.dodge.ref !== inc.ref || inc.time > DODGE.from) this.dodge = { ref: inc.ref, turn: inc.turn };
@@ -584,7 +606,7 @@ export class Hud {
       g.lineWidth = 7 * u;
       g.lineCap = 'butt';
       g.beginPath();
-      g.arc(w / 2, h / 2, R2, a - 0.24, a + 0.24);
+      g.arc(this.mid.x, this.mid.y, R2, a - 0.24, a + 0.24);
       g.stroke();
     }
   }

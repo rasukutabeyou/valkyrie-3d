@@ -4,28 +4,29 @@ import type { Screen } from '../app/screen';
 import { partById } from '../data/parts';
 import { save } from '../data/save';
 import { ultById } from '../data/ults';
-import type { UltKind } from '../sim/arms';
+import type { UltKind, UltSpec } from '../sim/arms';
 import type { Duel, DuelEvent } from '../sim/duel';
 import { DODGE } from '../sim/fighter';
 import { clamp } from '../sim/noise';
 import type { FlightResult, FlightSession, SessionEvent } from '../sim/session';
 import { aimRows } from '../ui/aim-settings';
+import { touchRows } from '../ui/touch-settings';
 import { fmt, h } from '../ui/dom';
 import { Hud } from '../ui/hud';
 import { touchControls } from '../ui/touch';
 import { newSession } from './launch';
 
-/** 初めてたまったときに教える、ULT の使いどころ。key は押すところ */
-const USAGE: Record<UltKind, (name: string, key: string) => string> = {
-  laser: (n, k) => `${n}が使える。敵に機首を向けて、${k}`,
-  stealth: (n, k) => `${n}が使える。追われたら、${k}で姿を消す`,
-  bird: (n, k) => `${n}が使える。敵が前にいるときに、${k}で突っ込む`,
-  emp: (n, k) => `${n}が使える。敵に近づいて、${k}`,
-  bits: (n, k) => `${n}が使える。${k}で放つと、勝手に戦う`,
-  blink: (n, k) => `${n}が使える。${k}で敵の後ろへ跳ぶ`,
-  barrage: (n, k) => `${n}が使える。捕捉していなくても、${k}で撃てる`,
-  frenzy: (n, k) => `${n}が使える。敵を照準に入れてから、${k}`,
-  chrono: (n, k) => `${n}が使える。${k}で、まわりが遅くなる`,
+/** 初めてたまったときに教える、ULT の使いどころ。[押す前にすること, 押すとどうなるか] */
+const USAGE: Record<UltKind, [string, string]> = {
+  laser: ['敵に機首を向けて', '光の柱を放つ'],
+  stealth: ['追われたときに', '姿を消す'],
+  bird: ['敵が前にいるときに', '体当たりする'],
+  emp: ['敵に近づいて', '敵がしびれる'],
+  bits: ['', '子機が勝手に戦う'],
+  blink: ['', '敵の後ろへ跳ぶ'],
+  barrage: ['', '捕捉していなくても撃てる'],
+  frenzy: ['敵を照準に入れて', '過熱せずに撃ち続けられる'],
+  chrono: ['', 'まわりが遅くなる'],
 };
 /** 効果がなかったときに伝えるもの。ほかの ULT は、使えば必ず効くか、当たり方が見て分かる */
 const MISS: Partial<Record<UltKind, string>> = { laser: 'は外れた', bird: 'は外れた。速さが落ちている', emp: 'は敵に届かなかった' };
@@ -72,7 +73,8 @@ export class FlightScreen implements Screen {
         btn('帰投して精算する', () => this.finish()),
         btn('精算せず戦闘準備へ戻る', () => { app.audio.back(); app.session = null; void app.go('sortie'); })),
       // 感度は、飛びながら試して決めるものなので、ここでも変えられるようにする
-      h('div', {}, h('h2', { text: '感度と照準' }), ...aimRows(app, save.data.lastMission === 'duel'))));
+      h('div', {}, h('h2', { text: '感度と照準' }), ...aimRows(app, save.data.lastMission === 'duel'),
+        ...(this.touch ? [h('h2', { text: '操作ボタン' }), touchRows(app, () => this.arrange())] : []))));
     const { loadout } = save.data;
     this.hud = new Hud({ gun: partById(loadout.gun).name, missile: partById(loadout.missile).name }, () => this.pad?.spots() ?? []);
     this.pad = this.touch ? touchControls(app.input, save.data.lastMission === 'duel' ? ultById(loadout.ult) : null) : null;
@@ -101,11 +103,12 @@ export class FlightScreen implements Screen {
       this.app.world.snapChase(this.s);
       this.app.renderer.toneMappingExposure = this.s.stage.exposure;
     } else this.s = this.app.session;
+    this.arrange();
     document.addEventListener('visibilitychange', this.onHide);
     document.addEventListener('pointerdown', this.onMouse);
     document.addEventListener('pointermove', this.onMouse);
     document.addEventListener('contextmenu', this.onMenu);
-    if (!this.s.duel) this.say(this.touch ? '左の円で操縦。黄色いゲートを順番にくぐる' : 'A/D で浅く旋回、Space を足すと急旋回、C を足すと減速して小回り', 7);
+    if (!this.s.duel) this.say(this.touch ? `${save.data.settings.lefty ? '右' : '左'}側に触れて操縦。黄色いゲートを順番にくぐる` : 'A/D で浅く旋回、Space を足すと急旋回、C を足すと減速して小回り', 7);
   }
 
   leave() {
@@ -131,6 +134,12 @@ export class FlightScreen implements Screen {
       this.lostAt = performance.now();
       this.setPause(true);
     }
+  }
+
+  /** 操作ボタンの設定を、いまの画面に反映する */
+  private arrange() {
+    this.pad?.layout();
+    this.el.classList.toggle('lefty', save.data.settings.lefty);
   }
 
   private setPause(on: boolean) {
@@ -163,6 +172,12 @@ export class FlightScreen implements Screen {
     told.add(id);
     this.say(text, secs);
     this.lessonT = 3;
+  }
+
+  /** 満タンになった ULT の使い方 */
+  private howTo({ kind, name }: UltSpec) {
+    const [when, then] = USAGE[kind];
+    return this.touch ? `${name}のボタンが光った。${when}押すと、${then}` : `${name}が使える。${when && `${when} `}X を押すと、${then}`;
   }
 
   /** 押しても出なかった理由 */
@@ -270,7 +285,7 @@ export class FlightScreen implements Screen {
         break;
       case 'ready':
         a.ultReady();
-        this.teach(d.ult.spec.kind, USAGE[d.ult.spec.kind](d.ult.spec.name, this.touch ? '光っているボタン' : 'X'), 5);
+        this.teach(d.ult.spec.kind, this.howTo(d.ult.spec), 5);
         break;
       case 'ult':
         a.ult(d.ult.spec, e.phase);
@@ -417,7 +432,7 @@ export class FlightScreen implements Screen {
       this.warnT = 0.5;
     }
     if (this.ended) this.hud.clear();
-    else this.hud.draw(s, w.camera, { best: save.data.records[s.stage.id]?.bestTime ?? null, warn, touch: this.touch, time: this.t, grab: app.mouseSteer && !app.input.captured && !this.paused });
+    else this.hud.draw(s, w.camera, { best: save.data.records[s.stage.id]?.bestTime ?? null, warn, touch: this.touch, lefty: this.touch && save.data.settings.lefty, time: this.t, grab: app.mouseSteer && !app.input.captured && !this.paused });
   }
 
   private duelSound(dt: number) {
@@ -425,6 +440,7 @@ export class FlightScreen implements Screen {
     const fired = (d.shots - this.shots) / me.gun.pellets;
     this.shots = d.shots;
     a.shots(me.gun, fired, me.gun.rate * me.rapid, me.heat);
+    if (fired && this.touch) this.teach('slide', '機銃を押したまま、加速へ指を滑らせると、両方効く', 4);
     if (this.ended || d.down) return;
     a.ultHum(u.spec, u.phase, u.t / (u.spec.charge || 1), dt);
     // 手綱は捕捉がいらないので、捕捉音を鳴らし続けない

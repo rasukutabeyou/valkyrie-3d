@@ -1,8 +1,9 @@
-import type { App } from '../app/app';
+import { HAS_MOUSE, type App } from '../app/app';
 import type { Screen } from '../app/screen';
 import { save, type Quality } from '../data/save';
 import { aimRows } from '../ui/aim-settings';
 import { h, panelScreen, row, segmented, slider } from '../ui/dom';
+import { touchRows } from '../ui/touch-settings';
 import { FlybyBackdrop } from './backdrop';
 
 /** 買っていないパーツも全部使えるようにする切り替え。カスタム画面にも出す */
@@ -61,6 +62,7 @@ export class SettingsScreen implements Screen {
         row('ふだんの傾き', 'A/D だけで曲がるときの最大の傾き。Space を足すと、これを超えて深く傾く', slider('ふだんの傾き', s.bank, 15, 70, 5, (v) => `${v}°`, (v) => { s.bank = v; changed(); })),
         h('h2', { text: '感度と照準' }),
         ...aimRows(app),
+        ...(HAS_MOUSE ? [] : [h('h2', { text: '操作ボタン' }), touchRows(app)]),
         h('h2', { text: '画面' }),
         row('画質', '動きが重いときは下げる', segmented<Quality>([{ id: 'low', name: '軽い' }, { id: 'mid', name: '標準' }, { id: 'high', name: '高い' }], s.quality, (v) => {
           s.quality = v;

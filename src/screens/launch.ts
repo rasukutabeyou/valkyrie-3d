@@ -39,8 +39,9 @@ export class LaunchScreen implements Screen {
     this.status = h('p', { text: 'カタパルト接続よし。推力を上げて待機中。' });
     const touch = matchMedia('(pointer: coarse)').matches;
     const ult = `ULT ${partById(save.data.loadout.ult).name}`;
+    const [stick, pads] = save.data.settings.lefty ? ['右', '左'] : ['左', '右'];
     const keys: [string, string][] = touch
-      ? [['操縦', '左の円'], ['急旋回', '円の端まで倒す'], ['武器', '右のボタン'], [ult, '左の丸いボタン'], ['敵を見る', '注視を長押し']]
+      ? [['操縦', `${stick}側に触れて倒す`], ['急旋回', '端まで倒す'], ['武器', `${pads}の丸いボタン`], [ult, '光ったら押す'], ['敵を見る', '注視を長押し']]
       : [...(app.mouseSteer ? [['操縦', 'マウス / WASD'] as [string, string]] : []), ['機銃', 'J / 左クリック'], ['ミサイル', 'K / 右クリック'], ['フレア', 'F'], [ult, 'X'], ['敵を見る', 'R 長押し']];
     const arms = save.data.lastMission === 'duel'
       ? h('dl', { class: 'arms' }, ...keys.map(([k, v]) => h('div', {}, h('dt', { text: k }), h('dd', { text: v })))) : null;
