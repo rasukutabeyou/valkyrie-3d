@@ -128,7 +128,11 @@ export function padView(ult: UltName | null) {
     const side = 58 * scale;
     Object.assign(geo, { w, h: H, scale, lefty, home: { x: lefty ? w - Math.max(16, r) - side : Math.max(16, l) + side, y: H - Math.max(24, b + 14) - side } });
     stick.style.setProperty('--s', `${scale}`);
+    // 並べ直したときは、滑らせずに一度で置く。画面の隅から飛んでくるように見えるため
+    stick.style.transition = 'none';
     stick.style.transform = `translate(${geo.home.x}px, ${geo.home.y}px)`;
+    stick.getBoundingClientRect();
+    stick.style.transition = '';
     return true;
   };
   return {
