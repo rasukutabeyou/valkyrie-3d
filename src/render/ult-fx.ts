@@ -5,6 +5,8 @@ import type { FlightSession } from '../sim/session';
 import { tint } from './fx/arms-fx';
 import { Aura } from './fx/aura';
 import { BirdFx } from './fx/bird';
+import { DronesFx } from './fx/drones';
+import { EmpFx } from './fx/emp';
 import type { Fx, Stage } from './fx/fx';
 import { RING, type Kit } from './fx/ink';
 import { LaserFx, NOSE } from './fx/laser';
@@ -13,6 +15,8 @@ import type { JetModel } from './jet';
 const MAKE: Partial<Record<UltKind, () => Fx>> = {
   laser: () => new LaserFx(),
   bird: () => new BirdFx(),
+  emp: () => new EmpFx(),
+  bits: () => new DronesFx(),
 };
 const CENTER = new Vector3(0, 0, 0);
 

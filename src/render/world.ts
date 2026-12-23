@@ -304,13 +304,16 @@ export class World {
         this.hit.vel.copy(d.enemy.craft.vel);
         break;
       case 'boom':
-        this.boom = this.arms.boomSize(e.pos);
+        this.boom = this.arms.boomSize(e.pos) ?? (d.ult.bits.length ? 0.65 : 1);
         break;
       case 'split':
         this.arms.split(e.pos);
         break;
       case 'intercept':
         this.arms.intercept(e.pos, d.ult.phase ? tint(d.ult.spec.color) : tint(d.player.gun.look.color));
+        break;
+      case 'ram':
+        this.pierced = 0.09;
         break;
       case 'blink':
         // 跳んだ先へ、カメラも一緒に移す。翼端の雲は、前の場所とつながらないよう切る
@@ -323,12 +326,15 @@ export class World {
   /** 次に出す火花の色と、当たった相手の速さ。次の爆発の大きさ */
   private readonly hit = { color: SPARK, vel: new Vector3() };
   private boom = 1;
+  /** 神鳥が貫いた敵機を、描かずにおく残り秒数 */
+  private pierced = 0;
 
   /** 敵機、弾、ミサイル、フレア、煙を、戦闘の状態に合わせる */
   syncDuel(d: Duel, dt: number) {
     const e = d.enemy, c = e.craft, obj = this.foe.object;
     // カメラが敵機の中を通り抜ける一瞬は描かない(画面が機体の色で埋まってしまう)
-    obj.visible = d.active && !d.down && e.viewPos.distanceTo(this.camera.position) > 22;
+    this.pierced -= dt;
+    obj.visible = d.active && !d.down && this.pierced <= 0 && e.viewPos.distanceTo(this.camera.position) > 14;
     this.foeEmit += dt * 60;
     const steps = Math.min(4, Math.floor(this.foeEmit));
     this.foeEmit -= Math.floor(this.foeEmit);

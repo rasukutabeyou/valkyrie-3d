@@ -198,9 +198,9 @@ export class ArmsFx {
   private lost(at: Vector3) {
     return this.lanes.find((l) => l.owner && l.owner.pos.distanceToSquared(at) < 0.01)?.owner ?? null;
   }
-  /** この場所の爆発の大きさ。標準ミサイルが 1 */
+  /** この場所の爆発の大きさ。標準ミサイルが 1。ミサイルでなければ null */
   boomSize(at: Vector3) {
-    return this.lost(at)?.spec.look.scale ?? 1;
+    return this.lost(at)?.spec.look.scale ?? null;
   }
   /** 花火が分かれた */
   split(at: Vector3) {
