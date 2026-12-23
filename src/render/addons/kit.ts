@@ -46,6 +46,25 @@ export function turn(o: Object3D, h: Hinge, side: number, a: number) {
   o.position.sub(pv.copy(o.position).applyQuaternion(q));
 }
 
+/** すでに動かした入れ物を、さらに別の蝶番のまわりに回す(舵の先に付いた舵など) */
+export function carry(o: Object3D, h: Hinge, side: number, a: number) {
+  ax.copy(h.axis);
+  if (side < 0) ax.set(ax.x, -ax.y, -ax.z);
+  q.setFromAxisAngle(ax, a);
+  pv.set(h.pivot.x * side, h.pivot.y, h.pivot.z);
+  o.position.sub(pv).applyQuaternion(q).add(pv);
+  o.quaternion.premultiply(q);
+}
+
+/** 可変翼の角度(rad)。正で後ろへ畳む。遅いときは広げ、速いときは畳む */
+export function sweepAngle(speed: number) {
+  const k = clamp((speed - 220) / 230, 0, 1);
+  return -0.1 + 0.62 * k * k * (3 - 2 * k);
+}
+/** 後縁の舵の角度。機体の側(jet.ts の applyControls)と同じ式 */
+export const flapAngle = (s: JetState, side: number) => s.gear * 0.42 - s.roll * side * 0.16;
+export const aileronAngle = (s: JetState, side: number) => s.gear * 0.19 - s.roll * side * 0.42;
+
 /** 毎フレームの強さをシェーダー(vPower)へ渡せるようにする。値は power() で入れる */
 export function powered(g: BufferGeometry) {
   g.morphAttributes.position = [g.getAttribute('position') as BufferAttribute];
@@ -73,6 +92,9 @@ export function slab(at: (u: number, v: number, lift: number) => Vector3, h: num
   ];
   return outward(loft([row(0, h * 0.55), ...range(bevel, 1 - bevel, nv).map((v) => row(v, h)), row(1, h * 0.55)], { kind, capA: true, capB: true }));
 }
+
+/** slab() の塗り分け。縁だけを別の材質にする */
+export const edged = (top: number, edge: number, nu = 4, nv = 4) => (i: number, j: number) => (i === 0 || i === nv + 1 || j === 1 || j === nu + 2 ? edge : top);
 
 /** ボルトの頭 */
 export const bolt = (p: Vector3, up: Vector3, r = 0.028, h = 0.02, kind: number = K.chrome) => rod(p.clone().addScaledVector(up, -0.01), p.clone().addScaledVector(up, h), r, 6, kind);

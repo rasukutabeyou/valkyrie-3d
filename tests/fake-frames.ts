@@ -34,17 +34,15 @@ function body(m: Mounts) {
 
 export function fakeFrame(id: Airframe['id'], mounts: Mounts, eye: Vector3, sweepX: number): Airframe {
   let made: JetParts | null = null;
-  const pivot = V(sweepX, mounts.wing.root.y, mounts.wing.root.z + mounts.wing.rootChord * 0.55);
   const at = (z: number, axis = V(1, 0, 0)): Hinge => ({ pivot: V(0, 0, z), axis });
-  const hingeLine = (a: number, b: number): Hinge => {
-    const p = (x: number) => { const { root, tip, rootChord, tipChord } = mounts.wing, t = (x - root.x) / (tip.x - root.x); return V(x, root.y + (tip.y - root.y) * t, root.z + (tip.z - root.z) * t + (rootChord + (tipChord - rootChord) * t) * 0.755); };
-    return { pivot: p(a), axis: p(b).sub(p(a)).normalize() };
-  };
+  /** 主翼の中の点。fr は翼弦の中の位置 */
+  const on = (x: number, fr: number) => { const { root, tip, rootChord, tipChord } = mounts.wing, t = (x - root.x) / (tip.x - root.x); return V(x, root.y + (tip.y - root.y) * t, root.z + (tip.z - root.z) * t + (rootChord + (tipChord - rootChord) * t) * fr); };
+  const hingeLine = (a: number, b: number): Hinge => ({ pivot: on(a, 0.755), axis: on(b, 0.755).sub(on(a, 0.755)).normalize() });
   const { root, tip } = mounts.wing;
   return {
     id, mounts,
     hinges: {
-      sweep: { pivot, axis: V(0, 1, 0) }, flap: hingeLine(root.x + 0.3, sweepX), aileron: hingeLine(sweepX, tip.x), stab: at(5), rudder: at(5, V(0, 1, 0)), canard: at(-5), brake: { pivot: V(0, 1, mounts.spine.z0 + 2.3), axis: V(1, 0, 0) },
+      sweep: { pivot: on(sweepX, 0.5), axis: V(0, 1, 0) }, flap: hingeLine(root.x + 0.3, sweepX), aileron: hingeLine(sweepX, tip.x), stab: at(5), rudder: at(5, V(0, 1, 0)), canard: at(-5), brake: { pivot: V(0, 1, mounts.spine.z0 + 2.3), axis: V(1, 0, 0) },
       nozzle: at(mounts.nozzle.at.z - 0.8), noseGear: at(-5), mainGear: at(1), noseDoor: at(-5, V(0, 0, 1)), mainDoor: at(1, V(0, 0, 1)),
     },
     nozzles: (mounts.nozzle.at.x > 0 ? [1, -1] : [1]).map((s) => ({ at: mounts.nozzle.at.clone().setX(mounts.nozzle.at.x * s), r: mounts.nozzle.r * 0.8 })),

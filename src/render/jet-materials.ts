@@ -359,7 +359,7 @@ const COLOR = /* glsl */ `
     int v = kd - 64;
     c = vec3(float((v >> 10) & 31), float((v >> 5) & 31), float(v & 31)) / 31.0;
     c *= c; gRough = 0.42;
-    if (v >= 32768) gGlow = 1.6; else grime = 1.0 - 0.2 * gPanel.b;
+    if (v >= 32768) gGlow = 0.85; else grime = 1.0 - 0.2 * gPanel.b;
   }
   else { c = vec3(0.4, 0.42, 0.43); gRough = 0.45; gMetal = 0.1; grime = 1.0 - 0.25 * gPanel.b; }
   c *= grime * (1.0 - 0.5 * lines);
