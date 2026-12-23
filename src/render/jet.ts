@@ -1,13 +1,14 @@
 import { BufferAttribute, BufferGeometry, Color, Group, Mesh, type Object3D, type ShaderMaterial, Vector3 } from 'three';
 import { DEFAULT_LOADOUT, partById, type BodyId, type Loadout } from '../data/parts';
 import type { Airframe, Hinge, JetState } from './airframe';
+import { EAGLE_FRAME } from './airframes/eagle';
 import { SWALLOW_FRAME } from './airframes/swallow';
 import { addonsFor, sweepAngle, type Addon } from './jet-addons';
 import { flameMaterial, glassMaterial, hudGlassMaterial, liveryMaterials } from './jet-materials';
 import { parkedGeometry, STD_FRAME } from './jet-parts';
 
-/** 機体の形の一覧。まだ作っていない形は、標準機で代える */
-export const AIRFRAMES: Record<BodyId, Airframe> = { std: STD_FRAME, swallow: SWALLOW_FRAME, eagle: STD_FRAME };
+/** 機体の形の一覧 */
+export const AIRFRAMES: Record<BodyId, Airframe> = { std: STD_FRAME, swallow: SWALLOW_FRAME, eagle: EAGLE_FRAME };
 
 /** 排気炎の形状。中心線からの向きと半径を属性で持ち、長さはシェーダーが決める */
 const flames = new Map<Airframe, BufferGeometry>();
