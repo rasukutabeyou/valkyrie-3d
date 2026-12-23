@@ -66,7 +66,8 @@ npm run build          # Web サーバーに置く公開用一式を dist/ に�
   - 機関銃とミサイルは、同じ id で `src/data/guns.ts` / `missiles.ts` に性能も書く。
   - ULT は `src/data/ults.ts` に書く(改造も同じ場所)。動きは `src/sim/ult.ts`。新しい種類なら `UltKind`(`src/sim/arms.ts`)と、見た目(`src/render/ult-fx.ts`)も足す。
   - 機体の形は `src/render/airframes/` に作り、`jet.ts` の `AIRFRAMES` に登録する。取り決めは `src/render/airframe.ts`。
-  - 外付けの部品の見た目は `src/render/jet-addons.ts`。どの機体にも、`mounts` の位置だけを頼りに付く。
+  - 外付けの部品の見た目は `src/render/addons/`(入口は `jet-addons.ts`)。どの機体にも、`mounts` の位置を頼りに付く。
+  - 塗装の模様と、機体ごとの塗り分けの範囲(`FIT`)は `src/render/jet-materials.ts`。
 - ULT ゲージのたまり方: `src/sim/ult.ts` の `GAIN`。種類ごとの差は `ults.ts` の `fill`。
 - 操縦の重さを変える: `src/data/parts.ts` の `BASE_SPEC`(推力、旋回、ロール)と `src/app/keyaxis.ts`(キーの組み合わせによる強弱)。
 - カメラの追い方を変える: `src/render/chase.ts` の先頭の定数。`tests/camera.test.ts` が旋回の応答と画面の揺れを測り、酔いやすくなる変更を検出する。

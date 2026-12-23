@@ -269,7 +269,8 @@ export class JetModel {
     this.swing = !!wing.swing;
     rig.show('canard', !!wing.canard);
     rig.show('winglet', !!wing.winglet);
-    rig.show('rail', !wing.winglet);
+    // 可変翼では、畳んだときに翼端のミサイルが外を向いてしまうので付けない
+    rig.show('rail', !wing.winglet && !this.swing);
     rig.show('conformal', !!tank.conformal);
     rig.show('scoop', !!tank.scoop);
     rig.show('round', !this.vector);

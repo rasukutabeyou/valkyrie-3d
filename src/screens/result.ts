@@ -54,7 +54,8 @@ export class ResultScreen implements Screen {
           h('li', { class: 'sum' }, h('span', { text: '合計' }), h('b', { class: 'num', text: `${fmt(r.total)} Cr` }))),
       ],
       footer: [
-        h('button', { class: 'btn quiet', text: '格納庫へ', onclick: () => { app.audio.confirm(); void app.go('hangar'); } }),
+        // 射撃訓練は装備を試す場なので、すぐ付け替えに戻れるようにする
+        h('button', { class: 'btn quiet', text: foe?.target ? '装備を替える' : '格納庫へ', onclick: () => { app.audio.confirm(); void app.go(foe?.target ? 'hangar/custom' : 'hangar'); } }),
         h('button', { class: 'btn go', text: 'もう一度出撃', attrs: { 'data-autofocus': '' }, onclick: () => { app.audio.confirm(); void app.go('sortie/launch'); } }),
       ],
     }).el;

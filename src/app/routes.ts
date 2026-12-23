@@ -21,7 +21,7 @@ export const ROUTES: Record<string, ScreenDef> = {
   '': { title: 'タイトル', create: (a) => new TitleScreen(a) },
 
   hangar: { title: '格納庫', desc: '機体を眺め、整える', create: (a) => new HangarMenuScreen(a) },
-  'hangar/custom': { title: 'カスタム', desc: '持っているパーツを付け替える', create: (a) => new CustomScreen(a) },
+  'hangar/custom': { title: 'カスタム', desc: 'パーツを見比べて、付け替える', create: (a) => new CustomScreen(a) },
   'hangar/supply': { title: '備品調達', desc: 'パーツと消耗品を買う', create: (a) => new SupplyScreen(a) },
 
   sortie: { title: '戦闘準備', desc: '任務と相手を選んで出撃する', create: (a) => new SortieScreen(a) },

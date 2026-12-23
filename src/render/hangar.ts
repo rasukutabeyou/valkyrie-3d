@@ -29,14 +29,16 @@ const SHOTS: Record<HangarFocus, Shot> = {
   overview: { at: [0, 0.2, 0], az: 0.66, el: 0.075, dist: 20.5, w: 18.5, h: 7.2 },
   body: { at: [0, 0.2, 0], az: 0.66, el: 0.2, dist: 21, w: 17, h: 7.4 },
   engine: { on: (m) => m.nozzle.at, at: [-1, 0.6, -2], az: 2.35, el: 0.16, dist: 13, w: 10.5, h: 5.2 },
-  wing: { on: (m) => m.wing.root, at: [0, 0, -1.4], az: 0.86, el: 0.36, dist: 16, w: 14, h: 6 },
+  wing: { on: (m) => m.wing.root, at: [0.2, 0, 1.6], az: 2.35, el: 0.36, dist: 16, w: 13, h: 6 },
   tank: { on: (m) => new Vector3(0, m.spine.y(0), 0), at: [0, -0.4, 0.4], az: 0.8, el: 0.5, dist: 14, w: 11, h: 5.8 },
-  gun: { on: (m) => m.gun.at, at: [0, 0, 1.9], az: 0.62, el: 0.08, dist: 11, w: 6.6, h: 3.6 },
+  gun: { on: (m) => m.gun.at, at: [0.2, 0.1, 3.9], az: 0.72, el: 0.17, dist: 13, w: 9.4, h: 4.2 },
   missile: { on: (m) => m.pylons[0], at: [0.6, 0, -0.4], az: 0.8, el: 0.02, dist: 11.5, w: 7.2, h: 3.8 },
   ult: { at: [0, 0, 0], az: 0.3, el: 0.12, dist: 19, w: 14, h: 6.8 },
   livery: { at: [0, 0, -0.9], az: 1.2, el: 0.08, dist: 17, w: 18.6, h: 6.4 },
   supply: { at: [14.6, 1.6, -14.5], az: -1.95, el: 0.12, dist: 7.4, w: 6, h: 3.6 },
 };
+/** カナードは、後ろからだと主翼に隠れるので、前から見る */
+const CANARD: Shot = { on: (m) => m.wing.root, at: [0, 0, -1.4], az: 0.86, el: 0.36, dist: 16, w: 14, h: 6 };
 /** 標準機の全長(m)と、機体を回り込む速さの上限(rad/秒)。速く回すと画面に酔いやすい */
 const STD_LENGTH = 17.9, TURN = 2;
 
@@ -156,6 +158,7 @@ export class HangarScene {
   private mounts = AIRFRAMES.std.mounts;
   private readonly middle = new Vector3();
   private size = 1;
+  private canard = false;
   /** 板に隠れず、機体を見せられる枠(px)。null なら画面全体 */
   private room: { x: number; y: number; w: number; h: number } | null = null;
   private userAz = 0;
@@ -163,6 +166,8 @@ export class HangarScene {
   private idle = 0;
   private time = 0;
   private readonly fan = new Group();
+  /** 輪止め [前輪, 右の主輪, 左の主輪] */
+  private readonly chocks: Mesh[] = [];
   private readonly outsideGain = { value: 1 };
 
   constructor(renderer: WebGLRenderer) {
@@ -206,7 +211,10 @@ export class HangarScene {
 
   setLoadout(l: Partial<Loadout>) {
     this.jet.setLoadout(l);
-    this.mounts = AIRFRAMES[partById(l.body ?? DEFAULT_LOADOUT.body).look!.body as BodyId].mounts;
+    const frame = AIRFRAMES[partById(l.body ?? DEFAULT_LOADOUT.body).look!.body as BodyId], { nose, main: [x, z] } = frame.wheels;
+    this.mounts = frame.mounts;
+    this.canard = !!partById(l.wing ?? DEFAULT_LOADOUT.wing).look?.canard;
+    [[0, nose], [x, z], [-x, z]].forEach(([cx, cz], i) => this.chocks[i].position.set(cx, 0, cz));
     const box = new Box3().setFromObject(this.jet.object);
     this.size = (box.max.z - box.min.z) / STD_LENGTH;
     box.getCenter(this.middle).setY(GEAR_H - 0.1);
@@ -233,7 +241,7 @@ export class HangarScene {
 
   /** いまの機体の形に合わせて、カメラの行き先を決める */
   private aim() {
-    const { on, at, az, el, dist, w, h } = SHOTS[this.focus], g = this.goal;
+    const { on, at, az, el, dist, w, h } = this.focus === 'wing' && this.canard ? CANARD : SHOTS[this.focus], g = this.goal;
     const k = this.focus === 'supply' ? 1 : this.size;
     g.at.set(...at).multiplyScalar(k);
     if (on) g.at.add(on(this.mounts)).setY(g.at.y + GEAR_H);
@@ -492,8 +500,14 @@ export class HangarScene {
       k.box(0.9, 1.0, 0.3, RED, 0, 1.6, 0); k.cyl(0.33, 0.33, 0.06, WHITE, 0, 1.62, 0.17, Math.PI / 2, 0, 20); k.cyl(0.09, 0.09, 0.08, RED, 0, 1.62, 0.2, Math.PI / 2, 0, 12);
       for (const dx of [-0.75, 0.75]) { k.cyl(0.1, 0.1, 0.55, RED, dx, 0.75, 0.05, 0, 0, 12); k.ball(0.1, RED, dx, 1.02, 0.05); k.box(0.12, 0.08, 0.06, BLACK, dx, 1.14, 0.05); }
     });
-    // 機体の輪止めと、床に置いた係留鎖
-    for (const [x, z] of [[-1.75, 1.7], [-1.75, 0.55], [1.75, 1.7], [1.75, 0.55], [0, -5.2], [0, -4.2]]) k.prism([[x - 0.24, z - 0.09], [x + 0.24, z - 0.09], [x + 0.24, z + 0.09], [x - 0.24, z + 0.09]], 0, 0.17, YELLOW, [[x - 0.24, z - 0.02], [x + 0.24, z - 0.02], [x + 0.24, z + 0.02], [x - 0.24, z + 0.02]]);
+    // 輪止め。前輪と左右の主輪のぶんを作り、機体に合わせて動かす
+    for (let i = 0; i < 3; i++) {
+      const c = new Kit(), w = 0.34;
+      for (const z of [-0.5, 0.5]) c.prism([[-w, z - 0.09], [w, z - 0.09], [w, z + 0.09], [-w, z + 0.09]], 0, 0.17, YELLOW, [[-w, z - 0.02], [w, z - 0.02], [w, z + 0.02], [-w, z + 0.02]]);
+      const m = c.mesh(this.paint, false);
+      this.chocks.push(m);
+      this.scene.add(m);
+    }
 
     this.buildSupplies(k);
     this.put(k.mesh(this.paint), true);
