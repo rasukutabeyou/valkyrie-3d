@@ -81,13 +81,13 @@ function turbo(f: Airframe): Addon[] {
       box(c.x - 0.3, c.y - 0.12, c.z + 0.15, 0.5, 0.1, 0.5, K.dark),
     ];
   };
-  const fans = () => [wheel(V(c.x, c.y, c.z - 0.62), 0.09, 0.27, 9, K.chrome, K.dark, -1), wheel(V(c.x, c.y, c.z + 0.4), 0.1, 0.285, 11, K.chrome, K.dark, 1)];
+  const fans = () => [wheel(V(c.x, c.y, c.z - 0.62), 0.09, 0.27, 9, K.steel, K.dark, -1), wheel(V(c.x, c.y, c.z + 0.4), 0.1, 0.285, 11, K.steel, K.dark, 1)];
   const axis: Hinge = { pivot: c, axis: V(0, 0, 1) };
   let a = 0;
   const spin = (side: number): Addon => ({
     geo: make(f, `turbo/fan/${side}`, () => (side > 0 ? merge(fans()) : mirror(merge(fans()))), 20),
     move(o, s, dt) {
-      if (side > 0) a = (a + dt * (4 + 12 * clamp(1 - s.speed / 420, 0, 1))) % (Math.PI * 2);
+      if (side > 0) a = (a + dt * (3 + 7 * clamp(1 - s.speed / 420, 0, 1))) % (Math.PI * 2);
       turn(o, axis, side, a);
     },
   });
