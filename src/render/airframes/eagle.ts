@@ -161,14 +161,15 @@ function build(): JetParts {
   const boom = nacelle(BOOM, { z0: -3.3, z1: 7.9, rake: 0.7, square: 0, duct: { len: 3.6, dx: 0.06, dy: 0.16, dip: 0.45 }, fan: { at: V(2.61, -0.28, 0.2), r: 0.41, wall: true } }, 44, 26);
   const nz = roundNozzle(0, 16), vn = vectorNozzle(0);
 
-  const gunY = POD.top(-8.6, 0);
+  const glass = profile(CANOPY), gunY = POD.top(-8.6, 0);
   const small = [
     // 機首の先の計測管、機関砲の口、側面の小さな棒、風防の前のセンサー
     rod(V(0, -0.42, -10.2), V(0, -0.43, -10.7), 0.03, 8, K.dark, 0.012),
     ball(V(0, gunY + 0.02, -8.6), 0.055, 0.025, 0.24, 10, K.black),
     ...both(rod(V(0.42, -0.5, -8.6), V(0.54, -0.58, -8.95), 0.02, 6, K.dark)),
     ball(V(0.3, POD.top(-7.65, 0.3) + 0.01, -7.65), 0.09, 0.1, 0.11, 14, K.visor),
-    // 後席の計器盤
+    // 操縦席の横の台(胴体が広いぶん、壁までの間を埋める)と、後席の計器盤
+    ...both(box(0.46, -0.03, -4.35, 0.22, 0.5, 3.7, K.seat)),
     taperBox(V(0, 0.45, -4.5), 0.86, 0.62, V(0, 0.42, -4.32), 0.86, 0.5, K.dark), ...both(box(0.2, 0.55, -4.3, 0.24, 0.2, 0.02, K.screen)),
     ...strips(POD, -7.05, -6.45, 0.12), ...strips(BOOM, 5.0, 5.7, -0.3),
     // 胴体の後端の丸い覆い
@@ -198,7 +199,7 @@ function build(): JetParts {
 
   return {
     hull: merge([
-      fuselage(POD, { z: [-10.3, -9.2, -6.45, -2.3, 4.2], sill: 5 }, n, 0.3), cp.fairing, move(cockpitInterior(true), SEAT.x, SEAT.y, SEAT.z), finish(merge(both(boom)), 40),
+      fuselage(POD, { z: [-10.3, -9.2, -6.45, -2.3, 4.2], sill: 5, half: (z) => glass(z)[1] - 0.03 }, n, 0.3), cp.fairing, move(cockpitInterior(true), SEAT.x, SEAT.y, SEAT.z), finish(merge(both(boom)), 40),
       smooth(w.inner.flatMap(both)), smooth([...t.fin.flatMap(both), t.plane]),
       smooth(small, 50),
     ]),

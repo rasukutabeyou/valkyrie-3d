@@ -40,9 +40,11 @@ export interface Cabin {
   z: [number, number, number, number, number];
   /** 穴の縁までの、断面の点の数(片側) */
   sill: number;
+  /** 穴の幅の半分。書かなければ、縁の点の位置で決まる */
+  half?: (z: number) => number;
 }
 /** 操縦席の穴があいた胴体 */
-export function fuselage(h: Tube, { z: [tip, nose, tub0, tub1, end], sill }: Cabin, n: number, step: number) {
+export function fuselage(h: Tube, { z: [tip, nose, tub0, tub1, end], sill, half }: Cabin, n: number, step: number) {
   const zs: { z: number; open: boolean }[] = [];
   const push = (a: number, b: number, open: boolean, s = step) => { for (const z of range(a, b, Math.max(1, Math.round((b - a) / s)))) zs.push({ z, open }); };
   push(tip, nose, false, step * 0.5);
@@ -54,7 +56,7 @@ export function fuselage(h: Tube, { z: [tip, nose, tub0, tub1, end], sill }: Cab
     const r = h.ring(z, n);
     if (open) {
       const [, , , w, , , e] = h.at(z);
-      const sx = Math.sin((sill / n) * Math.PI * 2) ** (2 / e) * w;
+      const sx = half?.(z) ?? Math.sin((sill / n) * Math.PI * 2) ** (2 / e) * w;
       for (let q = -sill; q <= sill; q++) {
         const p = r[n / 2 + q];
         const s = -Math.sign(q);
