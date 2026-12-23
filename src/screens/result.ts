@@ -28,7 +28,7 @@ export class ResultScreen implements Screen {
           h('b', { text: { win: '撃墜', trade: '相打ち', lose: r.cause === 'shot' ? '被撃墜' : '墜落', left: foe!.target ? '訓練を終了' : '戦闘を離脱' }[d.outcome] }), h('span', { text: `${foe!.name}(${foe!.rank})` })),
         won ? h('p', { class: 'time' }, h('span', { class: 'num', text: fmtTime(d.time) }), h('em', { text: r.newBest ? '最短記録' : '' })) : null,
         h('dl', { class: 'facts' },
-          ...(won ? fact('決め手', { gun: '機銃', missile: 'ミサイル', ground: '敵が墜落', crash: '空中接触' }[d.by]) : []),
+          ...(won ? fact('決め手', { gun: '機銃', missile: 'ミサイル', ult: 'ULT', ground: '敵が墜落', crash: '空中接触' }[d.by]) : []),
           ...(r.cause && r.cause !== 'shot' ? fact(won ? '帰投中の墜落' : '墜落の原因', { sea: '海面に接触', land: '地形に接触', ship: '空母に接触' }[r.cause]) : []),
           ...(won || d.outcome === 'trade' ? [] : fact('敵に残った耐久', `${Math.ceil(d.foeHp * 100)}%`)),
           ...(r.crashed ? [] : fact('自機に残った耐久', `${Math.ceil(d.hp * 100)}%`)),

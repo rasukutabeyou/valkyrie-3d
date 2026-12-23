@@ -6,7 +6,7 @@ import { fmt, h, panelScreen, segmented } from '../ui/dom';
 import { HangarBacked } from './base';
 import { swatch } from './custom';
 
-type Tab = 'consumable' | PartSlot;
+type Tab = 'consumable' | Exclude<PartSlot, 'mod'>;
 const TABS: { id: Tab; name: string }[] = [{ id: 'consumable', name: '消耗品' }, ...SLOTS];
 
 export class SupplyScreen extends HangarBacked {
@@ -67,8 +67,7 @@ export class SupplyScreen extends HangarBacked {
           ? h('button', { class: 'btn', text: `${fmt(p.price)} Cr`, disabled: money < p.price, onclick: () => this.done(save.buyPart(p.id), p.id) })
           : on ? h('em', { text: '装備中' })
           : h('button', { class: 'btn quiet', text: '装備する', onclick: () => {
-              save.data.loadout[p.slot] = p.id;
-              save.commit();
+              save.equip(p);
               this.app.applyLoadout();
               this.app.audio.confirm();
               this.paint(p.id);

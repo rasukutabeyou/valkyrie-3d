@@ -1,7 +1,8 @@
 import { Vector3 } from 'three';
 import type { OpponentDef, Trick } from '../data/opponents';
 import { neutralInput, type ControlInput } from './aircraft';
-import { flightTime, GUN_RANGE, LOCK_CONE, leadPoint, type Fighter } from './fighter';
+import type { UltKind } from './arms';
+import { flightTime, leadPoint, type Fighter } from './fighter';
 import { clamp, noise2 } from './noise';
 import type { Terrain } from './terrain';
 
@@ -50,6 +51,8 @@ export class Pilot {
   private merging = false;
   private effort = 0;
   private avoiding = false;
+  /** 相手の大技に気づいて、避け始めるまでの残り秒数 */
+  private alarmT = 0;
   private lastAz = 0;
   private lastEl = 0;
   private rateAz = 0;
@@ -109,7 +112,8 @@ export class Pilot {
     this.watchMissile(incoming, dt);
 
     // --- 行動の切り替え ---
-    if (this.mode === 'evade') {
+    if (this.alarmT > 0 && (this.alarmT -= dt) <= 0 && this.mode !== 'evade' && this.mode !== 'rest') this.defend(c.speed, height, c.right, dist, closing);
+    else if (this.mode === 'evade') {
       if (this.left <= 0) this.start('attack', 0);
     } else if (this.tired >= d.stamina && this.mode !== 'rest') {
       this.tired = 0;
@@ -147,7 +151,7 @@ export class Pilot {
           }
           const off = dist < 1500 ? clamp(190 / Math.max(dist, 1), 0, 0.5) : 0;
           want.copy(to).addScaledVector(this.v.copy(to).cross(UP).normalize(), this.side * off).addScaledVector(UP, this.vertical * off);
-        } else if (dist < GUN_RANGE * 1.15 && ata < 0.9) {
+        } else if (dist < me.gun.range * 1.15 && ata < 0.9) {
           // 射撃位置: 少し先を狙う。狙いは人間らしく揺れる
           leadPoint(me, foe, want).sub(c.pos).normalize();
           const err = (d.aim * Math.PI) / 180;
@@ -261,6 +265,17 @@ export class Pilot {
     this.avoidGround(goal, c.pos, c.vel, c.pos.y - Math.max(0, terrain.heightAt(c.pos.x, c.pos.z)), terrain);
     this.steer(input, me, goal, this.avoiding ? 1 : 0.4, dt);
     return input;
+  }
+
+  /** 攻撃を受けて、しばらく息切れする */
+  tire(secs: number) {
+    this.tired = 0;
+    this.start('rest', secs);
+  }
+
+  /** 相手が、避けられる大技を構えた。腕のよい敵ほど、気づいて避けようとする */
+  alarm(kind: UltKind) {
+    if ((kind === 'laser' || kind === 'bird') && this.rand() < this.def.evasion * 0.75) this.alarmT = this.def.react + 0.15;
   }
 
   private start(m: Mode, secs: number) {
@@ -393,13 +408,13 @@ export class Pilot {
         this.burstT -= dt;
         input.gun = err < 0.12;
         if (this.burstT <= 0) this.pauseT = d.pause * (0.7 + this.rand() * 0.6);
-      } else if (this.pauseT <= 0 && dist < GUN_RANGE * 0.85 && err < 0.075) this.burstT = d.burst;
+      } else if (this.pauseT <= 0 && dist < me.gun.range * 0.85 && err < 0.075) this.burstT = d.burst;
     }
 
     // ミサイルは、避ける余裕が残る間合いからだけ撃つ。相手がまっすぐ飛んでいるときを狙う
-    const seeing = me.lock >= 1 && c.fwd.angleTo(this.to) < LOCK_CONE;
+    const seeing = me.lock >= 1 && c.fwd.angleTo(this.to) < me.missile.cone;
     this.lockHold = seeing ? this.lockHold + dt : 0;
-    const flight = flightTime(me, foe.craft);
+    const flight = flightTime(me, foe);
     const steady = foeTurn < 1.1 || this.lockHold > 1.2;
     if (this.missileT <= 0 && this.lockHold > d.react * 0.25 && steady && flight > 1.3 && flight < 3.8 && me.missiles > 0) {
       input.missile = true;

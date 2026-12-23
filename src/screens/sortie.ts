@@ -85,7 +85,7 @@ export class SortieScreen implements Screen {
     const cur = opponentById(save.data.lastOpponent), r = save.data.duels[cur.id];
     const foes = h('div', { class: 'stages foes' }, ...CHOICES.map((o) => {
       const dot = h('i', { class: 'livery' });
-      dot.style.background = `#${(partById(o.loadout.livery).look!.top as number).toString(16).padStart(6, '0')}`;
+      dot.style.background = `#${(partById(o.loadout.livery!).look!.top as number).toString(16).padStart(6, '0')}`;
       return h('button', { attrs: { 'aria-pressed': String(o === cur) }, onclick: () => {
         save.data.lastOpponent = o.id;
         save.commit();

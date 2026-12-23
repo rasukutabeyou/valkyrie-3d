@@ -1,4 +1,4 @@
-import { HalfFloatType, Vector2, WebGLRenderTarget, type PerspectiveCamera, type Scene, type WebGLRenderer } from 'three';
+import { HalfFloatType, Vector2, Vector4, WebGLRenderTarget, type Color, type PerspectiveCamera, type Scene, type WebGLRenderer } from 'three';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
@@ -6,12 +6,12 @@ import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import type { Quality } from '../data/save';
 
-/** 速度感のための放射ブラー、周辺減光、暗転 */
+/** 速度感のための放射ブラー、周辺減光、暗転、画面全体の色 */
 const FinishShader = {
-  uniforms: { tDiffuse: { value: null }, uBlur: { value: 0 }, uFade: { value: 0 }, uSwing: { value: 0 }, uCenter: { value: new Vector2(0.5, 0.5) } },
+  uniforms: { tDiffuse: { value: null }, uBlur: { value: 0 }, uFade: { value: 0 }, uSwing: { value: 0 }, uCenter: { value: new Vector2(0.5, 0.5) }, uVeil: { value: new Vector4() }, uMono: { value: 0 } },
   vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
   fragmentShader: /* glsl */ `
-    uniform sampler2D tDiffuse; uniform float uBlur, uFade, uSwing; uniform vec2 uCenter; varying vec2 vUv;
+    uniform sampler2D tDiffuse; uniform float uBlur, uFade, uSwing, uMono; uniform vec2 uCenter; uniform vec4 uVeil; varying vec2 vUv;
     void main() {
       vec2 d = vUv - uCenter;
       float r = length(d);
@@ -24,6 +24,8 @@ const FinishShader = {
       c *= 1.0 - 0.34 * smoothstep(0.35, 0.95, r);
       // 画面が大きく回る間は、流れの速い周辺を落とす
       c *= 1.0 - uSwing * 0.5 * smoothstep(0.3, 0.72, r);
+      c = mix(c, vec3(dot(c, vec3(0.25, 0.6, 0.15))), uMono);
+      c = mix(c, uVeil.rgb, uVeil.a);
       gl_FragColor = vec4(c * (1.0 - uFade), 1.0);
     }`,
 };
@@ -46,6 +48,8 @@ export class Pipeline {
   /** 室内は照明が近く、にじみすぎるので弱める */
   indoor = false;
   fade = 0;
+  /** 画面全体の演出(World.screen)。null なら何もしない */
+  screen: { veil: Color; amount: number; mono: number } | null = null;
   private swingShown = 0;
 
   constructor(readonly renderer: WebGLRenderer, scene: Scene, camera: PerspectiveCamera, quality: Quality) {
@@ -82,6 +86,10 @@ export class Pipeline {
     this.bloom.strength = this.indoor ? 0.07 : 0.2;
     this.finish.uniforms.uBlur.value = this.blur;
     this.finish.uniforms.uFade.value = this.fade;
+    const s = this.screen, veil = this.finish.uniforms.uVeil.value as Vector4;
+    if (s) veil.set(s.veil.r, s.veil.g, s.veil.b, s.amount);
+    else veil.set(0, 0, 0, 0);
+    this.finish.uniforms.uMono.value = s?.mono ?? 0;
     this.swingShown += (this.swing - this.swingShown) * Math.min(1, dt * 5);
     this.finish.uniforms.uSwing.value = this.swingShown;
     this.composer.render(dt);

@@ -14,6 +14,8 @@ export interface ControlInput {
   gun: boolean;
   missile: boolean;
   flare: boolean;
+  /** ULT。押した瞬間だけ */
+  ult: boolean;
   /** マウスを動かした量(rad)。x: 右 y: 上。マウスで操縦していなければ null */
   look: { x: number; y: number } | null;
 }
@@ -45,10 +47,12 @@ const relative = (input: number, max: number, follow: number, sens: number) => {
   return track + extra * lerp(sens, 1, hard);
 };
 
-export const neutralInput = (): ControlInput => ({ pitch: 0, roll: 0, boost: false, brake: false, barrel: 0, gun: false, missile: false, flare: false, look: null });
+export const neutralInput = (): ControlInput => ({ pitch: 0, roll: 0, boost: false, brake: false, barrel: 0, gun: false, missile: false, flare: false, ult: false, look: null });
 
 const GRAVITY = 20; // 速度と高度の交換が体感できるよう、実際より強め
 const BARREL_TIME = 0.62;
+/** 瞬発ブースター: 上乗せが続く時間と、次に効くまで AB を休ませる時間(秒) */
+const DASH = { time: 0.7, rest: 1.2 };
 /** アシスト操縦で全力旋回したときの傾き(rad) */
 export const MAX_BANK = 1.3;
 /** 音速(m/s) */
@@ -77,6 +81,11 @@ export class Aircraft {
   sensitivity = 1;
   /** いまの速度で、機首を回せる速さの上限(rad/s) */
   readonly turnRate = { yaw: 1.4, pitch: 1.5 };
+  /** 戦闘の状況で変わる、旋回と推力の倍率。毎ステップ、戦闘側(Duel)が決める */
+  turnMul = 1;
+  thrustMul = 1;
+  /** AB が減らない状態(背水タンク) */
+  abFree = false;
   /** 舵の見た目用 -1..1 */
   readonly surf = { pitch: 0, roll: 0, brake: 0 };
 
@@ -84,6 +93,9 @@ export class Aircraft {
   private barrelT = 0;
   private barrelDir = 0;
   private abLock = false;
+  private dashT = 0;
+  private rested = DASH.rest;
+  private snapT = 0;
   /** 補助で曲がるときの、見た目の傾き -1..1 */
   private lean = 0;
   private readonly tmp = new Vector3();
@@ -111,7 +123,7 @@ export class Aircraft {
     this.quat.multiply(this.dq);
     this.speed = speed;
     this.omega.set(0, 0, 0);
-    this.barrelT = 0;
+    this.barrelT = this.dashT = this.snapT = 0;
     this.syncAxes();
     this.vel.copy(this.fwd).multiplyScalar(speed);
   }
@@ -128,19 +140,27 @@ export class Aircraft {
     // --- 推力と速度 ---
     if (this.ab <= 0) this.abLock = true;
     if (this.ab > 0.15) this.abLock = false;
+    const cruising = !this.boosting;
     this.boosting = input.boost && !this.abLock && this.ab > 0;
-    this.ab = clamp(this.ab + (this.boosting ? -dt / s.abSeconds : dt / s.abRecover), 0, 1);
+    if (this.boosting && cruising && this.rested >= DASH.rest) this.dashT = DASH.time;
+    this.rested = this.boosting ? 0 : this.rested + dt;
+    this.dashT = Math.max(0, this.dashT - dt);
+    this.ab = clamp(this.ab + (this.boosting ? (this.abFree ? 0 : -dt / s.abSeconds) : dt / s.abRecover), 0, 1);
     this.throttle += ((input.brake ? 0.12 : input.boost ? 1 : 0.7) - this.throttle) * damp(7, dt);
-    const accel = this.boosting ? s.abThrust : s.thrust * this.throttle;
+    /** 遅いとき・速いときにだけ効くパーツの、効き 0..1 */
+    const slow = 1 - smoothstep(220, 330, this.speed), fast = smoothstep(370, 470, this.speed);
+    const push = this.boosting ? s.abThrust * (1 + s.dash * smoothstep(0, 0.35, this.dashT)) : s.thrust * this.throttle;
+    const accel = push * lerp(1, s.slowThrust, slow) * this.thrustMul;
     const turn = Math.hypot(this.omega.x, this.omega.y);
-    const drag = s.drag * this.speed * this.speed * (input.brake ? 3.6 : 1) + turn * turn * 11;
+    const drag = s.drag * lerp(1, s.fastDrag, fast) * this.speed * this.speed * (input.brake ? 1 + 2.6 * s.brake : 1) + turn * turn * 11;
     this.speed += (accel - drag - GRAVITY * this.fwd.y) * dt;
     this.speed = clamp(this.speed, 90, 680);
 
     // --- 機動性: 遅すぎても速すぎても曲がりにくい。減速中は小回りが利く ---
     const low = smoothstep(80, 265, this.speed);
     const high = 1 - 0.34 * smoothstep(380, 620, this.speed);
-    const agility = lerp(0.5, 1, low) * high * (input.brake ? 1.3 : 1);
+    const agility = lerp(0.5, 1, low) * high * (input.brake ? 1.3 : 1) * lerp(1, s.slowTurn, slow) * (1 + s.snap * smoothstep(0, 0.25, this.snapT)) * this.turnMul;
+    this.snapT -= dt;
 
     if (input.barrel && this.barrelT <= 0) {
       this.barrelT = BARREL_TIME;
@@ -194,6 +214,11 @@ export class Aircraft {
 
     if (this.barrelT > 0) {
       this.barrelT -= dt;
+      if (this.barrelT <= 0 && s.snap > 0) {
+        // 機動フラップ: 回り終えたところから、速度と引き換えに鋭く曲がる
+        this.snapT = 1;
+        this.speed *= 0.87;
+      }
       wRoll = (this.barrelDir * Math.PI * 2) / BARREL_TIME;
     }
 
@@ -240,6 +265,23 @@ export class Aircraft {
     this.surf.pitch += (inPitch - this.surf.pitch) * damp(20, dt);
     this.surf.roll += (clamp(wRoll / s.rollRate, -1, 1) - this.surf.roll) * damp(20, dt);
     this.surf.brake += ((input.brake ? 1 : 0) - this.surf.brake) * damp(6, dt);
+  }
+
+  /** 向きを直接決めて進む(神鳥の突進)。fwd は単位ベクトル、lean は翼の傾き -1..1 */
+  steerTo(fwd: Vector3, lean: number, dt: number) {
+    const from = this.tmp.copy(this.fwd).angleTo(fwd);
+    this.lean += (lean - this.lean) * damp(8, dt);
+    const h = Math.atan2(fwd.x, -fwd.z), p = Math.asin(clamp(fwd.y, -1, 1));
+    this.quat.setFromAxisAngle(this.tmp.set(0, 1, 0), -h);
+    this.quat.multiply(this.dq.setFromAxisAngle(this.tmp.set(1, 0, 0), p));
+    this.quat.multiply(this.dq.setFromAxisAngle(this.tmp.set(0, 0, 1), -this.lean * MAX_BANK));
+    this.syncAxes();
+    this.omega.set(0, 0, 0);
+    this.barrelT = 0;
+    this.boosting = true;
+    this.vel.copy(this.fwd).multiplyScalar(this.speed);
+    this.pos.addScaledVector(this.vel, dt);
+    this.g += (clamp(1 + ((from / dt) * this.speed) / 9.8 * 0.155, 0, 9.9) - this.g) * damp(9, dt);
   }
 
   syncAxes() {

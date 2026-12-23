@@ -1,6 +1,6 @@
 import { Vector3 } from 'three';
 import type { AimHelp, ControlInput } from './aircraft';
-import { GUN_RANGE, leadPoint, type Fighter } from './fighter';
+import { leadPoint, type Fighter } from './fighter';
 import { clamp, damp, lerp, smoothstep } from './noise';
 import type { Pointer } from './pointer';
 
@@ -31,7 +31,9 @@ export const aimLevel = (v: number) => AIM_LEVELS.reduce((a, b) => (Math.abs(b.l
 
 /** 機銃の照準を助ける。操縦そのものは Aircraft が行い、ここは「どれだけ助けるか」だけを決める */
 export class AimAssist {
-  kind: AimLevel;
+  /** 設定で選んだ強さと、ULT で一時的に置き換わる強さ */
+  base: AimLevel;
+  over: AimLevel | null = null;
   /** 敵を狙っているときの操作の強さ 0..1 */
   sens = 0.4;
   private readonly help: AimHelp = { grip: 0, follow: { x: 0, y: 0 }, pull: { x: 0, y: 0 }, sens: 1 };
@@ -44,7 +46,11 @@ export class AimAssist {
   private fire = 0;
 
   constructor(level: number) {
-    this.kind = aimLevel(level);
+    this.base = aimLevel(level);
+  }
+
+  get kind() {
+    return this.over ?? this.base;
   }
 
   /** いまの効き 0..1 */
@@ -60,11 +66,11 @@ export class AimAssist {
 
   /** at を渡すと、機首ではなくマウスで指した向きを、敵へ寄せる */
   update(me: Fighter, foe: Fighter, input: ControlInput, dt: number, at: Pointer | null = null): AimHelp | null {
-    const k = this.kind, c = me.craft, o = this.help;
+    const k = this.kind, c = me.craft, o = this.help, range = me.sight.range;
     if (!foe.alive) return this.release();
     leadPoint(me, foe, this.dir).sub(c.pos);
     const dist = this.dir.length();
-    if (dist > GUN_RANGE * 1.2) return this.release();
+    if (dist > range * 1.2) return this.release();
     this.dir.divideScalar(dist || 1);
 
     // 見える方向が回る速さ。細かな揺れはならす
@@ -75,11 +81,11 @@ export class AimAssist {
     this.last.copy(this.dir);
     this.seen = true;
 
-    this.fire += ((input.gun ? 1 : 0) - this.fire) * damp(12, dt);
+    this.fire += ((input.gun || me.sight !== me.gun ? 1 : 0) - this.fire) * damp(12, dt);
     const off = this.dir.angleTo(at ? at.dir : c.fwd);
     // 撃っている間は、少し外れたところからでも捕まえる
-    const cone = k.cone * (1 + 0.35 * this.fire);
-    const near = (1 - smoothstep(cone * 0.5, cone, off)) * (1 - smoothstep(GUN_RANGE * 0.95, GUN_RANGE * 1.2, dist));
+    const cone = k.cone * me.kit.cone * (1 + 0.35 * this.fire);
+    const near = (1 - smoothstep(cone * 0.5, cone, off)) * (1 - smoothstep(range * 0.95, range * 1.2, dist));
     o.grip += (near - o.grip) * damp(14, dt);
     if (o.grip < 0.01 && near <= 0) {
       o.grip = 0;

@@ -2,7 +2,7 @@ import { Vector3, type PerspectiveCamera } from 'three';
 import { clamp, lerp, smoothstep } from '../sim/noise';
 import { MACH } from '../sim/aircraft';
 import type { Duel } from '../sim/duel';
-import { DODGE, GUN_RANGE, LOCK_CONE, leadPoint } from '../sim/fighter';
+import { DODGE, leadPoint } from '../sim/fighter';
 import type { FlightSession } from '../sim/session';
 
 const FONT = '"Barlow Condensed", "Hiragino Sans", "Noto Sans JP", "Yu Gothic UI", sans-serif';
@@ -106,7 +106,7 @@ export class Hud {
     const duel = s.duel?.active ? s.duel : null;
     const foeDist = duel && !duel.down ? duel.enemy.viewPos.distanceTo(s.viewPos) : Infinity, reach = clamp(foeDist, 40, 900);
     // 機銃の間合いでは、照準の十字だけを大きく出す(drawDuel)。進行方向の印は紛らわしいので隠す
-    const gunning = !!duel && duel.dying < 0 && foeDist < GUN_RANGE * 1.15;
+    const gunning = !!duel && duel.dying < 0 && foeDist < duel.player.sight.range * 1.15;
     const nose = this.project(this.tmp.set(0, 0, -reach).applyQuaternion(s.viewQuat).add(s.viewPos), cam);
     if (!nose.behind && !gunning) this.line([nose.x - 12 * u, nose.y, nose.x - 4 * u, nose.y, nose.x + 4 * u, nose.y, nose.x + 12 * u, nose.y, nose.x, nose.y - 9 * u, nose.x, nose.y - 4 * u]);
     const vp = this.project(this.tmp.copy(s.viewPos).addScaledVector(c.vel, 900 / Math.max(1, c.speed)), cam);
@@ -368,11 +368,11 @@ export class Hud {
     const focal = h / 2 / Math.tan((cam.fov * Math.PI) / 360);
     // 機銃の照準。丸の大きさは、弾が当たる範囲そのもの。中に機首が入れば当たる
     let gun: { x: number; y: number; r: number; on: boolean } | null = null;
-    if (d.dying < 0 && dist < GUN_RANGE * 1.15) {
+    if (d.dying < 0 && dist < me.sight.range * 1.15) {
       leadPoint(me, foe, this.tmp).sub(foe.craft.pos).add(foe.viewPos);
       const l = this.project(this.tmp, cam), reach = d.tolerance(dist);
       const off = this.tmp.sub(s.viewPos).angleTo(this.side.set(0, 0, -1).applyQuaternion(s.viewQuat));
-      if (!l.behind && l.x > 0 && l.x < w && l.y > 0 && l.y < h) gun = { x: l.x, y: l.y, r: Math.max(7 * u, Math.tan(reach) * focal), on: off < reach && dist < GUN_RANGE };
+      if (!l.behind && l.x > 0 && l.x < w && l.y > 0 && l.y < h) gun = { x: l.x, y: l.y, r: Math.max(7 * u, Math.tan(reach) * focal), on: off < reach && dist < me.sight.range };
     }
     if (seen && d.dying < 0) {
       const r = clamp((11 / dist) * focal, 15 * u, 120), c = locked ? WARN : MAIN, k = r * 0.42;
@@ -401,10 +401,10 @@ export class Hud {
       this.circle(gun.x, gun.y, gun.r, c, gun.on ? 3 : 2);
       if (!gun.on) this.circle(gun.x, gun.y, 1.5 * u, c, 2);
     }
-    if (d.dying < 0 && dist < GUN_RANGE * 1.15 && !o.nose.behind) this.crosshair(o.nose.x, o.nose.y, u, gun, d.aim.grip, me.heat, me.overheated);
+    if (d.dying < 0 && dist < me.sight.range * 1.15 && !o.nose.behind) this.crosshair(o.nose.x, o.nose.y, u, gun, d.aim.grip, me.heat, me.overheated);
     // --- 捕捉できる範囲 ---
     if (!o.nose.behind && me.missiles > 0 && !small) {
-      const r = Math.tan(LOCK_CONE) * focal;
+      const r = Math.tan(me.missile.cone) * focal;
       g.setLineDash([3, 10]);
       g.strokeStyle = 'rgba(236,255,244,.5)';
       g.lineWidth = 1.6;

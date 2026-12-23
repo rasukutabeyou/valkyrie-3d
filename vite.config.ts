@@ -1,4 +1,4 @@
-import { copyFileSync } from 'node:fs';
+import { copyFileSync, realpathSync } from 'node:fs';
 import { defineConfig, type Plugin } from 'vite';
 import { viteSingleFile } from 'vite-plugin-singlefile';
 
@@ -22,6 +22,9 @@ export default defineConfig(({ command, mode }) => {
   const single = mode === 'single';
   return {
     base: './',
+    // 作業用の複製(git worktree)で node_modules を共有しても、キャッシュが混ざらず、中のファイルも読めるようにする
+    cacheDir: process.env.VITE_CACHE ?? 'node_modules/.vite',
+    server: { fs: { allow: ['.', realpathSync('node_modules')] } },
     plugins: single ? [guide(''), viteSingleFile(), publish] : command === 'build' ? [guide(`../${PLAY}`)] : [],
     build: {
       target: 'es2022',

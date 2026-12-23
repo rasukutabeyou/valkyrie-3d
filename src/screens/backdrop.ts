@@ -1,6 +1,6 @@
 import { Vector3 } from 'three';
 import type { App } from '../app/app';
-import { computeSpec } from '../data/parts';
+import { computeBuild } from '../data/parts';
 import { save } from '../data/save';
 import { stageById, type StageDef } from '../data/stages';
 import { autopilot } from '../sim/autopilot';
@@ -25,7 +25,7 @@ export class FlybyBackdrop {
   }
 
   private restart() {
-    this.session = new FlightSession(this.stage, computeSpec(save.data.loadout), { assist: true, sensitivity: 1 }, { smoke: 0, booster: 0 });
+    this.session = new FlightSession(this.stage, computeBuild(save.data.loadout), { assist: true, sensitivity: 1 }, { smoke: 0, booster: 0 });
     this.session.skipLaunch();
     this.dir.copy(this.session.craft.fwd);
     this.app.world.setSession(null);
@@ -60,7 +60,7 @@ export class OverviewBackdrop {
   prepare(stage: StageDef) {
     const w = this.app.world;
     w.load(stage);
-    const s = new FlightSession(stage, computeSpec(save.data.loadout), { assist: true, sensitivity: 1 }, { smoke: 0, booster: 0 });
+    const s = new FlightSession(stage, computeBuild(save.data.loadout), { assist: true, sensitivity: 1 }, { smoke: 0, booster: 0 });
     w.setSession(s);
     w.parkOnDeck();
     const xs = stage.gates.map((g) => g[0]), zs = stage.gates.map((g) => g[2]);

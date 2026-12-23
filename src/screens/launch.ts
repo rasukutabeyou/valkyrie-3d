@@ -1,7 +1,7 @@
 import { Quaternion, Vector3 } from 'three';
 import type { App } from '../app/app';
 import type { Screen } from '../app/screen';
-import { computeSpec } from '../data/parts';
+import { computeBuild } from '../data/parts';
 import { save } from '../data/save';
 import { opponentById } from '../data/opponents';
 import { stageById } from '../data/stages';
@@ -15,7 +15,7 @@ const UP = new Vector3(0, 1, 0);
 export function newSession(app: App) {
   const stage = stageById(save.data.lastStage);
   app.world.load(stage);
-  app.session = new FlightSession(stage, computeSpec(save.data.loadout), app.handling(), save.data.supplies,
+  app.session = new FlightSession(stage, computeBuild(save.data.loadout), app.handling(), save.data.supplies,
     save.data.lastMission === 'duel' ? opponentById(save.data.lastOpponent) : null);
   app.world.setSession(app.session);
   return app.session;

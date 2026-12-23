@@ -11,7 +11,7 @@ import { Kit, digit8, type P2 } from './carrier-kit';
 import { JetModel } from './jet';
 import { canvasTexture, noiseTexture } from './textures';
 
-export type HangarFocus = 'overview' | 'engine' | 'wing' | 'tank' | 'livery' | 'supply';
+export type HangarFocus = 'overview' | 'body' | 'engine' | 'wing' | 'tank' | 'gun' | 'missile' | 'ult' | 'livery' | 'supply';
 
 /** 区画の寸法。機体は原点で -Z を向く。左舷(-X)の扉が海へ開いている */
 const W = 17, L0 = -27, L1 = 34, H = 11;
@@ -26,6 +26,10 @@ const SHOTS: Record<HangarFocus, Shot> = {
   engine: { at: [-0.3, 2.5, 6.0], az: 3.14 + 0.66, el: 0.16, dist: 11.4, fov: 44 },
   wing: { at: [1.6, 2.1, -2.4], az: 0.92, el: 0.29, dist: 13.6, fov: 44 },
   tank: { at: [0.3, 2.3, -1.3], az: 0.7, el: 0.47, dist: 13.8, fov: 46 },
+  body: { at: [0, 2.0, -0.4], az: 0.66, el: 0.2, dist: 21, fov: 44 },
+  gun: { at: [0, 2.2, -4.5], az: 0.5, el: 0.05, dist: 11.5, fov: 42 },
+  missile: { at: [2.2, 1.7, 2], az: 0.85, el: -0.02, dist: 11.5, fov: 42 },
+  ult: { at: [0, 2.2, -0.4], az: 0.3, el: 0.12, dist: 19, fov: 46 },
   livery: { at: [0, 2.35, 0.1], az: 1.26, el: 0.05, dist: 16.4, fov: 52 },
   supply: { at: [14.6, 1.6, -14.5], az: -1.95, el: 0.12, dist: 7.4, fov: 46 },
 };
@@ -187,7 +191,7 @@ export class HangarScene {
     this.setFocus('overview', true);
   }
 
-  setLoadout(l: Loadout) {
+  setLoadout(l: Partial<Loadout>) {
     this.jet.setLoadout(l);
   }
 

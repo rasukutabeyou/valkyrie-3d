@@ -1,7 +1,7 @@
 import { Vector3 } from 'three';
 import { KeyAxis, soft } from '../src/app/keyaxis';
 import { MAX_BANK, neutralInput, type ControlInput } from '../src/sim/aircraft';
-import { DODGE, GUN_RANGE, leadPoint } from '../src/sim/fighter';
+import { DODGE, leadPoint } from '../src/sim/fighter';
 import { clamp, noise2, rng } from '../src/sim/noise';
 import type { FlightSession } from '../src/sim/session';
 
@@ -212,10 +212,10 @@ export class Human {
     const shot = d.incoming('player');
     this.seen.push({
       t: this.t,
-      dir: dist < GUN_RANGE * 1.15 && this.target === 'ring' ? lead : to,
+      dir: dist < d.player.sight.range * 1.15 && this.target === 'ring' ? lead : to,
       dist,
       closing: c.vel.clone().sub(e.vel).dot(to),
-      onTarget: dist < GUN_RANGE && lead.angleTo(c.fwd) < Math.max(d.tolerance(dist), this.skill.trigger / DEG),
+      onTarget: dist < d.player.sight.range && lead.angleTo(c.fwd) < Math.max(d.tolerance(dist), this.skill.trigger / DEG),
       locked: d.player.lock >= 1 && d.player.missiles > 0 && d.zone === 'ok',
       dodge: shot && shot.time < DODGE.from && shot.time > DODGE.to ? shot.turn : 0,
     });

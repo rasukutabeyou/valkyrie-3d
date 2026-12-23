@@ -179,6 +179,7 @@ export class FlightScreen implements Screen {
     const far = (p: { distanceTo(q: typeof s.viewPos): number }) => p.distanceTo(s.viewPos);
     // 自機が墜ちたあとは、爆発などの見た目だけを続ける
     const over = this.ended > 0;
+    w.onDuel(e, s);
     if (over && e.type !== 'boom' && e.type !== 'dying' && e.type !== 'down') return;
     switch (e.type) {
       case 'spawn':
@@ -196,7 +197,7 @@ export class FlightScreen implements Screen {
         if (e.amount > 20) w.shake = Math.max(w.shake, 0.7);
         break;
       case 'missile':
-        if (e.side === 'player') a.missileAway();
+        if (e.side === 'player') e.small || a.missileAway();
         else this.say('敵がミサイルを発射', 1.6);
         break;
       case 'flare':
@@ -313,6 +314,7 @@ export class FlightScreen implements Screen {
     w.update(dt, s.craft.pos, 26);
     app.pipeline.blur = this.ended ? 0 : w.rush;
     app.pipeline.swing = this.ended || this.paused ? 0 : w.swing;
+    app.pipeline.screen = this.ended ? null : w.screen;
 
     if (this.msgT > 0 && (this.msgT -= dt) <= 0) this.msg.classList.remove('on');
     const c = s.craft;

@@ -1,6 +1,7 @@
 node_modules
 dist
 dist-single
+.vite-cache
 *.log
 # npm run build:single で作る、遊ぶためのファイル
 VALKYRIE.html

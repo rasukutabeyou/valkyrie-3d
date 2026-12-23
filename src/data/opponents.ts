@@ -15,7 +15,8 @@ export interface OpponentDef {
   /** 機体性能の倍率 */
   power: number;
   agility: number;
-  loadout: Loadout;
+  /** 見た目に使う装備。書かない項目は標準になる */
+  loadout: Partial<Loadout>;
   /** 危険に気づいてから動くまで(秒) */
   react: number;
   /** 強い旋回を続けられる時間と、息切れで動きが鈍る時間(秒) */

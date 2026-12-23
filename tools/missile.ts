@@ -1,14 +1,15 @@
 import { Vector3 } from 'three';
-import { BASE_SPEC } from '../src/data/parts';
+import { baseBuild } from '../src/data/parts';
 import { OPPONENTS } from '../src/data/opponents';
 import { STAGES } from '../src/data/stages';
 import { neutralInput, type ControlInput } from '../src/sim/aircraft';
-import { DODGE, MISSILE } from '../src/sim/fighter';
+import { ENEMY_MISSILE } from '../src/data/missiles';
+import { DODGE } from '../src/sim/fighter';
 import { FlightSession } from '../src/sim/session';
 const DT = 1 / 120;
 type Resp = (time: number, dist: number, t: number) => Partial<ControlInput>;
 export function shot(o: { range: number; aspect: number; speed: number; off?: number; dy?: number; seed?: number }, resp: () => Resp) {
-  const s = new FlightSession({ ...STAGES[0], islands: [] }, { ...BASE_SPEC }, { assist: true, sensitivity: 1, aimAssist: 0 }, { smoke: 0, booster: 0 }, { ...OPPONENTS[0], missiles: 0 }, o.seed ?? 1);
+  const s = new FlightSession({ ...STAGES[0], islands: [] }, baseBuild(), { assist: true, sensitivity: 1, aimAssist: 0 }, { smoke: 0, booster: 0 }, { ...OPPONENTS[0], missiles: 0 }, o.seed ?? 1);
   s.skipLaunch(); s.craft.place(new Vector3(0, 1500, 0), 0, 0, o.speed); s.craft.throttle = 0.7; s.update(neutralInput(), DT);
   const d = s.duel!; d.enemy.craft.place(new Vector3(0, 2600, 9000), Math.PI, 0, 300);
   // aspect 0 = 真後ろ, 90 = 右真横, 180 = 正面
@@ -37,7 +38,7 @@ const closing = (v: number, a: number) => 740 - v * Math.cos((a * Math.PI) / 180
 const rate = (v: number, a: number, mk: () => Resp) => { let h = 0, n = 0; for (const T of TOF) for (const off of [0.12, -0.12]) for (const dy of [90, -60]) { n++; if (shot({ range: T * closing(v, a), aspect: a, speed: v, off, dy }, mk)) h++; } return Math.round((h / n) * 100).toString().padStart(3); };
 const line = (v: number, mk: () => Resp) => ASP.map((a) => rate(v, a, mk)).join(' ');
 if (process.argv[2] === 'sweep') {
-  for (const x of process.argv.slice(3)) { const [gain, lag, turn, fuse, settle] = x.split(',').map(Number); Object.assign(MISSILE, { fuse, settle }); MISSILE.gain.enemy = gain; MISSILE.turn.enemy = turn; MISSILE.lag.enemy = lag; console.log(`--- gain ${gain} lag ${lag} turn ${turn} fuse ${fuse} settle ${settle}   方向 0/45/90/135/180(右から)`);
+  for (const x of process.argv.slice(3)) { const [gain, lag, turn, fuse, settle] = x.split(',').map(Number); Object.assign(ENEMY_MISSILE, { gain, lag, turn, fuse, settle }); console.log(`--- gain ${gain} lag ${lag} turn ${turn} fuse ${fuse} settle ${settle}   方向 0/45/90/135/180(右から)`);
     for (const v of [240, 320, 400]) { console.log(` v${v} 無操作 ${line(v, none)}   右に回り続け ${line(v, () => () => ({ roll: 1, boost: true }))}   左に回り続け ${line(v, () => () => ({ roll: -1, boost: true }))}`);
       for (const [n, sd] of [['ミサイル側へ', 1], ['反対側へ  ', -1]] as const) console.log('   ' + n + ' ' + [2.2, 1.8, 1.5, 1.2, 1, 0.8, 0.6, 0.45, 0.3].map((T) => `T${T}: ${line(v, turnAt(T, 0, sd, {}))}`).join(' | ')); } }
 }

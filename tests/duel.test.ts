@@ -1,13 +1,13 @@
 import { Quaternion, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
-import { BASE_SPEC } from '../src/data/parts';
+import { BASE_SPEC, baseBuild } from '../src/data/parts';
 import { OPPONENTS, TARGET, type OpponentDef } from '../src/data/opponents';
 import { STAGES } from '../src/data/stages';
 import { AIM_LEVELS } from '../src/sim/aim';
 import { Aircraft, neutralInput, type ControlInput } from '../src/sim/aircraft';
-import { PLAYER_FLARES, PLAYER_MISSILES, type Duel } from '../src/sim/duel';
+import type { Duel } from '../src/sim/duel';
 import { DODGE, leadPoint } from '../src/sim/fighter';
-import { hullTouch } from '../src/sim/hull';
+import { HULLS, hullTouch } from '../src/sim/hull';
 import { FlightSession, type SessionEvent } from '../src/sim/session';
 import { bout, summary } from '../tools/bout';
 import { chase, MOVES } from '../tools/chase';
@@ -16,7 +16,7 @@ import { SKILLS, type Device } from '../tools/human';
 const DT = 1 / 60;
 const open = { ...STAGES[0], islands: [] };
 const make = (opp: OpponentDef, seed: number, opts: { aimAssist?: number; assist?: boolean } = {}) => {
-  const s = new FlightSession(open, { ...BASE_SPEC }, { assist: opts.assist ?? true, sensitivity: 1, aimAssist: opts.aimAssist ?? 1 }, { smoke: 0, booster: 0 }, opp, seed);
+  const s = new FlightSession(open, baseBuild(), { assist: opts.assist ?? true, sensitivity: 1, aimAssist: opts.aimAssist ?? 1 }, { smoke: 0, booster: 0 }, opp, seed);
   s.skipLaunch();
   return s;
 };
@@ -141,7 +141,7 @@ describe('勝敗と報酬', () => {
   const kill = (s: FlightSession) => {
     const d = s.duel!;
     d.enemy.hp = 1;
-    d.bullets.push({ side: 'player', pos: d.enemy.craft.pos.clone(), vel: d.enemy.craft.vel.clone(), life: 1, flown: 0 });
+    d.shoot('player', d.enemy.craft.pos.clone(), d.enemy.craft.vel.clone(), 3, 0);
   };
   const types = (ev: SessionEvent[]) => ev.flatMap((e) => (e.type === 'duel' ? [e.e.type as string] : [e.type as string]));
   const reward = OPPONENTS[0].reward;
@@ -214,12 +214,12 @@ describe('操作の受け取り', () => {
       d.player.lock = 1;
       s.update({ ...neutralInput(), missile: true, flare: true, barrel: 1 }, 1 / hz);
       run(s, 0.1, {}, 1 / hz);
-      expect([d.player.missiles, d.player.flares, c.rolling]).toEqual([PLAYER_MISSILES - 1, PLAYER_FLARES - 1, true]);
+      expect([d.player.missiles, d.player.flares, c.rolling]).toEqual([d.player.maxMissiles - 1, d.player.kit.flares - 1, true]);
     }
   });
   it('発艦から操縦に移る更新では敵を出さず、次の更新で出す', () => {
     for (const hz of [30, 60, 240]) {
-      const s = new FlightSession(open, { ...BASE_SPEC }, { assist: true, sensitivity: 1, aimAssist: 1 }, { smoke: 0, booster: 0 }, OPPONENTS[0], 5);
+      const s = new FlightSession(open, baseBuild(), { assist: true, sensitivity: 1, aimAssist: 1 }, { smoke: 0, booster: 0 }, OPPONENTS[0], 5);
       s.launch();
       let ev: SessionEvent[] = [];
       for (let i = 0; i < 12 * hz && !ev.some((e) => e.type === 'control'); i++) ev = s.update(neutralInput(), 1 / hz);
@@ -337,7 +337,7 @@ describe('当たり判定', () => {
     s.craft.place(new Vector3(0, 3000, 4000), 0, 0, 300);
     d.enemy.craft.place(new Vector3(0, 1500, 0), heading, 0, 300);
     d.enemy.sync();
-    d.bullets.push({ side: 'player', pos: new Vector3(dx, 1500 + dy, 300).add(d.enemy.craft.vel.clone().multiplyScalar(0.1)), vel: new Vector3(0, 0, -3000), life: 0.4, flown: 0 });
+    d.shoot('player', new Vector3(dx, 1500 + dy, 300).add(d.enemy.craft.vel.clone().multiplyScalar(0.1)), new Vector3(0, 0, -3000), 1, 0);
     // 敵の移動ぶんを打ち消すため、弾が届く時刻(0.1秒後)の位置を狙っている
     run(s, 0.3, {}, 1 / 120);
     return d.hits;
@@ -403,17 +403,17 @@ describe('当たり判定', () => {
       a.place(new Vector3(x, y, z), heading, 0, 300);
       return a;
     };
-    const me = at(0, 1000, 0);
+    const me = at(0, 1000, 0), touch = (a: Aircraft, b: Aircraft) => hullTouch(a, HULLS.std, b, HULLS.std);
     // 翼幅は12.8m。並んで飛べば、14m離れていれば触れない
-    expect([hullTouch(me, at(12, 1000, 0)), hullTouch(me, at(14, 1000, 0))]).toEqual([true, false]);
-    expect([hullTouch(me, at(0, 1000, 15)), hullTouch(me, at(0, 1000, 19))]).toEqual([true, false]);
-    expect([hullTouch(me, at(0, 1002, 0)), hullTouch(me, at(0, 1007, 0))]).toEqual([true, false]);
+    expect([touch(me, at(12, 1000, 0)), touch(me, at(14, 1000, 0))]).toEqual([true, false]);
+    expect([touch(me, at(0, 1000, 15)), touch(me, at(0, 1000, 19))]).toEqual([true, false]);
+    expect([touch(me, at(0, 1002, 0)), touch(me, at(0, 1007, 0))]).toEqual([true, false]);
   });
 });
 
 describe('射撃訓練の標的機', () => {
   it.each(STAGES.map((s) => [s.id, s] as const))('%s: 3分間、撃たず、墜ちず、遠くへも行かない', (_, stage) => {
-    const s = new FlightSession(stage, { ...BASE_SPEC }, { assist: true, sensitivity: 1, aimAssist: 1 }, { smoke: 0, booster: 0 }, TARGET, 3);
+    const s = new FlightSession(stage, baseBuild(), { assist: true, sensitivity: 1, aimAssist: 1 }, { smoke: 0, booster: 0 }, TARGET, 3);
     s.skipLaunch();
     let far = 0;
     for (let t = 0; t < 180; t += DT) {
@@ -429,7 +429,7 @@ describe('射撃訓練の標的機', () => {
     const s = make(TARGET, 5);
     run(s, 0.1);
     s.duel!.enemy.hp = 1;
-    s.duel!.bullets.push({ side: 'player', pos: s.duel!.enemy.craft.pos.clone(), vel: s.duel!.enemy.craft.vel.clone(), life: 1, flown: 0 });
+    s.duel!.shoot('player', s.duel!.enemy.craft.pos.clone(), s.duel!.enemy.craft.vel.clone(), 3, 0);
     run(s, 3);
     const r = s.finish(null);
     expect([r.duel?.outcome, r.total, r.newBest]).toEqual(['win', 0, false]);

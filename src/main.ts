@@ -2,6 +2,7 @@ import '@fontsource/barlow-condensed/500.css';
 import '@fontsource/barlow-condensed/600.css';
 import '@fontsource/barlow-condensed/700.css';
 import './ui/style.css';
+import './ui/flight.css';
 import { App } from './app/app';
 
 const boot = window as unknown as { booted?: boolean; bootFail(text: string): void };

@@ -1,5 +1,5 @@
 import type { OpponentDef } from '../src/data/opponents';
-import { BASE_SPEC } from '../src/data/parts';
+import { baseBuild } from '../src/data/parts';
 import { STAGES } from '../src/data/stages';
 import { neutralInput } from '../src/sim/aircraft';
 import { FlightSession } from '../src/sim/session';
@@ -30,7 +30,7 @@ export interface Bout {
 }
 
 export function bout(opp: OpponentDef, skill: Skill, seed: number, device: Device = 'keys', stage = STAGES[seed % 3]): Bout {
-  const s = new FlightSession(stage, { ...BASE_SPEC }, { assist: true, sensitivity: 1, aimAssist: 1 }, { smoke: 0, booster: 0 }, opp, seed);
+  const s = new FlightSession(stage, baseBuild(), { assist: true, sensitivity: 1, aimAssist: 1 }, { smoke: 0, booster: 0 }, opp, seed);
   // 本番と同じく、カタパルトから始める
   s.launch();
   while (s.phase !== 'flight') s.update(neutralInput(), DT);

@@ -82,6 +82,11 @@ export class Pointer {
     return this.active;
   }
 
+  /** 機体の向きが急に変わったとき。次にマウスが動いたら、そのときの機首から始める */
+  release() {
+    this.active = false;
+  }
+
   /** 指した向きを動かし、機首を動かす速さ(rad/s。x: 上 y: 右)を返す */
   update(c: Aircraft, help: AimHelp | null, x: number, y: number, dt: number) {
     const grip = help?.grip ?? 0, speed = Math.hypot(x, y) / dt;

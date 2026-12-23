@@ -1,12 +1,12 @@
 import type { App } from '../app/app';
-import { computeSpec, displayStats, PARTS, SLOTS, type PartDef, type PartSlot } from '../data/parts';
+import { computeBuild, PARTS, SLOTS, statsFor, type PartDef, type PartSlot } from '../data/parts';
 import { save } from '../data/save';
 import { fmt, h, panelScreen, segmented, statBars } from '../ui/dom';
 import { HangarBacked } from './base';
 
 export class CustomScreen extends HangarBacked {
   readonly el: HTMLElement;
-  private slot: PartSlot = 'engine';
+  private slot: Exclude<PartSlot, 'mod'> = 'body';
   /** 試着中の未購入パーツ */
   private preview: PartDef | null = null;
   private readonly list = h('div', { class: 'cards' });
@@ -37,9 +37,7 @@ export class CustomScreen extends HangarBacked {
 
   private select(p: PartDef) {
     const { app } = this;
-    if (save.data.owned.includes(p.id)) {
-      save.data.loadout[p.slot] = p.id;
-      save.commit();
+    if (save.equip(p)) {
       this.preview = null;
       app.audio.confirm();
       app.applyLoadout();
@@ -54,7 +52,7 @@ export class CustomScreen extends HangarBacked {
   private paint(refocus?: string) {
     const l = save.data.loadout;
     this.list.replaceChildren(...PARTS.filter((p) => p.slot === this.slot).map((p) => {
-      const owned = save.data.owned.includes(p.id), on = l[p.slot] === p.id && !this.preview, trying = this.preview === p;
+      const owned = save.owns(p.id), on = l[p.slot] === p.id && !this.preview, trying = this.preview === p;
       const b = h('button', { class: `card${owned ? '' : ' locked'}`, onclick: () => this.select(p), attrs: { 'aria-pressed': String(on || trying), 'data-id': p.id } },
         swatch(p),
         h('div', {}, h('b', { text: p.name }), h('span', { text: p.desc })),
@@ -68,8 +66,8 @@ export class CustomScreen extends HangarBacked {
         void this.app.go('hangar/supply');
       } }));
     }
-    const now = displayStats(computeSpec(l));
-    this.stats.replaceChildren(statBars(this.preview ? displayStats(computeSpec({ ...l, [this.slot]: this.preview.id })) : now, now));
+    const now = statsFor(this.slot, computeBuild(l));
+    this.stats.replaceChildren(statBars(this.preview ? statsFor(this.slot, computeBuild({ ...l, [this.slot]: this.preview.id })) : now, now));
     if (refocus) this.list.querySelector<HTMLElement>(`[data-id="${refocus}"]`)?.focus({ preventScroll: true });
   }
 }

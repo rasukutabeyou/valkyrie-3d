@@ -1,9 +1,9 @@
 import { Vector3 } from 'three';
 import { OPPONENTS } from '../src/data/opponents';
-import { BASE_SPEC } from '../src/data/parts';
+import { baseBuild } from '../src/data/parts';
 import { STAGES } from '../src/data/stages';
 import { neutralInput, type ControlInput } from '../src/sim/aircraft';
-import { GUN_RANGE, leadPoint } from '../src/sim/fighter';
+import { leadPoint } from '../src/sim/fighter';
 import { FlightSession } from '../src/sim/session';
 import { Human, type Device, type Skill } from './human';
 
@@ -19,7 +19,7 @@ export const MOVES: Record<string, (t: number) => Partial<ControlInput>> = {
 
 /** 後ろから的を10秒追いかけて撃つ。skill が null なら、手を離したまま */
 export function chase(move: (t: number) => Partial<ControlInput>, skill: Skill | null, seed: number, aimAssist = 1, extra: object = {}, device: Device = 'keys', target: 'ring' | 'body' = 'ring') {
-  const s = new FlightSession({ ...STAGES[0], islands: [] }, { ...BASE_SPEC }, { assist: true, sensitivity: 1, aimAssist, ...extra }, { smoke: 0, booster: 0 }, { ...OPPONENTS[0], hp: 1e6, missiles: 0, flares: 0 }, seed);
+  const s = new FlightSession({ ...STAGES[0], islands: [] }, baseBuild(), { assist: true, sensitivity: 1, aimAssist, ...extra }, { smoke: 0, booster: 0 }, { ...OPPONENTS[0], hp: 1e6, missiles: 0, flares: 0 }, seed);
   s.skipLaunch();
   s.craft.place(new Vector3(0, 1500, 0), 0, 0, 300);
   s.update(neutralInput(), DT);
@@ -37,8 +37,8 @@ export function chase(move: (t: number) => Partial<ControlInput>, skill: Skill |
     const off = lead.normalize().angleTo(s.craft.fwd);
     n++;
     err += Math.min(off, 1);
-    if (dist < GUN_RANGE && off < d.tolerance(dist)) on++;
-    if (dist < GUN_RANGE && off < 0.18) near++;
+    if (dist < d.player.gun.range && off < d.tolerance(dist)) on++;
+    if (dist < d.player.gun.range && off < 0.18) near++;
   }
   return { on: on / n, near: near / n, err: (err / n) * deg, shots: d.shots, hits: d.hits };
 }

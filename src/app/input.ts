@@ -18,6 +18,7 @@ export class Input {
   private barrel = 0;
   private missile = false;
   private flare = false;
+  private ult = false;
   /** 押しているマウスのボタン(PointerEvent.buttons と同じ並び。1: 左 2: 右 4: 中) */
   private mouse = 0;
   private padPrev: boolean[] = [];
@@ -40,6 +41,7 @@ export class Input {
       if (e.code === 'KeyE') this.barrel = 1;
       if (e.code === 'KeyK') this.missile = true;
       if (e.code === 'KeyF' || e.code === 'KeyL') this.flare = true;
+      if (e.code === 'KeyX') this.ult = true;
       const a = ACTIONS[e.code];
       if (a) this.actions.push(a);
     });
@@ -74,6 +76,9 @@ export class Input {
   dropFlare() {
     this.flare = true;
   }
+  fireUlt() {
+    this.ult = true;
+  }
   /** 溜まった単発操作を取り出す */
   take(): Action[] {
     return this.actions.splice(0);
@@ -82,7 +87,7 @@ export class Input {
   reset() {
     this.actions.length = 0;
     this.barrel = 0;
-    this.missile = this.flare = false;
+    this.missile = this.flare = this.ult = false;
     this.mouse = 0;
     this.moved.x = this.moved.y = 0;
     this.ax.reset();
@@ -118,7 +123,8 @@ export class Input {
     out.gun = on('KeyJ') || !!(this.mouse & 1) || this.touch.gun;
     out.missile = this.missile;
     out.flare = this.flare;
-    this.missile = this.flare = false;
+    out.ult = this.ult;
+    this.missile = this.flare = this.ult = false;
     if (this.captured) out.look = { x: this.moved.x * this.mouseGain, y: -this.moved.y * this.mouseGain * (this.invert ? -1 : 1) };
     this.moved.x = this.moved.y = 0;
 
@@ -137,6 +143,7 @@ export class Input {
           else if (i === 5) out.barrel = 1;
           else if (i === 1) out.missile = true;
           else if (i === 2) out.flare = true;
+          else if (i === 12) out.ult = true;
           if (PAD_ACTIONS[i]) this.actions.push(PAD_ACTIONS[i]);
         }
         this.padPrev[i] = b.pressed;

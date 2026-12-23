@@ -1,6 +1,6 @@
 import { Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
-import { BASE_SPEC, DEFAULT_LOADOUT, PARTS, SLOTS, computeSpec } from '../src/data/parts';
+import { BASE_SPEC, BASE_STATS, baseBuild, computeBuild, DEFAULT_LOADOUT, PARTS, SLOTS } from '../src/data/parts';
 import { parseSave } from '../src/data/save';
 import { STAGES } from '../src/data/stages';
 import { Aircraft, neutralInput } from '../src/sim/aircraft';
@@ -79,7 +79,7 @@ describe('飛行モデル', () => {
     expect(a.ab).toBe(1);
   });
   it('アシスト中は海へ突っ込まない', () => {
-    const s = new FlightSession({ ...STAGES[0], islands: [] }, { ...BASE_SPEC }, { assist: true, sensitivity: 1 }, { smoke: 0, booster: 0 });
+    const s = new FlightSession({ ...STAGES[0], islands: [] }, baseBuild(), { assist: true, sensitivity: 1 }, { smoke: 0, booster: 0 });
     s.skipLaunch();
     for (let t = 0; t < 20; t += 1 / 60) s.update({ ...neutralInput(), pitch: -1, boost: true }, 1 / 60);
     expect(s.phase).toBe('flight');
@@ -88,7 +88,7 @@ describe('飛行モデル', () => {
 
 describe('出撃の流れ', () => {
   it.each(STAGES.map((s) => [s.id, s] as const))('%s: 発艦して操縦に移れる', (_, stage) => {
-    const s = new FlightSession(stage, { ...BASE_SPEC }, { assist: true, sensitivity: 1 }, { smoke: 1, booster: 1 });
+    const s = new FlightSession(stage, baseBuild(), { assist: true, sensitivity: 1 }, { smoke: 1, booster: 1 });
     const seen = new Set<string>();
     s.launch();
     for (let t = 0; t < 8; t += 1 / 60) {
@@ -100,7 +100,7 @@ describe('出撃の流れ', () => {
   });
 
   it.each(STAGES.map((s) => [s.id, s] as const))('%s: 初期装備で完走でき、目標タイムに手が届く', (_, stage) => {
-    const s = new FlightSession(stage, { ...BASE_SPEC }, { assist: true, sensitivity: 1 }, { smoke: 0, booster: 0 });
+    const s = new FlightSession(stage, baseBuild(), { assist: true, sensitivity: 1 }, { smoke: 0, booster: 0 });
     s.skipLaunch();
     let crash = '';
     for (let t = 0; t < 240 && !s.course.completed && !crash; t += 1 / 60) {
@@ -138,7 +138,7 @@ describe('データ', () => {
   it('パーツIDは重複せず、各スロットに無料品がある', () => {
     expect(new Set(PARTS.map((p) => p.id)).size).toBe(PARTS.length);
     for (const s of SLOTS) expect(PARTS.some((p) => p.slot === s.id && p.price === 0)).toBe(true);
-    expect(computeSpec(DEFAULT_LOADOUT)).toEqual(BASE_SPEC);
+    expect(computeBuild(DEFAULT_LOADOUT).stats).toEqual(BASE_STATS);
   });
   it('壊れたセーブでも初期値で始まる', () => {
     expect(parseSave('{bad').credits).toBe(1500);

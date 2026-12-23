@@ -1,41 +1,10 @@
 import { BufferAttribute, BufferGeometry, Matrix4, PlaneGeometry, Quaternion, Vector3 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { V, ball, both, box, finish, foilAt, foilPiece, foilPoint, lathe, loft, merge, mirror, outward, pipe, profile, rod, superRing, taperBox, type Foil, type Ring } from './geo';
+import type { Airframe, Hinge, JetParts } from './airframe';
 import { DECAL, K, type DecalId } from './jet-materials';
 
-/**
- * 機体の形状。すべて機体座標(機首 -Z、右 +X、上 +Y、単位 m)で作り、
- * 動く部品も同じ座標のまま、回転軸だけを別に持つ。
- */
-export interface Hinge { pivot: Vector3; axis: Vector3 }
-export interface JetParts {
-  hull: BufferGeometry;
-  outerWing: BufferGeometry[];
-  rail: BufferGeometry[];
-  winglet: BufferGeometry[];
-  canard: BufferGeometry[];
-  conformal: BufferGeometry;
-  scoop: BufferGeometry;
-  crew: BufferGeometry;
-  hudGlass: BufferGeometry;
-  glass: BufferGeometry;
-  stab: BufferGeometry[];
-  flap: BufferGeometry[];
-  aileron: BufferGeometry[];
-  rudder: BufferGeometry[];
-  brake: BufferGeometry;
-  nozzleRound: BufferGeometry;
-  nozzleBase: BufferGeometry;
-  nozzleFlaps: BufferGeometry[];
-  noseGear: BufferGeometry;
-  noseDoors: BufferGeometry[];
-  mainGear: BufferGeometry[];
-  mainDoors: BufferGeometry[];
-  bays: BufferGeometry;
-  decals: BufferGeometry;
-  outerDecals: BufferGeometry[];
-}
-
+/** 標準機の形状。取り決めは airframe.ts を見る */
 const range = (a: number, b: number, n: number) => Array.from({ length: n + 1 }, (_, i) => a + ((b - a) * i) / n);
 
 // ------------------------------------------------------------ 胴体
@@ -205,7 +174,7 @@ const NAC = profile([
   [4.6, 1.17, -0.03, 0.73, 0.71, 2.3],
   [6.6, 1.06, 0, 0.665, 0.665, 2],
 ]);
-export const NOZ = { x: 1.06, y: 0, z0: 6.55, z1: 8.05 };
+const NOZ = { x: 1.06, y: 0, z0: 6.55, z1: 8.05 };
 
 function nacelle(n: number, m: number) {
   const ring = (z: number, grow = 0, dz = 0) => {
@@ -300,7 +269,9 @@ const ST: Foil = { le: V(4.45, -0.16, 7.42), chord: 1.2, th: 0.04 };
 const CR: Foil = { le: V(0.5, 0.2, -6.6), chord: 1.25, th: 0.05 };
 const CT: Foil = { le: V(1.95, 0.3, -5.55), chord: 0.55, th: 0.045 };
 
-export const HINGES = {
+const HINGES = {
+  /** 可変翼: 主翼の外側を前後へ動かす軸 */
+  sweep: { pivot: V(FOLD, 0.27, 2.0), axis: V(0, 1, 0) } as Hinge,
   flap: hingeOf(wingAt(2.1), wingAt(FOLD), HINGE_F),
   aileron: hingeOf(wingAt(FOLD), wingAt(6), HINGE_F),
   stab: { pivot: V(1.72, -0.06, 6.75), axis: V(1, 0, 0) } as Hinge,
@@ -322,7 +293,7 @@ function lerx(full: boolean) {
   return foilPiece(secs, 0, 1, full ? 7 : 3, K.paint, WING_UP);
 }
 
-function missile(c: Vector3, len: number, r: number, seg: number, finScale = 1) {
+export function missile(c: Vector3, len: number, r: number, seg: number, finScale = 1) {
   const z0 = c.z - len / 2;
   const at = (g: BufferGeometry) => g;
   const body = lathe([[0, z0], [r * 0.55, z0 + r * 0.9], [r * 0.9, z0 + r * 2.4], [r, z0 + r * 4.5], [r, z0 + len * 0.36], [r, z0 + len * 0.375], [r, z0 + len * 0.62], [r, z0 + len * 0.635], [r, z0 + len], [r * 0.6, z0 + len]], seg,
@@ -338,6 +309,9 @@ function missile(c: Vector3, len: number, r: number, seg: number, finScale = 1) 
   }
   return at(merge([body, ...fins]));
 }
+
+const PYLONS = [3.05, 4.75];
+const pylonAt = (x: number) => { const s = wingAt(x); return V(x, s.le.y - 0.6, s.le.z + 0.95); };
 
 function wings(full: boolean) {
   const nf = full ? 12 : 5;
@@ -355,13 +329,14 @@ function wings(full: boolean) {
   // 翼下パイロン
   const pylon = (x: number) => {
     const s = wingAt(x), y = s.le.y;
+    // 吊り下げるミサイルは、装備によって替わるので jet-addons.ts が付ける。駐機用だけは、ここで一緒に作る
     const p = foilPiece([{ le: V(x, y - 0.02, s.le.z + 0.35), chord: 2.0, th: 0.055 }, { le: V(x, y - 0.42, s.le.z + 0.15), chord: 1.75, th: 0.055 }], 0, 1, full ? 6 : 3, K.paint);
-    return merge([p, box(x, y - 0.45, s.le.z + 1.0, 0.1, 0.07, 1.6, K.dark), missile(V(x, y - 0.6, s.le.z + 0.95), 3.5, 0.09, seg, 1.15)]);
+    return merge([p, box(x, y - 0.45, s.le.z + 1.0, 0.1, 0.07, 1.6, K.dark), ...(full ? [] : [missile(pylonAt(x), 3.5, 0.09, seg, 1.15)])]);
   };
   const winglet = merge([
     foilPiece([{ le: V(5.97, 0.2, 1.72), chord: 1.95, th: 0.05 }, { le: V(6.16, 0.27, 2.1), chord: 1.6, th: 0.05 }, { le: V(6.36, 0.62, 2.65), chord: 1.1, th: 0.05 }, { le: V(6.52, 1.2, 3.3), chord: 0.55, th: 0.05 }], 0, 1, full ? 8 : 4, (i) => (i > 1 ? K.accent : K.paint), V(-0.35, 0.94, 0).normalize()),
   ]);
-  return { inner: [...inner, pylon(3.05)], outer: [...outer, pylon(4.75)], flap, aileron, rail, winglet };
+  return { inner: [...inner, pylon(PYLONS[0])], outer: [...outer, pylon(PYLONS[1])], flap, aileron, rail, winglet };
 }
 
 function fins(full: boolean) {
@@ -620,7 +595,24 @@ function build(full: boolean): JetParts {
 }
 
 const cache: Partial<Record<'full' | 'parked', JetParts>> = {};
-export const jetParts = (d: 'full' | 'parked') => (cache[d] ??= build(d === 'full'));
+const jetParts = (d: 'full' | 'parked') => (cache[d] ??= build(d === 'full'));
+
+export const STD_FRAME: Airframe = {
+  id: 'std',
+  parts: () => jetParts('full'),
+  hinges: HINGES,
+  nozzles: [NOZ.x, -NOZ.x].map((x) => ({ at: V(x, NOZ.y, NOZ.z1), r: 0.5 })),
+  anchors: { wingtipL: V(-6.15, 0.2, 3.7), wingtipR: V(6.15, 0.2, 3.7), eye: V(0, 1.1, -4.1) },
+  mounts: {
+    wing: { root: WR.le, rootChord: WR.chord, tip: WT.le, tipChord: WT.chord, th: WR.th },
+    spine: { z0: -0.4, z1: 5, half: 0.42, y: (z) => hullTop(z, 0) },
+    belly: { z0: -4.5, z1: 4.5, half: 0.4, y: (z) => { const [, cy, , , bot] = HULL(z); return cy - bot; } },
+    side: { z0: -1.2, z1: 6.2, y: -0.12, x: (z) => { const [, cx, , w] = NAC(z); return cx + w; } },
+    nozzle: { at: V(NOZ.x, NOZ.y, NOZ.z1), r: 0.62 },
+    gun: { at: V(0, 0.185, -7.95), r: 0.36 },
+    pylons: PYLONS.map(pylonAt),
+  },
+};
 
 /** 駐機用: 主翼を畳んだ状態に固めた1枚の形状 */
 let parkedGeo: { body: BufferGeometry; decal: BufferGeometry; glass: BufferGeometry } | null = null;

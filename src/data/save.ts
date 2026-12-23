@@ -1,4 +1,4 @@
-import { DEFAULT_LOADOUT, PARTS, SLOTS, partById, type Loadout } from './parts';
+import { DEFAULT_LOADOUT, findPart, modsOf, PARTS, SLOTS, partById, type Loadout, type PartDef } from './parts';
 import { SUPPLIES, type SupplyId } from './supplies';
 
 export type Quality = 'low' | 'mid' | 'high';
@@ -25,6 +25,8 @@ export interface Settings {
   master: number;
   engine: number;
   effects: number;
+  /** 買っていないパーツも全部使える(試し撃ち用) */
+  unlockAll: boolean;
 }
 
 export interface StageRecord {
@@ -46,6 +48,8 @@ export interface SaveData {
   credits: number;
   owned: string[];
   loadout: Loadout;
+  /** ULT ごとに、最後に選んだ改造 */
+  mods: Record<string, string>;
   supplies: Record<SupplyId, number>;
   settings: Settings;
   records: Record<string, StageRecord>;
@@ -64,8 +68,9 @@ export const defaultSave = (): SaveData => ({
   credits: 1500,
   owned: PARTS.filter((p) => p.price === 0).map((p) => p.id),
   loadout: { ...DEFAULT_LOADOUT },
+  mods: {},
   supplies: { smoke: 2, booster: 1 },
-  settings: { assist: true, invertPitch: false, sensitivity: 1, bank: 35, aimAssist: 1, aimSens: 0.4, mouse: true, mouseSens: 1, quality: coarse ? 'low' : 'high', fov: 62, tilt: 0.3, speedFx: 0.8, master: 0.7, engine: 0.7, effects: 0.8 },
+  settings: { assist: true, invertPitch: false, sensitivity: 1, bank: 35, aimAssist: 1, aimSens: 0.4, mouse: true, mouseSens: 1, quality: coarse ? 'low' : 'high', fov: 62, tilt: 0.3, speedFx: 0.8, master: 0.7, engine: 0.7, effects: 0.8, unlockAll: false },
   records: {},
   lastStage: 'archipelago',
   duels: {},
@@ -81,10 +86,6 @@ export function parseSave(raw: string | null): SaveData {
     const s = JSON.parse(raw) as Partial<SaveData>;
     if (typeof s.credits === 'number' && Number.isFinite(s.credits)) d.credits = Math.max(0, Math.floor(s.credits));
     if (Array.isArray(s.owned)) d.owned = [...new Set([...d.owned, ...s.owned.filter((id) => PARTS.some((p) => p.id === id))])];
-    for (const { id } of SLOTS) {
-      const part = s.loadout?.[id];
-      if (part && d.owned.includes(part) && partById(part).slot === id) d.loadout[id] = part;
-    }
     for (const { id, max } of SUPPLIES) {
       const n = s.supplies?.[id];
       if (typeof n === 'number' && Number.isFinite(n)) d.supplies[id] = Math.min(max, Math.max(0, Math.floor(n)));
@@ -94,6 +95,11 @@ export function parseSave(raw: string | null): SaveData {
         if (typeof s.settings[k] === typeof d.settings[k]) (d.settings as unknown as Record<string, unknown>)[k] = s.settings[k];
       }
     }
+    // 装備は、持っているもの(または全部使える設定)だけを引き継ぐ
+    const usable = (id: unknown, slot: string): id is string => typeof id === 'string' && findPart(id)?.slot === slot && (d.settings.unlockAll || d.owned.includes(id));
+    for (const { id } of SLOTS) if (usable(s.loadout?.[id], id)) d.loadout[id] = s.loadout![id];
+    for (const [ult, mod] of Object.entries(s.mods ?? {})) if (usable(mod, 'mod') && partById(mod).of === ult) d.mods[ult] = mod;
+    d.loadout.mod = d.mods[d.loadout.ult] ?? modsOf(d.loadout.ult)[0].id;
     if (s.records && typeof s.records === 'object') {
       d.records = s.records;
       // 版2でコースと機体性能が変わったので、以前のタイムとは比べられない
@@ -122,6 +128,32 @@ class SaveStore {
   reset() {
     const settings = this.data.settings;
     this.data = { ...defaultSave(), settings };
+    this.commit();
+  }
+  /** 使えるか。買ったものか、全部使える設定なら true */
+  owns(id: string) {
+    return this.data.settings.unlockAll || this.data.owned.includes(id);
+  }
+  /** 装備する。ULT を替えると、その ULT で最後に選んだ改造も一緒に付く */
+  equip(p: PartDef) {
+    if (!this.owns(p.id)) return false;
+    const { loadout, mods } = this.data;
+    loadout[p.slot] = p.id;
+    if (p.slot === 'mod') {
+      loadout.ult = p.of!;
+      mods[p.of!] = p.id;
+    } else if (p.slot === 'ult') {
+      const last = mods[p.id];
+      loadout.mod = last && this.owns(last) ? last : modsOf(p.id)[0].id;
+    }
+    this.commit();
+    return true;
+  }
+  /** 「全部使える」を切ったとき、買っていない装備を標準へ戻す */
+  dropUnowned() {
+    const { loadout } = this.data;
+    for (const { id } of SLOTS) if (!this.owns(loadout[id])) loadout[id] = DEFAULT_LOADOUT[id];
+    if (!this.owns(loadout.mod) || partById(loadout.mod).of !== loadout.ult) loadout.mod = modsOf(loadout.ult)[0].id;
     this.commit();
   }
   buyPart(id: string): boolean {

@@ -1,5 +1,5 @@
 import { Quaternion, Vector3 } from 'three';
-import type { FlightSpec } from '../data/parts';
+import type { Build } from '../data/parts';
 import type { OpponentDef } from '../data/opponents';
 import type { StageDef } from '../data/stages';
 import type { SupplyId } from '../data/supplies';
@@ -90,15 +90,15 @@ export class FlightSession {
   private acc = 0;
   private cause: CrashCause | null = null;
   /** 押した瞬間だけの操作。計算が1歩進むまで取っておく */
-  private once = { barrel: 0, missile: false, flare: false };
+  private once = { barrel: 0, missile: false, flare: false, ult: false };
   private readonly moved = { x: 0, y: 0 };
   private handoff = false;
 
-  constructor(readonly stage: StageDef, spec: FlightSpec, opts: Handling, public supplies: Record<SupplyId, number>, opponent: OpponentDef | null = null, seed?: number) {
-    this.craft = new Aircraft(spec);
+  constructor(readonly stage: StageDef, readonly build: Build, opts: Handling, public supplies: Record<SupplyId, number>, opponent: OpponentDef | null = null, seed?: number) {
+    this.craft = new Aircraft(build.stats);
     this.terrain = new Terrain(stage.islands, stage.seed);
     this.course = new Course(opponent ? [] : stage.gates, stage.gateRadius);
-    if (opponent) this.duel = new Duel(opponent, this.craft, this.terrain, opts.aimAssist ?? 0, seed);
+    if (opponent) this.duel = new Duel(opponent, this.craft, build, this.terrain, opts.aimAssist ?? 0, seed);
     this.tune(opts);
     this.craft.place(new Vector3(CAT_X, DECK_Y + GEAR_H, CAT_START), 0, 0, 0);
     this.settle();
@@ -109,7 +109,7 @@ export class FlightSession {
     this.craft.assist = o.assist;
     this.craft.sensitivity = o.sensitivity;
     if (!this.duel) return;
-    this.duel.aim.kind = aimLevel(o.aimAssist ?? 0);
+    this.duel.aim.base = aimLevel(o.aimAssist ?? 0);
     this.duel.aim.sens = o.aimSens ?? 0.4;
   }
 
@@ -154,6 +154,7 @@ export class FlightSession {
     if (input.barrel) once.barrel = input.barrel;
     once.missile ||= input.missile;
     once.flare ||= input.flare;
+    once.ult ||= input.ult;
     // マウスの動きは、このコマで進む歩数に均等に割る。1歩も進まないコマのぶんは持ち越す
     if (input.look) {
       this.moved.x += input.look.x;
@@ -165,7 +166,7 @@ export class FlightSession {
       this.acc -= STEP;
       this.step({ ...input, ...once, look }, out);
       once.barrel = 0;
-      once.missile = once.flare = false;
+      once.missile = once.flare = once.ult = false;
       // 操縦が渡ったところで区切る。敵の出現は、飛行画面に切り替わったあとの更新で起こす
       if (this.handoff) {
         this.handoff = false;
@@ -229,6 +230,12 @@ export class FlightSession {
         break;
       }
       case 'flight': {
+        if (this.duel?.ult.flying) {
+          // 神鳥の突進中は、操縦の代わりに ULT が機体を動かす
+          this.pointer.release();
+          this.duel.ult.fly(this.duel, STEP);
+          break;
+        }
         this.look.copy(c.pos).addScaledVector(c.vel, 0.7);
         const near = this.terrain.heightAt(c.pos.x + c.vel.x * 0.3, c.pos.z + c.vel.z * 0.3);
         const { x, y } = input.look ?? NONE, mouse = this.pointer.engage(c, input, x, y, STEP) ? this.pointer : null;
@@ -281,6 +288,12 @@ export class FlightSession {
     d.step(input, this.prevPos, STEP, this.duelOut);
     for (const e of this.duelOut) out.push({ type: 'duel', e });
     this.duelOut.length = 0;
+    if (d.jumped) {
+      // 跳んだ先までを補間すると、画面が一瞬で流れてしまう
+      d.jumped = false;
+      this.settle();
+      this.pointer.release();
+    }
   }
 
   private hitTest(): 'sea' | 'land' | 'ship' | null {
@@ -329,6 +342,7 @@ export class FlightSession {
     else if (won) {
       lines.push({ label: `${d.def.name}を撃墜`, value: d.def.reward });
       if (d.by === 'gun') lines.push({ label: '機銃でとどめ', value: Math.round(d.def.reward * 0.2) });
+      if (d.by === 'ult') lines.push({ label: `${d.ult.spec.name}でとどめ`, value: Math.round(d.def.reward * 0.15) });
       if (d.taken === 0) lines.push({ label: '無傷', value: Math.round(d.def.reward * 0.3) });
       if (crashed) lines.push({ label: '機体回収費', value: -Math.round(d.def.reward * 0.2) });
     } else if (outcome === 'trade') {

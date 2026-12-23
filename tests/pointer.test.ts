@@ -1,6 +1,6 @@
 import { Quaternion, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
-import { BASE_SPEC } from '../src/data/parts';
+import { BASE_SPEC, baseBuild } from '../src/data/parts';
 import { OPPONENTS } from '../src/data/opponents';
 import { STAGES } from '../src/data/stages';
 import { ChaseRig } from '../src/render/chase';
@@ -11,7 +11,7 @@ import { Human, SKILLS, type Device } from '../tools/human';
 
 const D = 180 / Math.PI;
 const fly = (opts: { assist?: boolean } = {}) => {
-  const s = new FlightSession({ ...STAGES[0], islands: [] }, { ...BASE_SPEC }, { assist: opts.assist ?? true, sensitivity: 1 }, { smoke: 0, booster: 0 });
+  const s = new FlightSession({ ...STAGES[0], islands: [] }, baseBuild(), { assist: opts.assist ?? true, sensitivity: 1 }, { smoke: 0, booster: 0 });
   s.skipLaunch();
   s.craft.place(new Vector3(0, 1500, 0), 0, 0, 300);
   return s;
@@ -127,7 +127,7 @@ describe('操作の方法ごとの遊びやすさ', () => {
     const motion = (device: Device) => {
       const rates: number[] = [];
       for (let i = 0; i < 8; i++) {
-        const s = new FlightSession(STAGES[0], { ...BASE_SPEC }, { assist: true, sensitivity: 1, aimAssist: 1 }, { smoke: 0, booster: 0 }, OPPONENTS[1], 700 + i * 7);
+        const s = new FlightSession(STAGES[0], baseBuild(), { assist: true, sensitivity: 1, aimAssist: 1 }, { smoke: 0, booster: 0 }, OPPONENTS[1], 700 + i * 7);
         s.skipLaunch();
         const h = new Human(SKILLS.average, i * 13 + 5, device), rig = new ChaseRig();
         const target = () => ({ pos: s.viewPos, quat: s.viewQuat, speed: s.craft.speed, boosting: s.craft.boosting, brake: s.craft.surf.brake, rolling: s.craft.rolling, assist: true });

@@ -1,0 +1,481 @@
+import { Vector3 } from 'three';
+import { STD_MISSILE } from '../data/missiles';
+import { AIM_LEVELS } from './aim';
+import type { MissileSpec, UltKind, UltSpec } from './arms';
+import type { Duel, DuelEvent } from './duel';
+import { HULL_GROW } from './fighter';
+import { HULLS, hullHit } from './hull';
+import { clamp, damp, lerp, smoothstep } from './noise';
+
+/**
+ * ULT ゲージのたまり方(1 で満タン)。
+ * idle: 何もしなくても1秒に  chase: 敵の後ろに付いている間1秒に
+ * dealt / hurt: 与えた・受けた損害1につき  dodge: 近くまで来たミサイルを外すたびに
+ */
+export const GAIN = { start: 0.25, idle: 1 / 60, chase: 1 / 32, dealt: 0.0032, hurt: 0.004, dodge: 0.09, opening: 1.5 };
+/** 麻痺網の輪が広がる速さ(m/s) */
+const WAVE_SPEED = 2600;
+/** 神鳥に当たった敵が、操縦できなくなる秒数 */
+const RAM_DAZE = 1.4;
+
+/** 閃光砲の光線(世界座標) */
+export interface Beam {
+  from: Vector3;
+  dir: Vector3;
+  len: number;
+  size: number;
+  /** 敵に当たっているか */
+  hit: boolean;
+}
+/** 麻痺網の広がる輪 */
+export interface Wave {
+  center: Vector3;
+  r: number;
+  max: number;
+}
+/** 子機 */
+export interface Bit {
+  pos: Vector3;
+  vel: Vector3;
+  /** 前のステップの位置と、表示用に補間した位置 */
+  prev: Vector3;
+  view: Vector3;
+  /** 機首の向き */
+  dir: Vector3;
+  alive: boolean;
+  /** 光線を撃っているか。撃つ先は aim */
+  fire: boolean;
+  aim: Vector3;
+  /** 特攻を始めた */
+  diving: boolean;
+  /** 次に撃てるまで(秒) */
+  wait: number;
+}
+
+/** ULT 1種類ぶんの動き。start から left が尽きるまで step が呼ばれ、最後に end が呼ばれる */
+interface Power {
+  /** 溜めに入ったとき(溜めの無いものは start の直前) */
+  charge?(u: Ult, d: Duel): void;
+  start?(u: Ult, d: Duel, out: DuelEvent[]): void;
+  step?(u: Ult, d: Duel, dt: number, out: DuelEvent[]): void;
+  /** 効いている間に、もう一度押された */
+  again?(u: Ult, d: Duel, out: DuelEvent[]): void;
+  end?(u: Ult, d: Duel): void;
+}
+
+const UP = new Vector3(0, 1, 0);
+const a = new Vector3();
+const b = new Vector3();
+const c3 = new Vector3();
+
+/** 自機の ULT。ゲージをため、発動中の効果を進める */
+export class Ult {
+  /** 0..1。1 で使える */
+  gauge = GAIN.start;
+  /** charge: 溜めている  active: 効いている  null: 使っていない */
+  phase: 'charge' | 'active' | null = null;
+  /** 今の phase に入ってからの秒数と、効果の残り秒数 */
+  t = 0;
+  left = 0;
+  /** 残りの回数(二段、二度突き、斉射の残り) */
+  uses = 0;
+  /** この発動で、敵に効果があったか */
+  hit = false;
+  beam: Beam | null = null;
+  wave: Wave | null = null;
+  readonly bits: Bit[] = [];
+  /** 神鳥の突進中。操縦の代わりに fly() が機体を動かす */
+  flying = false;
+  /** 全弾斉射で撃つ小型ミサイル */
+  readonly swarm: MissileSpec;
+  /** 種類ごとの細かな時計 */
+  tick = 0;
+
+  constructor(readonly spec: UltSpec, private readonly rate = 1) {
+    this.swarm = {
+      ...STD_MISSILE, count: 1, damage: spec.power, turn: 2.9, gain: 4.2, lag: 0.13, seeker: 2.6, life: 4.6, burn: 1.3, accel: 520, top: 800, settle: 0.35, settleLag: 0.3, fuse: spec.size, decoy: spec.extra,
+      look: { color: spec.color, length: 6, width: 0.8, scale: 0.5 },
+    };
+  }
+
+  /** 押せば発動するか。二段の2回目も含む */
+  get ready() {
+    return this.phase ? this.phase === 'active' && this.spec.kind === 'blink' && this.uses > 0 : this.gauge >= 1;
+  }
+  /** 効果の残り 0..1 */
+  get remain() {
+    return this.phase === 'active' ? clamp(this.left / this.spec.time, 0, 1) : 0;
+  }
+  /** この距離なら届くか */
+  reaches(dist: number) {
+    const { kind, reach, time } = this.spec;
+    if (kind === 'laser' || kind === 'barrage') return dist < reach;
+    if (kind === 'emp') return dist < reach * 0.92;
+    if (kind === 'bird') return dist < reach * time * 0.8;
+    if (kind === 'bits') return dist < reach * 1.4;
+    return true;
+  }
+
+  gain(x: number, d: Duel, out: DuelEvent[]) {
+    if (this.phase || this.gauge >= 1) return;
+    this.gauge = Math.min(1, this.gauge + x * this.rate * (d.pilot.mode === 'rest' ? GAIN.opening : 1));
+    if (this.gauge >= 1) out.push({ type: 'ready' });
+  }
+
+  step(d: Duel, pressed: boolean, dt: number, out: DuelEvent[]) {
+    const me = d.player, p = POWERS[this.spec.kind];
+    if (!me.alive || !d.enemy.alive || d.outcome) {
+      if (this.phase) this.stop(d, out);
+      return;
+    }
+    if (!this.phase) {
+      // 敵の後ろに付いて攻めているほど、早くたまる
+      a.subVectors(d.enemy.craft.pos, me.craft.pos);
+      const dist = a.length();
+      a.divideScalar(dist || 1);
+      const behind = dist < 1200 && a.dot(me.craft.fwd) > 0.7 && a.dot(d.enemy.craft.fwd) > 0.2;
+      this.gain((GAIN.idle + (behind ? GAIN.chase : 0) + (me.craft.boosting ? me.kit.abCharge : 0)) * dt, d, out);
+      if (!pressed) return;
+      if (this.gauge < 1) {
+        out.push({ type: 'deny', what: 'ult' });
+        return;
+      }
+      this.gauge = 0;
+      this.phase = 'charge';
+      this.t = this.tick = 0;
+      this.hit = false;
+      p.charge?.(this, d);
+      if (this.spec.charge > 0) out.push({ type: 'ult', kind: this.spec.kind, phase: 'charge', hit: false });
+      d.pilot.alarm(this.spec.kind);
+    } else if (pressed) p.again?.(this, d, out);
+
+    this.t += dt;
+    if (this.phase === 'charge' && this.t >= this.spec.charge) {
+      this.phase = 'active';
+      this.t = 0;
+      this.left = this.spec.time;
+      this.uses = this.spec.count;
+      out.push({ type: 'ult', kind: this.spec.kind, phase: 'start', hit: false });
+      p.start?.(this, d, out);
+    }
+    if (this.phase === 'active') {
+      this.left -= dt;
+      p.step?.(this, d, dt, out);
+      if (this.left <= 0) this.stop(d, out);
+    }
+  }
+
+  /** 効果を終え、機体と敵を元の状態に戻す */
+  stop(d: Duel, out: DuelEvent[]) {
+    const me = d.player, active = this.phase === 'active';
+    this.phase = null;
+    this.t = this.left = this.uses = 0;
+    if (active) POWERS[this.spec.kind].end?.(this, d);
+    me.hidden = me.immune = me.cold = this.flying = false;
+    me.power = me.rapid = d.enemy.pace = 1;
+    me.sight = me.gun;
+    d.aim.over = null;
+    this.beam = this.wave = null;
+    for (const x of this.bits) x.alive = x.fire = false;
+    out.push({ type: 'ult', kind: this.spec.kind, phase: 'end', hit: this.hit });
+  }
+
+  /** 神鳥の突進。敵の行く先へ向かって、曲がりながら突っ込む */
+  fly(d: Duel, dt: number) {
+    const c = d.player.craft, foe = d.enemy.craft, s = this.spec;
+    const to = a.subVectors(foe.pos, c.pos), far = to.length();
+    to.addScaledVector(foe.vel, Math.min(0.6, far / s.reach)).normalize();
+    // 突き抜けた直後は、少しまっすぐ飛んでから向き直る
+    this.tick -= dt;
+    const angle = c.fwd.angleTo(to), turn = this.tick > 0 ? 0 : Math.min(angle, s.extra * dt);
+    const fwd = b.copy(c.fwd);
+    if (angle > 1e-4 && turn > 0) fwd.applyAxisAngle(c3.crossVectors(fwd, to).normalize().lengthSq() > 0.5 ? c3 : UP, turn).normalize();
+    const ground = Math.max(0, d.terrain.heightAt(c.pos.x, c.pos.z), d.terrain.heightAt(c.pos.x + c.vel.x * 0.35, c.pos.z + c.vel.z * 0.35)) + 30;
+    if (c.pos.y < ground) {
+      c.pos.y += (ground - c.pos.y) * damp(6, dt);
+      fwd.y = Math.max(fwd.y, 0.12);
+      fwd.normalize();
+    }
+    // 向きが合うまでは遅く飛び、小さく回る
+    const want = s.reach * lerp(0.5, 1, 1 - smoothstep(0.35, 1.2, angle));
+    c.speed += (want - c.speed) * damp(5, dt);
+    // 翼を、曲がる側へ傾ける
+    const lean = clamp(Math.atan2(to.x * fwd.z - to.z * fwd.x, to.x * fwd.x + to.z * fwd.z) * -1.6, -1, 1);
+    c.steerTo(fwd, lean, dt);
+  }
+}
+
+/** 敵のすぐ後ろへ跳ぶ */
+function jump(u: Ult, d: Duel, out: DuelEvent[]) {
+  const me = d.player, c = me.craft, foe = d.enemy.craft, from = c.pos.clone();
+  const back = a.set(foe.fwd.x, foe.fwd.y * 0.3, foe.fwd.z).normalize();
+  const to = b.copy(foe.pos).addScaledVector(back, -u.spec.reach);
+  to.y = clamp(to.y + 10, Math.max(0, d.terrain.heightAt(to.x, to.z)) + 80, 3000);
+  const dir = c3.copy(foe.pos).addScaledVector(foe.vel, 0.1).sub(to).normalize();
+  c.place(to, Math.atan2(dir.x, -dir.z), clamp(Math.asin(clamp(dir.y, -1, 1)), -0.5, 0.5), clamp(foe.speed + 25, 260, 520));
+  me.sync();
+  me.heat = 0;
+  me.overheated = false;
+  if (me.missile.guide !== 'rear') me.lock = 1;
+  me.grace = 0.6;
+  d.enemy.dazed = Math.max(d.enemy.dazed, u.spec.extra);
+  d.enemy.lock = 0;
+  d.shakeOff();
+  d.aim.release();
+  d.jumped = true;
+  u.uses--;
+  u.hit = true;
+  out.push({ type: 'blink', from, to: c.pos.clone() });
+}
+
+const POWERS: Record<UltKind, Power> = {
+  // 閃光砲: 機首の先へ光の柱。照準の補助は、機銃と同じように効く
+  laser: {
+    charge(u, d) {
+      d.player.sight = { speed: 1e6, range: u.spec.reach, size: u.spec.size, grow: 0, spread: 0, bend: 1 };
+    },
+    start(u) {
+      u.beam = { from: new Vector3(), dir: new Vector3(0, 0, -1), len: u.spec.reach, size: u.spec.size, hit: false };
+      u.tick = 0;
+    },
+    step(u, d, dt, out) {
+      const me = d.player, foe = d.enemy, m = u.beam!;
+      d.aimed(m.dir);
+      m.from.copy(me.craft.pos).addScaledVector(me.craft.fwd, 9);
+      // 島に当たったところで止まる。細かく調べると重いので、ときどき測り直す
+      if ((u.tick -= dt) <= 0) {
+        u.tick = 0.05;
+        m.len = u.spec.reach;
+        for (let s = 60; s < u.spec.reach; s += 60) {
+          a.copy(m.from).addScaledVector(m.dir, s);
+          if (a.y < 0 || d.terrain.heightAt(a.x, a.z) > a.y) {
+            m.len = s;
+            break;
+          }
+        }
+        if (m.hit) out.push({ type: 'hit', pos: foe.craft.pos.clone(), by: 'ult' });
+      }
+      const rel = a.subVectors(m.from, foe.craft.pos);
+      m.hit = hullHit(HULLS[foe.body], rel, b.copy(m.dir).multiplyScalar(m.len), foe.craft.quat, m.size + HULL_GROW.enemy) >= 0;
+      if (m.hit) {
+        u.hit = true;
+        d.damage(foe, u.spec.power * dt, me.craft.pos, 'ult', out);
+      }
+      // 通り道のミサイルも焼き落とす
+      for (const x of d.missiles) {
+        if (x.side !== 'enemy') continue;
+        const along = a.subVectors(x.pos, m.from).dot(m.dir);
+        if (along > 0 && along < m.len && a.addScaledVector(m.dir, -along).length() < m.size + 8) d.shootDown(x, out);
+      }
+    },
+  },
+
+  // 幻影: 姿を消す。敵は、最後に見た動きの続きを追い続ける(Duel が受け持つ)
+  stealth: {
+    start(u, d) {
+      const me = d.player;
+      me.hidden = me.immune = true;
+      me.power = u.spec.power;
+      d.enemy.lock = 0;
+      d.shakeOff();
+      u.hit = true;
+    },
+    step(u, d, dt) {
+      const me = d.player;
+      me.hp = Math.min(me.maxHp, me.hp + u.spec.extra * dt);
+    },
+    end(_u, d) {
+      d.player.grace = 0.4;
+    },
+  },
+
+  // 神鳥: 体当たり。機体は fly() が動かす
+  bird: {
+    start(u, d) {
+      u.flying = true;
+      u.tick = 0;
+      d.player.immune = true;
+      d.shakeOff();
+    },
+    step(u, d, _dt, out) {
+      const me = d.player, foe = d.enemy;
+      if (u.tick > 0) return;
+      const move = a.subVectors(me.craft.pos, me.prevPos).sub(b.subVectors(foe.craft.pos, foe.prevPos));
+      if (hullHit(HULLS[foe.body], b.subVectors(me.prevPos, foe.prevPos), move, foe.craft.quat, u.spec.size) < 0) return;
+      u.hit = true;
+      u.uses--;
+      u.tick = 0.3;
+      foe.dazed = Math.max(foe.dazed, RAM_DAZE);
+      out.push({ type: 'ram', pos: foe.craft.pos.clone() });
+      d.damage(foe, u.spec.power, me.craft.pos, 'ult', out);
+      u.left = u.uses > 0 ? u.spec.time + 0.3 : 0.25;
+    },
+    end(u, d) {
+      const c = d.player.craft;
+      d.player.grace = 0.8;
+      // 外すと、勢いを失って隙ができる
+      c.speed = u.hit ? 340 : 150;
+      if (!u.hit) c.ab = 0;
+      c.vel.copy(c.fwd).multiplyScalar(c.speed);
+    },
+  },
+
+  // 麻痺網: 広がる輪が届いた敵をしびれさせる
+  emp: {
+    start(u, d) {
+      u.wave = { center: d.player.craft.pos.clone(), r: 0, max: u.spec.reach };
+      u.left = u.spec.reach / WAVE_SPEED + 0.05;
+    },
+    step(u, d, dt, out) {
+      const w = u.wave, foe = d.enemy;
+      if (w) {
+        w.r += WAVE_SPEED * dt;
+        for (const x of d.missiles) if (x.side === 'enemy' && x.pos.distanceTo(w.center) < w.r) d.shootDown(x, out);
+        if (!u.hit && foe.craft.pos.distanceTo(w.center) < Math.min(w.r, w.max)) {
+          u.hit = true;
+          foe.shocked = u.left = u.spec.time;
+          foe.lock = 0;
+          out.push({ type: 'shock' });
+        }
+        if (w.r >= w.max) u.wave = null;
+      }
+      if (u.hit && u.spec.power > 0) d.damage(foe, u.spec.power * dt, d.player.craft.pos, 'ult', out);
+    },
+  },
+
+  // 子機: 0 攻撃 敵のまわりを飛んで撃つ / 1 護衛 自機のそばでミサイルを落とす / 2 特攻 次々に体当たり
+  bits: {
+    start(u, d) {
+      const c = d.player.craft;
+      u.bits.length = 0;
+      for (let i = 0; i < u.spec.count; i++) {
+        const side = i % 2 ? 1 : -1, pos = c.pos.clone().addScaledVector(c.right, side * (5 + i)).addScaledVector(c.up, 2);
+        u.bits.push({
+          pos, prev: pos.clone(), view: pos.clone(), vel: c.vel.clone().addScaledVector(c.right, side * 60).addScaledVector(c.up, 30), dir: c.fwd.clone(),
+          alive: true, fire: false, aim: new Vector3(), diving: false, wait: 0.4 + i * 0.07,
+        });
+      }
+    },
+    step(u, d, dt, out) {
+      const me = d.player, foe = d.enemy, n = u.bits.length, mode = u.spec.extra;
+      u.tick -= dt;
+      u.bits.forEach((x, i) => {
+        if (!x.alive) return;
+        x.prev.copy(x.pos);
+        x.wait -= dt;
+        x.fire = false;
+        const side = i % 2 ? 1 : -1, home = mode === 0 || x.diving ? foe.craft : me.craft, pace = home === foe.craft ? foe.pace : 1;
+        const goal = a.copy(home.pos);
+        if (mode === 0) {
+          // 互い違いの向きと高さで、敵のまわりを回る
+          const w = u.t * 1.7 * side + (i / n) * Math.PI * 2, r = 62 + 16 * Math.sin(u.t * 1.1 + i);
+          goal.x += Math.cos(w) * r;
+          goal.z += Math.sin(w) * r;
+          goal.y += Math.sin(u.t * 1.4 + i * 1.9) * 34;
+        } else if (!x.diving) {
+          const row = Math.floor(i / 2);
+          goal.addScaledVector(home.right, side * (12 + row * 4)).addScaledVector(home.up, 3 - row * 3.4 + Math.sin(u.t * 2 + i)).addScaledVector(home.fwd, 4 - row * 3);
+        }
+        // 相手と一緒に動きながら、行き先へ寄る
+        const want = b.subVectors(goal, x.pos), gap = want.length();
+        want.multiplyScalar(Math.min(x.diving ? 9 : 5, (x.diving ? 720 : 620) / (gap || 1))).addScaledVector(home.vel, pace);
+        x.vel.lerp(want, damp(x.diving ? 14 : 8, dt));
+        x.pos.addScaledVector(x.vel, dt);
+        x.pos.y = Math.max(x.pos.y, Math.max(0, d.terrain.heightAt(x.pos.x, x.pos.z)) + 6);
+
+        const toFoe = c3.subVectors(foe.craft.pos, x.pos), dist = toFoe.length();
+        if (mode === 2) {
+          // 間を置いて、1機ずつ飛び込む
+          if (!x.diving && x.wait <= 0 && u.tick <= 0) {
+            x.diving = true;
+            u.tick = (u.spec.time * 0.55) / n;
+          }
+          x.dir.copy(x.vel).normalize();
+          if (x.diving && dist < 14) {
+            x.alive = false;
+            u.hit = true;
+            out.push({ type: 'boom', pos: x.pos.clone(), hit: true });
+            d.damage(foe, u.spec.power, x.pos, 'ult', out);
+          }
+          return;
+        }
+        // 護衛: 近づくミサイルを優先して落とす
+        const threat = mode === 1 && x.wait <= 0 ? d.missiles.find((m) => m.side === 'enemy' && !m.gone && !m.marked && m.chase === 'jet' && m.pos.distanceTo(me.craft.pos) < 620) : undefined;
+        if (threat) {
+          threat.marked = true;
+          x.wait = 0.9;
+          x.aim.copy(threat.pos);
+          x.fire = true;
+          x.dir.subVectors(threat.pos, x.pos).normalize();
+          d.shootDown(threat, out);
+          return;
+        }
+        x.dir.lerp(toFoe.divideScalar(dist || 1), damp(12, dt)).normalize();
+        const near = mode === 0 ? dist < 190 : dist < 900 && toFoe.dot(me.craft.fwd) > 0.86;
+        // 半分の時間だけ、互い違いに撃つ
+        if (near && x.wait <= 0 && (u.t * 1.25 + i / n) % 1 < 0.5) {
+          x.fire = true;
+          x.aim.copy(foe.craft.pos);
+          u.hit = true;
+          d.damage(foe, u.spec.power * 2 * dt, x.pos, 'ult', out);
+        }
+      });
+      // 当たっている火花は、まとめて間引いて出す
+      if (mode !== 2 && u.tick <= 0) {
+        u.tick = 0.09;
+        if (u.bits.some((x) => x.alive && x.fire)) out.push({ type: 'hit', pos: foe.craft.pos.clone(), by: 'ult' });
+      }
+      if (n && u.bits.every((x) => !x.alive)) u.left = 0;
+    },
+  },
+
+  // 燕返し: 敵の背後へ跳ぶ
+  blink: {
+    start(u, d, out) {
+      d.player.power = u.spec.power;
+      jump(u, d, out);
+    },
+    again(u, d, out) {
+      if (u.phase === 'active' && u.uses > 0) jump(u, d, out);
+    },
+  },
+
+  // 全弾斉射: 外へ開くように撃ち、弧を描いて集まる
+  barrage: {
+    step(u, d, _dt, out) {
+      const c = d.player.craft, n = u.spec.count;
+      while (u.uses > 0 && u.t >= ((n - u.uses) / n) * u.spec.time) {
+        const i = n - u.uses--, side = i % 2 ? 1 : -1, w = i * 2.4;
+        a.copy(c.fwd).addScaledVector(c.right, side * (0.45 + 0.3 * Math.sin(w))).addScaledVector(c.up, 0.35 * Math.cos(w * 1.7) + 0.15);
+        d.launch('player', c.pos.clone().addScaledVector(c.right, side * 2.6).addScaledVector(c.up, -0.6), a, c.speed + 40, u.swarm);
+        out.push({ type: 'missile', side: 'player', small: true });
+      }
+    },
+  },
+
+  // 狂い咲き: 過熱しない連射。終わると過熱する
+  frenzy: {
+    start(u, d) {
+      const me = d.player;
+      me.cold = true;
+      me.heat = 0;
+      me.overheated = false;
+      me.rapid = u.spec.size;
+      me.power = u.spec.power;
+      // 補助を切っている人には、付けない
+      if (d.aim.base.level > 0) d.aim.over = AIM_LEVELS[AIM_LEVELS.length - 1];
+      u.hit = true;
+    },
+    end(_u, d) {
+      d.player.heat = 1;
+    },
+  },
+
+  // 刻止め: 敵と、敵の撃ったものだけが遅くなる
+  chrono: {
+    step(u, d) {
+      d.enemy.pace = 1 - (1 - u.spec.extra) * clamp(Math.min(u.t / 0.25, u.left / 0.35), 0, 1);
+      u.hit = true;
+    },
+  },
+};

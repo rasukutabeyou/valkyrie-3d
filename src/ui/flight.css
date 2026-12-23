@@ -1,0 +1,50 @@
+/* 発艦と飛行の画面。色の変数などの土台は style.css にある */
+
+/* ---- 発艦 ---- */
+.launch-prompt { position: absolute; left: 50%; bottom: max(36px, env(safe-area-inset-bottom)); transform: translateX(-50%); display: grid; justify-items: center; gap: 12px; transition: opacity .25s; width: max-content; max-width: 92vw; }
+.launch-prompt.gone { opacity: 0; pointer-events: none; }
+.launch-prompt p { color: #fff; font-weight: 600; text-align: center; text-shadow: 0 1px 3px rgba(0, 0, 0, .7), 0 0 18px rgba(0, 0, 0, .5); }
+.launch-prompt .btn { font-size: 22px; padding: 14px 34px; display: flex; align-items: center; gap: 16px; }
+.launch-prompt kbd { background: rgba(0, 0, 0, .28); color: inherit; }
+
+.arms { display: flex; flex-wrap: wrap; justify-content: center; gap: 2px; }
+.arms div { background: rgba(18, 24, 29, .72); color: #fff; padding: 7px 14px; text-align: center; }
+.arms dt { font-size: 12.5px; color: #c3ccd0; }
+.arms dd { font-weight: 700; font-size: 14px; }
+
+/* ---- 飛行 ---- */
+.hud { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.flight-msg { position: absolute; left: 50%; bottom: 6%; transform: translateX(-50%); width: max-content; max-width: min(90vw, 720px); text-align: center; padding: 8px 18px; background: rgba(18, 24, 29, .78); color: #fff; font-weight: 600; opacity: 0; transition: opacity .25s; pointer-events: none; }
+.flight-msg.on { opacity: 1; }
+.pause { position: absolute; inset: 0; background: rgba(18, 24, 29, .45); display: grid; place-items: center; }
+.pause section { background: var(--paper); padding: 26px 28px 28px; width: min(460px, 94vw); max-height: 96vh; overflow-y: auto; display: grid; gap: 10px; }
+.pause section > div { display: grid; gap: 10px; align-content: start; }
+.pause h2 { font-size: 15px; margin-top: 8px; }
+@media (min-width: 900px) and (min-height: 481px) {
+  .pause section { width: min(880px, 94vw); grid-template-columns: 280px 1fr; gap: 36px; }
+}
+.pause .row { padding: 7px 0; }
+.pause h1 { font-size: 24px; margin-bottom: 6px; }
+.pause .btn { text-align: center; }
+
+.touch { position: absolute; inset: 0; pointer-events: none; user-select: none; -webkit-user-select: none; }
+.touch > * { pointer-events: auto; position: absolute; }
+.stick { left: max(18px, env(safe-area-inset-left)); bottom: max(22px, env(safe-area-inset-bottom)); width: 148px; height: 148px; border-radius: 50%; background: rgba(18, 24, 29, .3); box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .5); touch-action: none; display: grid; place-items: center; }
+.stick i { width: 60px; height: 60px; border-radius: 50%; background: rgba(255, 255, 255, .85); }
+.pads { right: max(14px, env(safe-area-inset-right)); bottom: max(22px, env(safe-area-inset-bottom)); display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.pads.duel button:last-child { grid-column: 1 / -1; }
+.touch button { min-width: 76px; min-height: 52px; padding: 6px 10px; text-align: center; font-size: 14px; font-weight: 700; color: #fff; background: rgba(18, 24, 29, .5); touch-action: none; }
+.touch button.on, .touch button:active { background: var(--yellow); color: var(--ink); }
+.touch .top { top: max(12px, env(safe-area-inset-top)); right: max(12px, env(safe-area-inset-right)); display: flex; gap: 8px; }
+.touch .top button { min-height: 44px; }
+
+@media (max-width: 760px) {
+  .flight-msg { bottom: 200px; font-size: 14px; }
+  .touching .flight-msg { bottom: 268px; }
+  .touch .pads button { min-width: 70px; }
+}
+/* 横向きのスマホ: 操縦桿とボタンの間に、お知らせを出す */
+@media (max-height: 480px) and (orientation: landscape) {
+  .pads.duel { grid-template-columns: repeat(3, 1fr); }
+  .touching .flight-msg { left: calc(50vw - 46px); bottom: 14px; max-width: calc(100vw - 452px); padding: 6px 12px; font-size: 13px; }
+}

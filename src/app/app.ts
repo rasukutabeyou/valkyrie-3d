@@ -183,6 +183,7 @@ export class App {
     document.title = path ? `${ROUTES[path].title} | VALKYRIE` : 'VALKYRIE';
     this.renderer.toneMappingExposure = next.view === 'hangar' ? 1 : (this.world.stage?.exposure ?? 1);
     this.pipeline.blur = this.pipeline.swing = 0;
+    this.pipeline.screen = null;
     this.pipeline.indoor = next.view === 'hangar';
     this.ui.append(next.el);
     this.layout();

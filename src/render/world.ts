@@ -4,7 +4,7 @@ import type { Quality } from '../data/save';
 import type { StageDef } from '../data/stages';
 import { clamp, damp, lerp, noise2, smoothstep } from '../sim/noise';
 import { CAT_END, CAT_START, CAT_X, DECK_Y, GEAR_H, type FlightSession } from '../sim/session';
-import type { Duel } from '../sim/duel';
+import type { Duel, DuelEvent } from '../sim/duel';
 import { Terrain } from '../sim/terrain';
 import { atmo, setAtmosphere } from './atmosphere';
 import { CarrierModel } from './carrier';
@@ -47,6 +47,8 @@ export class World {
   tilt = 0.3;
   speedFx = 0.8;
   shake = 0;
+  /** 画面全体にかける演出。veil の色を amount 0..1 だけ重ね、mono 0..1 だけ色を抜く。Pipeline が使う */
+  readonly screen = { veil: new Color(1, 1, 1), amount: 0, mono: 0 };
 
   private readonly sun = new DirectionalLight(0xffffff, 4);
   private readonly hemi = new HemisphereLight(0xffffff, 0x24343c, 0.3);
@@ -161,13 +163,15 @@ export class World {
     this.beams.begin();
     this.beams.end();
     if (s?.duel) this.foe.setLoadout(s.duel.def.loadout);
+    if (!s) this.jet.setState({ speed: 0, firing: false, heat: 0, missiles: null });
+    Object.assign(this.screen, { amount: 0, mono: 0 });
     this.jet.object.visible = true;
     this.view = 'chase';
     this.lookBack = false;
     this.jet.setCockpitView(false);
   }
 
-  setLoadout(l: Loadout) {
+  setLoadout(l: Partial<Loadout>) {
     this.jet.setLoadout(l);
   }
 
@@ -235,6 +239,8 @@ export class World {
     const burner = c.boosting ? 1 : 0;
     this.jet.setBurner(s.phase === 'ready' ? 0 : burner * 1.3);
     this.jet.setControls(c.surf.pitch, c.surf.roll, c.surf.brake);
+    const me = s.duel?.player;
+    this.jet.setState({ speed: c.speed, firing: me?.firing ?? false, heat: me?.heat ?? 0, missiles: me ? me.missiles : null });
     this.jet.update(dt);
     this.gates?.update(dt);
 
@@ -276,6 +282,12 @@ export class World {
     this.rush = (flying ? fast * 0.062 + (c.boosting ? 0.02 : 0) : s.phase === 'stroke' ? 0.03 : 0) * this.speedFx * steady;
   }
 
+  /** 空中戦の出来事のうち、見た目に関わるもの */
+  onDuel(e: DuelEvent, s: FlightSession) {
+    // 跳んだ先へ、カメラも一緒に移す
+    if (e.type === 'blink') this.snapChase(s);
+  }
+
   /** 敵機、弾、ミサイル、フレア、煙を、戦闘の状態に合わせる */
   syncDuel(d: Duel, dt: number) {
     const e = d.enemy, c = e.craft, obj = this.foe.object;
@@ -289,6 +301,7 @@ export class World {
       obj.quaternion.copy(e.viewQuat);
       this.foe.setBurner(c.boosting && d.dying < 0 ? 1.3 : 0);
       this.foe.setControls(c.surf.pitch, c.surf.roll, c.surf.brake);
+      this.foe.setState({ speed: c.speed, firing: e.firing, heat: e.heat, missiles: e.missiles });
       this.foe.update(dt);
       obj.updateMatrixWorld();
       const vapor = d.dying < 0 ? smoothstep(4, 7, c.g) * 0.55 : 0;

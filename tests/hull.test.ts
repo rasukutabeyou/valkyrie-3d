@@ -1,7 +1,7 @@
 import { Mesh, Vector3 } from 'three';
 import { expect, it, vi } from 'vitest';
 import { DEFAULT_LOADOUT } from '../src/data/parts';
-import { HULL } from '../src/sim/hull';
+import { HULLS } from '../src/sim/hull';
 
 /** 機体の模様を描く Canvas の代わり。形だけを調べるので、絵は要らない */
 const ctx = new Proxy({}, {
@@ -23,7 +23,7 @@ it('当たり判定の形が、描いている機体と合っている', async (
   jet.update(5);
   jet.object.updateMatrixWorld(true);
   /** 判定の表面までの距離。中なら負 */
-  const gap = (p: Vector3) => Math.min(...HULL.map((h) => {
+  const gap = (p: Vector3) => Math.min(...HULLS.std.bars.map((h) => {
     const ab = h.b.clone().sub(h.a), t = Math.min(1, Math.max(0, p.clone().sub(h.a).dot(ab) / ab.lengthSq()));
     return p.distanceTo(h.a.clone().addScaledVector(ab, t)) - h.r;
   }));
@@ -40,5 +40,5 @@ it('当たり判定の形が、描いている機体と合っている', async (
   expect(gaps[Math.floor(gaps.length * 0.95)]).toBeLessThan(0.9);
   expect(gaps[gaps.length - 1]).toBeLessThan(2.2);
   // 判定の棒の両端に、機体の実物がある(何もない所に当たり判定がない)
-  for (const h of HULL) for (const end of [h.a, h.b]) expect(Math.min(...pts.map((p) => p.distanceTo(end)))).toBeLessThan(h.r + 0.7);
+  for (const h of HULLS.std.bars) for (const end of [h.a, h.b]) expect(Math.min(...pts.map((p) => p.distanceTo(end)))).toBeLessThan(h.r + 0.7);
 });
