@@ -4,7 +4,7 @@ import { computeBuild } from '../data/parts';
 import { save } from '../data/save';
 import { stageById, type StageDef } from '../data/stages';
 import { autopilot } from '../sim/autopilot';
-import { damp } from '../sim/noise';
+import { damp, smoothstep } from '../sim/noise';
 import { FlightSession } from '../sim/session';
 
 const UP = new Vector3(0, 1, 0);
@@ -42,8 +42,10 @@ export class FlybyBackdrop {
     this.dir.lerp(s.craft.fwd, damp(1.1, dt)).normalize();
     // 前方斜め横から、ゆっくり回り込む
     const a = 2.25 + Math.sin(this.t * 0.11) * 0.5;
-    const side = this.pos.copy(this.dir).cross(UP).normalize().multiplyScalar(-Math.sin(a) * 21);
-    side.addScaledVector(this.dir, -Math.cos(a) * 21).add(this.look);
+    // 大きな機体や縦長の画面では、切れないように引く
+    const far = 21 + w.jet.camera * 1.6 + 9 * smoothstep(1, 0.5, w.camera.aspect);
+    const side = this.pos.copy(this.dir).cross(UP).normalize().multiplyScalar(-Math.sin(a) * far);
+    side.addScaledVector(this.dir, -Math.cos(a) * far).add(this.look);
     side.y = this.look.y + 2.2 + Math.sin(this.t * 0.17) * 2.4;
     w.aim(side, this.look, UP, 44, dt);
     w.update(dt, this.look, 16);
