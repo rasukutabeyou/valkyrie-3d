@@ -252,6 +252,9 @@ export class App {
       const r = panel.getBoundingClientRect();
       if (r.width > w * 0.8) bottom = h - r.top;
       else left = r.right;
+    } else if (!HAS_MOUSE && h > w && (this.path === 'sortie/flight' || this.path === 'sortie/launch')) {
+      // 縦向きのスマホでは、自機と照準を、下のボタンに重ならない高さへ上げる。操縦に替わる瞬間に動かないよう、発艦から上げておく
+      bottom = Math.min(h * 0.2, 150);
     }
     insetCamera(this.camera, w, h, left, Math.min(bottom, h * 0.7));
   }
