@@ -91,6 +91,8 @@ export function touchControls(input: Input, ult: UltName | null) {
     stick.down(id, x, y, { x: clamp(x, m, w - m), y: Math.min(y, H - m) });
     return true;
   };
+  // Safari は、画面の端から指を滑らせると前のページへ戻り、長押しでは拡大鏡を出す。触れた瞬間に断っておく
+  el.addEventListener('touchstart', (e) => e.preventDefault(), { passive: false });
   el.addEventListener('pointerdown', (e) => {
     if ((e.target as Element).closest('.top')) return;
     const { pointerId: id, clientX: x, clientY: y } = e;
