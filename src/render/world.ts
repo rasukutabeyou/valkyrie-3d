@@ -1,4 +1,4 @@
-import { Color, DirectionalLight, HemisphereLight, type Material, Mesh, type Object3D, PerspectiveCamera, Quaternion, Scene, Vector3, type Texture, type WebGLRenderer, WebGLRenderTarget } from 'three';
+import { Color, DirectionalLight, HalfFloatType, HemisphereLight, type InstancedBufferGeometry, InstancedMesh, Light, type Material, Mesh, type Object3D, PerspectiveCamera, Quaternion, Scene, Vector3, type Texture, type WebGLRenderer, WebGLRenderTarget } from 'three';
 import type { Loadout } from '../data/parts';
 import type { Quality } from '../data/save';
 import type { StageDef } from '../data/stages';
@@ -113,6 +113,9 @@ export class World {
     this.sun.shadow.mapSize.setScalar(o.shadow);
     this.sun.shadow.map?.dispose();
     this.sun.shadow.map = null;
+    // 描き先の形式が本番と違うと、GPU 側の準備がやり直しになる
+    this.warmTarget.dispose();
+    this.warmTarget = new WebGLRenderTarget(4, 4, { type: HalfFloatType, samples: o.samples });
     if (this.stage && this.detailBuilt !== this.detail) {
       this.scene.remove(this.ocean.mesh);
       this.ocean.mesh.geometry.dispose();
@@ -174,7 +177,8 @@ export class World {
     this.view = 'chase';
     this.lookBack = false;
     this.jet.setCockpitView(false);
-    this.ult.setup(s, (o) => this.warm(o));
+    // 自機の材質を入れ替える ULT(幻影)は、入れ替えた姿でも一度描いておく
+    this.ult.setup(s, (o) => { this.warm(o); if (o === this.jet.object) this.rehearse(); });
     if (s?.duel) for (const o of [this.kit.group, this.arms.missiles.mesh, this.particles.mesh, this.cone.mesh, this.streaks.mesh, this.ribbons[0].mesh]) this.warm(o);
   }
 
@@ -186,7 +190,38 @@ export class World {
     this.renderer.compile(o, this.camera, this.scene);
     this.renderer.setRenderTarget(rt);
   }
-  private readonly warmTarget = new WebGLRenderTarget(1, 1);
+  private warmTarget = new WebGLRenderTarget(1, 1);
+
+  /**
+   * 出撃前の暗転の間に、隠れている物も含めて、小さな描き先へ一度だけ描く。
+   * 材質を組み立てておいても、GPU 側の準備は初めて描く瞬間に走り、戦闘中に数十ミリ秒止まることがあるため
+   */
+  rehearse() {
+    const back: (() => void)[] = [], rt = this.renderer.getRenderTarget();
+    this.scene.traverse((o) => {
+      // 明かりの数が変わると、すべての材質が組み立て直しになる
+      if (o instanceof Light) return;
+      const { visible, frustumCulled } = o;
+      back.push(() => { o.visible = visible; o.frustumCulled = frustumCulled; });
+      o.visible = true;
+      o.frustumCulled = false;
+      if (!(o instanceof Mesh)) return;
+      // まだ1つも出ていない粒や弾も、1つぶん描く(中身は 0 なので、大きさのない点になる)
+      const g = o.geometry as InstancedBufferGeometry;
+      if (o instanceof InstancedMesh && o.count === 0) {
+        o.count = 1;
+        back.push(() => { o.count = 0; });
+      }
+      if (g.instanceCount === 0) {
+        g.instanceCount = 1;
+        back.push(() => { g.instanceCount = 0; });
+      }
+    });
+    this.renderer.setRenderTarget(this.warmTarget);
+    this.renderer.render(this.scene, this.camera);
+    this.renderer.setRenderTarget(rt);
+    for (const f of back) f();
+  }
 
   setLoadout(l: Partial<Loadout>) {
     this.jet.setLoadout(l);

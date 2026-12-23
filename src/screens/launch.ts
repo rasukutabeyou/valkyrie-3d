@@ -18,6 +18,7 @@ export function newSession(app: App) {
   app.session = new FlightSession(stage, computeBuild(save.data.loadout), app.handling(), save.data.supplies,
     save.data.lastMission === 'duel' ? opponentById(save.data.lastOpponent) : null);
   app.world.setSession(app.session);
+  app.world.rehearse();
   return app.session;
 }
 
