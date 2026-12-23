@@ -25,6 +25,11 @@ export interface Settings {
   master: number;
   engine: number;
   effects: number;
+  /** スマホの操作。ボタンの大きさと濃さの倍率、操縦桿を触れた所に出すか、左右を入れ替えるか */
+  padSize: number;
+  padAlpha: number;
+  stickFloat: boolean;
+  lefty: boolean;
   /** 買っていないパーツも全部使える(試し撃ち用) */
   unlockAll: boolean;
 }
@@ -70,7 +75,7 @@ export const defaultSave = (): SaveData => ({
   loadout: { ...DEFAULT_LOADOUT },
   mods: {},
   supplies: { smoke: 2, booster: 1 },
-  settings: { assist: true, invertPitch: false, sensitivity: 1, bank: 35, aimAssist: 1, aimSens: 0.4, mouse: true, mouseSens: 1, quality: coarse ? 'low' : 'high', fov: 62, tilt: 0.3, speedFx: 0.8, master: 0.7, engine: 0.7, effects: 0.8, unlockAll: false },
+  settings: { assist: true, invertPitch: false, sensitivity: 1, bank: 35, aimAssist: 1, aimSens: 0.4, mouse: true, mouseSens: 1, quality: coarse ? 'low' : 'high', fov: 62, tilt: 0.3, speedFx: 0.8, master: 0.7, engine: 0.7, effects: 0.8, padSize: 1, padAlpha: 0.8, stickFloat: true, lefty: false, unlockAll: false },
   records: {},
   lastStage: 'archipelago',
   duels: {},

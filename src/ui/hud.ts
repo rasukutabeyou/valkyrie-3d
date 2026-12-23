@@ -9,6 +9,8 @@ import { missileCue, ultView } from './status';
 const FONT = '"Barlow Condensed", "Hiragino Sans", "Noto Sans JP", "Yu Gothic UI", sans-serif';
 const MAIN = '#e6fff0', DIM = 'rgba(236,255,244,.82)', MARK = '#ffd21f', WARN = '#ff7a5c', PLATE = 'rgba(14,20,26,.62)', INK = '#12181d', HEAT = '#ffb648';
 
+interface Spot { x: number; y: number; r: number }
+
 /** 飛行中の計器。Canvas 2D で画面に重ねる */
 export class Hud {
   readonly el = document.createElement('canvas');
@@ -19,10 +21,16 @@ export class Hud {
   /** 切り欠きで隠れる左右の幅(px)と、操作ボタンが占めるところ */
   private left = 0;
   private right = 0;
-  private pads: DOMRect[] = [];
+  private pads: Spot[] = [];
+  /** 縦向きのスマホの、速度と高度の数字。矢印を重ねない */
+  private readonly nums: Spot[] = [];
+  /** カメラの正面が映るところ(px)。スマホの縦向きでは、画面の真ん中より上にある */
+  private readonly mid = { x: 0, y: 0 };
+  /** 敵が画面に見えているか。見えない間は、注視のボタンを目立たせる */
+  seen = true;
 
   /** arms は、選んだ機関銃とミサイルの名前。buttons は、操作ボタンの位置を返す(スマホだけ) */
-  constructor(private readonly arms: { gun: string; missile: string }, private readonly buttons: () => DOMRect[]) {
+  constructor(private readonly arms: { gun: string; missile: string }, private readonly buttons: () => Spot[]) {
     this.el.className = 'hud';
   }
 
@@ -50,6 +58,15 @@ export class Hud {
     g.strokeText(s, x, y);
     g.fillStyle = color;
     g.fillText(s, x, y);
+  }
+
+  /** 数字と、小さな単位。side は、そろえる側 */
+  private pair(value: string, unit: string, x: number, y: number, size: number, side: 'left' | 'right', color: string) {
+    const g = this.g, small = Math.max(12, size * 0.35), left = side === 'left';
+    g.font = `700 ${left ? size : small}px ${FONT}`;
+    const gap = g.measureText(left ? value : unit).width + size * 0.12, far = left ? x + gap : x - gap;
+    this.text(value, left ? x : far, y, size, side, color, 700);
+    this.text(unit, left ? far : x, y + size * 0.17, small, side, DIM);
   }
 
   /** 暗い板を敷いた文字。赤い警告は、夕焼けの空の上だと板がないと読めない */
@@ -113,10 +130,13 @@ export class Hud {
     this.fit();
   }
 
-  draw(s: FlightSession, cam: PerspectiveCamera, info: { best: number | null; warn: boolean; touch: boolean; time: number; grab: boolean }) {
+  draw(s: FlightSession, cam: PerspectiveCamera, info: { best: number | null; warn: boolean; touch: boolean; lefty: boolean; time: number; grab: boolean }) {
     this.fit();
     cam.updateMatrixWorld();
-    const c = s.craft, { w, h } = this;
+    const c = s.craft, { w, h, mid } = this;
+    this.tmp.set(0, 0, -1).applyMatrix4(cam.projectionMatrix);
+    mid.x = (this.tmp.x * 0.5 + 0.5) * w;
+    mid.y = (-this.tmp.y * 0.5 + 0.5) * h;
     const small = Math.min(w, h) < 520;
     const u = small ? 0.8 : clamp(h / 860, 0.85, 1.25);
     const kt = Math.round(c.speed * 1.944), ft = Math.max(0, Math.round((c.pos.y * 3.281) / 10) * 10);
@@ -156,27 +176,34 @@ export class Hud {
     }
 
     // --- 速度と高度 ---
-    // 空中戦を横向きのスマホで遊ぶときは、左右の端を操作に使うので、照準の両脇に寄せる
-    const wide = small && w > h && !!s.duel;
+    // 横向きのスマホでは、左右の端を操作に使うので、速度と高度を、照準の横の操縦桿の側にまとめる
+    const wide = small && w > h && info.touch;
     /** 左右の端。切り欠きを避ける */
     const tx = Math.max(small ? 14 : 30, this.left), rx = w - Math.max(small ? 14 : 30, this.right);
-    const cy = wide ? Math.max(h * 0.38, 124) : small ? h * 0.36 : h * 0.5, sx = wide ? w * 0.5 - 210 : small ? tx : Math.max(tx, w * 0.5 - 440 * u);
-    // ブラウザの枠で高さが足りないときは、右のボタンが照準の脇まで来るので、高度は右上のボタンの下に出す
-    const low = wide && h < 350, ax = low || (small && !wide) ? rx : w - sx, ay = low ? 76 : cy;
-    this.text(String(kt), sx, cy, 46 * u, 'left', MAIN, 700);
-    this.text('kt', sx + (String(kt).length * 20 + 6) * u, cy + 8 * u, 16 * u, 'left', DIM);
-    this.text(ft.toLocaleString('en-US'), low ? ax - 18 : ax, ay, (low ? 36 : 46) * u, 'right', info.warn ? WARN : MAIN, 700);
-    this.text('ft', ax, low ? ay + 5 : ay + 32 * u, 16 * u, 'right', DIM);
-    this.text(`M ${(c.speed / MACH).toFixed(2)}`, sx, cy - 34 * u, 20 * u, 'left', c.speed > MACH ? MARK : DIM);
-    this.text(`${c.g.toFixed(1)} G`, sx, cy + 36 * u, 20 * u, 'left', c.g > 8.5 ? WARN : MAIN);
+    const cy = wide ? Math.max(h * 0.38, 124) : small ? (info.touch ? mid.y - 60 : h * 0.36) : h * 0.5, sx = wide ? w * 0.5 - 210 : small ? tx : Math.max(tx, w * 0.5 - 440 * u);
+    const ax = small ? rx : w - sx, alt = ft.toLocaleString('en-US'), sky = info.warn ? WARN : MAIN;
+    this.nums.length = 0;
+    if (small && info.touch && !wide) this.nums.push({ x: sx + 34, y: cy, r: 56 }, { x: ax - 34, y: cy, r: 56 });
+    if (wide) {
+      const side = info.lefty ? 'right' : 'left', x = info.lefty ? w - sx : sx;
+      this.pair(String(kt), 'kt', x, cy, 46 * u, side, MAIN);
+      this.pair(alt, 'ft', x, cy + 64 * u, 28 * u, side, sky);
+      this.text(`M ${(c.speed / MACH).toFixed(2)}`, x, cy - 34 * u, 20 * u, side, c.speed > MACH ? MARK : DIM);
+      this.text(`${c.g.toFixed(1)} G`, x, cy + 36 * u, 20 * u, side, c.g > 8.5 ? WARN : MAIN);
+    } else {
+      this.pair(String(kt), 'kt', sx, cy, 46 * u, 'left', MAIN);
+      this.text(alt, ax, cy, 46 * u, 'right', sky, 700);
+      this.text('ft', ax, cy + 32 * u, 16 * u, 'right', DIM);
+      this.text(`M ${(c.speed / MACH).toFixed(2)}`, sx, cy - 34 * u, 20 * u, 'left', c.speed > MACH ? MARK : DIM);
+      this.text(`${c.g.toFixed(1)} G`, sx, cy + 36 * u, 20 * u, 'left', c.g > 8.5 ? WARN : MAIN);
+    }
 
-    // --- アフターバーナー残量 ---
-    const bx = sx, by = cy + 58 * u, bw = 112 * u, g = this.g;
-    g.fillStyle = 'rgba(8,20,28,.4)';
-    g.fillRect(bx - 1, by - 1, bw + 2, 7 * u + 2);
-    g.fillStyle = c.boosting ? '#ff9d3c' : c.ab < 0.2 ? WARN : MAIN;
-    g.fillRect(bx, by, bw * c.ab, 7 * u);
-    this.text('AB', bx + bw + 8 * u, by + 4 * u, 14 * u, 'left', DIM);
+    // --- アフターバーナー残量(スマホでは、加速のボタンの輪で見せる) ---
+    if (!info.touch) {
+      const by = cy + 58 * u, bw = 112 * u;
+      this.bar(sx, by, bw, 7 * u, c.ab, c.boosting ? '#ff9d3c' : c.ab < 0.2 ? WARN : MAIN);
+      this.text('AB', sx + bw + 8 * u, by + 4 * u, 14 * u, 'left', DIM);
+    }
 
     // --- 方位 ---
     const hy = small ? 22 : 34, span = Math.min(w * 0.4, 420 * u), deg = ((c.heading * 180) / Math.PI + 360) % 360;
@@ -231,7 +258,7 @@ export class Hud {
         this.arrow(p, label, MARK, u);
       }
     }
-    if (info.warn && Math.floor(info.time * 5) % 2 === 0) this.tag('引き起こせ', w / 2, h * 0.68, 32 * u, WARN);
+    if (info.warn && Math.floor(info.time * 5) % 2 === 0) this.tag('引き起こせ', w / 2, info.touch && h > w ? mid.y + 90 : h * 0.68, 32 * u, WARN);
   }
 
   /** 画面の外にあるものの方向を矢印で示す */
@@ -239,10 +266,14 @@ export class Hud {
     const g = this.g, { w, h } = this;
     const a = Math.atan2(-p.vy, p.vx);
     // 横向きのスマホでは、下のお知らせに隠れないよう、上下を少しつぶした円に沿わせる
-    const R = Math.min(w, h) * k, y = h / 2 + Math.sin(a) * R * (h < 520 && w > h ? 0.74 : 1), gap = 20 * u;
-    let x = w / 2 + Math.cos(a) * R;
-    // 操作ボタンに隠れるところなら、画面の中央側へ寄せる
-    for (const b of this.pads) if (y > b.top - gap && y < b.bottom + gap && x > b.left - gap && x < b.right + gap) x = b.left + b.right < w ? b.right + gap : b.left - gap;
+    const flat = h < 520 && w > h ? 0.74 : 1;
+    let R = Math.min(w, h) * k, x = 0, y = 0;
+    // 操作ボタンに隠れるところなら、同じ向きのまま、中央へ寄せる
+    do {
+      x = this.mid.x + Math.cos(a) * R;
+      y = this.mid.y + Math.sin(a) * R * flat;
+      R -= 6;
+    } while (R > 40 && this.pads.some((b) => Math.hypot(b.x - x, b.y - y) < b.r + 17 * u) || this.nums.some((b) => Math.hypot(b.x - x, b.y - y) < b.r));
     g.save();
     g.translate(x, y);
     g.rotate(a);
@@ -385,12 +416,15 @@ export class Hud {
     return gun.temper ? (heat > 0.6 ? MARK : MAIN) : heat > 0.75 ? WARN : HEAT;
   }
 
-  /** 十字の左に ULT、右に砲身の熱。撃ちながらでも見えるよう、視線のそばに出す */
-  private gauges(d: Duel, x: number, y: number, u: number) {
+  /**
+   * 十字の左に ULT、右に砲身の熱。撃ちながらでも見えるよう、視線のそばに出す。
+   * スマホではボタンの輪が受け持つので、ULT の効いている間と、熱さで強さが変わる焼入れ弾だけにする
+   */
+  private gauges(d: Duel, x: number, y: number, u: number, touch: boolean) {
     const v = ultView(d), me = d.player;
-    if (v.state !== 'wait') this.arc(x, y, -1, v.k, v.state === 'far' ? DIM : v.left && v.k < 0.2 ? WARN : MARK, u, (v.state === 'busy' ? 4.5 : 2.5) * u);
-    if (me.heat < 0.02) return;
+    if (touch ? v.state === 'busy' : v.state !== 'wait') this.arc(x, y, -1, v.k, v.state === 'far' ? DIM : v.left && v.k < 0.2 ? WARN : MARK, u, (v.state === 'busy' ? 4.5 : 2.5) * u);
     const c = this.heatColor(d), { temper } = me.gun;
+    if (me.heat < 0.02 || (touch && !temper)) return;
     this.arc(x, y, 1, me.heat, c, u, 3 * u);
     if (temper) this.text(`×${(1 + (temper - 1) * me.heat).toFixed(1)}`, x + 46 * u, y - 42 * u, 16 * u, 'left', c, 700);
   }
@@ -410,14 +444,15 @@ export class Hud {
     const { u, small, tx, ty } = o, { w, h } = this, g = this.g;
     const me = d.player, foe = d.enemy, blink = Math.floor(o.time * 8) % 2 === 0;
 
-    // 横向きのスマホでは、すぐ下に ULT のボタンが来るので、名前と時間を1行に収める
+    // スマホでは、お知らせやレーダーの場所を空けるため、名前と時間を1行に収める
+    const tight = small && o.touch;
     const clock = `${Math.floor(d.time / 60)}:${(d.time % 60).toFixed(1).padStart(4, '0')}`;
-    this.text(o.wide ? d.def.name : `${d.def.name}  ${d.def.rank}`, tx, ty, 19 * u, 'left', MAIN);
-    if (o.wide) this.text(clock, tx + 184 * u, ty, 27 * u, 'right', MAIN, 700);
+    this.text(tight ? d.def.name : `${d.def.name}  ${d.def.rank}`, tx, ty, 19 * u, 'left', MAIN);
+    if (tight) this.text(clock, tx + 184 * u, ty, 27 * u, 'right', MAIN, 700);
     else this.text(clock, tx, ty + 31 * u, 34 * u, 'left', MAIN, 700);
 
     // --- 自機の耐久 ---
-    const hy = ty + (o.wide ? 26 : 58) * u, hp = me.hp / me.maxHp;
+    const hy = ty + (tight ? 26 : 58) * u, hp = me.hp / me.maxHp;
     this.text('機体', tx, hy + 4 * u, 15 * u, 'left', DIM);
     this.bar(tx + 36 * u, hy, 118 * u, 8 * u, hp, hp < 0.35 ? WARN : MAIN);
     this.text(String(Math.ceil(me.hp)), tx + 162 * u, hy + 4 * u, 17 * u, 'left', hp < 0.35 ? WARN : MAIN);
@@ -428,7 +463,7 @@ export class Hud {
 
     // --- レーダー(機首が上) ---
     const R = (small ? 44 : 64) * u;
-    const cx = o.wide ? tx + 205 * u + R : small ? tx + R : tx + R + 6, cy = o.wide ? ty - 8 + R : o.touch ? hy + 34 * u + R : h - R - 30 * u;
+    const cx = o.wide ? tx + 205 * u + R : small ? tx + R : tx + R + 6, cy = o.wide ? ty - 8 + R : o.touch ? hy + 26 * u + R : h - R - 30 * u;
     g.fillStyle = 'rgba(8,20,28,.34)';
     g.beginPath();
     g.arc(cx, cy, R, 0, 7);
@@ -468,7 +503,7 @@ export class Hud {
     const label = dist >= 1000 ? `${(dist / 1000).toFixed(1)} km` : `${Math.round(dist / 10) * 10} m`;
     const p = this.project(foe.viewPos, cam);
     const px = p.x, py = p.y;
-    const seen = !p.behind && px > 30 && px < w - 30 && py > 40 && py < h - 40;
+    const seen = (this.seen = !p.behind && px > 30 && px < w - 30 && py > 40 && py < h - 40);
     const guide = me.missile.guide, locked = me.lock >= 1 && me.missiles > 0 && guide !== 'nose', open = d.pilot.mode === 'rest';
     // 当たる見込みのある間合いでだけ、撃つよう促す
     const cue = missileCue(d), fire = guide === 'nose' ? '撃てる' : '捕捉', call = cue ? { ok: o.touch ? fire : `${fire} [K]`, far: '遠い', near: '近い' }[cue] : '';
@@ -510,7 +545,7 @@ export class Hud {
       if (!gun.on) this.circle(gun.x, gun.y, 1.5 * u, c, 2);
     }
     if (aiming && !o.nose.behind) this.crosshair(o.nose.x, o.nose.y, u, gun, d, me.sight === me.gun ? 0 : Math.max(5 * u, (me.sight.size / dist) * focal));
-    if (d.dying < 0 && !o.nose.behind) this.gauges(d, o.nose.x, o.nose.y, u);
+    if (d.dying < 0 && !o.nose.behind) this.gauges(d, o.nose.x, o.nose.y, u, o.touch);
     this.reins(d, cam, o.nose, u);
     // --- 捕捉できる範囲(正面で捕捉するミサイルだけ) ---
     if (!o.nose.behind && me.missiles > 0 && !small && !guide) {
@@ -526,7 +561,8 @@ export class Hud {
 
     // --- 危険 ---
     const inc = d.incoming('player');
-    const top = o.wide ? 0.13 * h : small ? Math.max(205, 0.2 * h) : 0.17 * h;
+    // 縦向きのスマホでは、照準のすぐ上の、レーダーと高度の間に出す
+    const top = o.wide ? 0.13 * h : small ? this.mid.y - 120 : 0.17 * h;
     if (inc) {
       // 曲がり始めると左右の見え方が変わるので、避けどきに入ったら向きを固定する
       if (this.dodge.ref !== inc.ref || inc.time > DODGE.from) this.dodge = { ref: inc.ref, turn: inc.turn };
@@ -570,7 +606,7 @@ export class Hud {
       g.lineWidth = 7 * u;
       g.lineCap = 'butt';
       g.beginPath();
-      g.arc(w / 2, h / 2, R2, a - 0.24, a + 0.24);
+      g.arc(this.mid.x, this.mid.y, R2, a - 0.24, a + 0.24);
       g.stroke();
     }
   }
