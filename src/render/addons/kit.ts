@@ -1,4 +1,5 @@
-import { Color, Matrix4, Quaternion, Vector3, type BufferAttribute, type BufferGeometry, type Mesh, type Object3D } from 'three';
+import { Color, Quaternion, Vector3, type BufferAttribute, type BufferGeometry, type Mesh, type Object3D } from 'three';
+import { clamp, smoothstep } from '../../sim/noise';
 import type { Airframe, Hinge, JetState, Mounts } from '../airframe';
 import { V, finish, foilAt, foilPoint, lathe, loft, merge, outward, rod, type Foil, type LoftOpts } from '../geo';
 import { K } from '../jet-materials';
@@ -17,7 +18,6 @@ export interface Addon {
 }
 
 export const UP = V(0, 1, 0);
-export const clamp = (x: number, a: number, b: number) => Math.min(b, Math.max(a, x));
 export const range = (a: number, b: number, n: number) => Array.from({ length: n + 1 }, (_, i) => a + ((b - a) * i) / n);
 
 const cache = new Map<Airframe, Map<string, BufferGeometry>>();
@@ -57,10 +57,7 @@ export function carry(o: Object3D, h: Hinge, side: number, a: number) {
 }
 
 /** 可変翼の角度(rad)。正で後ろへ畳む。遅いときは広げ、速いときは畳む */
-export function sweepAngle(speed: number) {
-  const k = clamp((speed - 220) / 230, 0, 1);
-  return -0.1 + 0.62 * k * k * (3 - 2 * k);
-}
+export const sweepAngle = (speed: number) => -0.1 + 0.62 * smoothstep(220, 450, speed);
 /** 後縁の舵の角度。機体の側(jet.ts の applyControls)と同じ式 */
 export const flapAngle = (s: JetState, side: number) => s.gear * 0.42 - s.roll * side * 0.16;
 export const aileronAngle = (s: JetState, side: number) => s.gear * 0.19 - s.roll * side * 0.42;
@@ -128,9 +125,4 @@ export function wheel(c: Vector3, r0: number, r1: number, blades: number, kind: 
     })), { kind: (_, j) => (j % 2 ? kind : other) }),
     lathe([[0, c.z - 0.06], [r0 * 0.8, c.z - 0.03], [r0, c.z], [r0 * 0.8, c.z + 0.03], [0, c.z + 0.06]], 12, other, c.x, c.y),
   ]);
-}
-
-/** 点のまわりに回した複製 */
-export function spun(g: BufferGeometry, c: Vector3, a: number) {
-  return g.clone().applyMatrix4(new Matrix4().makeTranslation(c.x, c.y, c.z).multiply(new Matrix4().makeRotationZ(a)).multiply(new Matrix4().makeTranslation(-c.x, -c.y, -c.z)));
 }

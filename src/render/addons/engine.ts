@@ -1,9 +1,10 @@
 import { Color, Vector3 } from 'three';
 import { partById } from '../../data/parts';
+import { clamp } from '../../sim/noise';
 import type { Airframe, Hinge } from '../airframe';
 import { V, both, box, lathe, loft, merge, mirror, outward, pipe, rod, superRing } from '../geo';
 import { K, glow } from '../jet-materials';
-import { clamp, hoop, make, power, powered, range, turn, wheel, type Addon } from './kit';
+import { hoop, make, power, powered, range, turn, wheel, type Addon } from './kit';
 
 /** 双発では左右、単発では中央の1つだけ */
 const perNozzle = (f: Airframe, g: ReturnType<typeof merge>) => (f.mounts.nozzle.at.x > 0.01 ? both(g) : [g]);

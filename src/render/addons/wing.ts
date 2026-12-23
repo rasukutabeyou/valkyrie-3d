@@ -1,13 +1,13 @@
 import type { BufferGeometry, Vector3 } from 'three';
 import { partById } from '../../data/parts';
+import { clamp, lerp } from '../../sim/noise';
 import type { Airframe, Hinge, JetState } from '../airframe';
 import { V, ball, both, foilPiece, halfThick, lathe, loft, mirror, outward, type Foil } from '../geo';
 import { K, glow, tint } from '../jet-materials';
-import { UP, aileronAngle, bolt, carry, clamp, edged, flapAngle, make, onWing, range, slab, turn, wingAt, type Addon } from './kit';
+import { UP, aileronAngle, bolt, carry, edged, flapAngle, make, onWing, range, slab, turn, wingAt, type Addon } from './kit';
 
 /** 塗装がはげた鋼板の縁と、ボルトの頭。明るすぎると、小さな画面でちらつく */
 const WORN = tint(0x7e868c);
-const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 const SIDES = [1, -1] as const;
 /** 主翼の外側(可変翼で動く側)に付けるときの入れ物の名前 */
 const outer = (side: number) => (side > 0 ? 'wingR' : 'wingL') as 'wingR' | 'wingL';
@@ -20,17 +20,16 @@ const clearX = ({ mounts: { wing: w, side } }: Airframe) => Math.max(w.root.x, s
 /** 可変翼: 付け根の厚い覆いと、回る軸の丸いふた。外側の翼は、丸い付け根が覆いの中を滑る */
 function swing(f: Airframe): Addon[] {
   const m = f.mounts, p = f.hinges.sweep.pivot, s = wingAt(m, p.x), front = p.z - s.le.z;
-  const at = (x: number, z: number, side: number, lift: number) => { const w = wingAt(m, x); return onWing(m, x, (z - w.le.z) / w.chord, side, lift); };
   /** 覆い。内側の翼に固定する。後ろほど浮かせ、下でフラップが動けるようにする */
   const glove = (side: number) => {
     const back = side > 0 ? 1.0 : 0.72;
     return slab((u, v, lift) => {
-      const x = p.x - 1.15 + u * 1.17, w = wingAt(m, x), fr = 0.03 + v * (back - 0.03);
-      return at(x, w.le.z + fr * w.chord, side, lift + (side > 0 ? 0.09 * Math.max(0, fr - 0.6) / 0.4 : 0));
+      const fr = 0.03 + v * (back - 0.03);
+      return onWing(m, p.x - 1.15 + u * 1.17, fr, side, lift + (side > 0 ? 0.09 * Math.max(0, fr - 0.6) / 0.4 : 0));
     }, 0.045, edged(K.paint, K.dark, 4, 7), 4, 7, 0.05);
   };
   const cap = (side: number) => {
-    const y = at(p.x, p.z, side, 0).y, dir = side > 0 ? 1 : -1, k = s.chord * 0.2, disc = (r: number, h: number) => Array.from({ length: 30 }, (_, j) => { const a = (j / 30) * Math.PI * 2; return V(p.x + Math.cos(a) * r * k, y + dir * h, p.z + Math.sin(a) * r * k); });
+    const y = onWing(m, p.x, front / s.chord, side).y, dir = side > 0 ? 1 : -1, k = s.chord * 0.2, disc = (r: number, h: number) => Array.from({ length: 30 }, (_, j) => { const a = (j / 30) * Math.PI * 2; return V(p.x + Math.cos(a) * r * k, y + dir * h, p.z + Math.sin(a) * r * k); });
     return [
       outward(loft([disc(1, -0.06), disc(1, 0.06), disc(0.92, 0.085), disc(0.67, 0.09), disc(0.6, 0.12), disc(0.18, 0.13)], { kind: (i) => [K.dark, K.steel, K.steel, K.accent, K.steel][i], capB: K.accent })),
       ...range(0, 7, 7).map((j) => { const a = (j / 8) * Math.PI * 2; return bolt(V(p.x + Math.cos(a) * 0.8 * k, y + dir * 0.085, p.z + Math.sin(a) * 0.8 * k), V(0, dir, 0), 0.035); }),
