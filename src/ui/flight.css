@@ -53,7 +53,7 @@
 .ult b { font-size: 14px; line-height: 1.1; }
 .touch .ult:active { background: rgba(255, 255, 255, .35); color: #fff; }
 .touch .ult[data-state="far"], .touch .ult[data-state="busy"] { --ring: var(--yellow); color: #fff; }
-.touch .ult[data-state="busy"] span { font-size: 32px; font-weight: 700; }
+.touch .ult[data-state="busy"] span { font-size: 28px; font-weight: 700; }
 .touch .ult[data-state="busy"] b { font-size: 12px; }
 .touch .ult[data-state="ready"] { --ring: var(--ink); background: var(--yellow); color: var(--ink); animation: ult-pop .4s ease-out; }
 .ult[data-state="ready"]::after { content: ''; position: absolute; inset: 0; border-radius: 50%; box-shadow: 0 0 0 4px var(--yellow); animation: ult-call 1.4s ease-out 3 both; }

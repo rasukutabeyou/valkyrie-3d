@@ -16,7 +16,7 @@ import { newSession } from './launch';
 export class FlightScreen implements Screen {
   readonly view = 'world' as const;
   readonly el: HTMLElement;
-  private readonly hud = new Hud();
+  private readonly hud: Hud;
   private readonly msg = h('div', { class: 'flight-msg', attrs: { role: 'status' } });
   private readonly pause: HTMLElement;
   private readonly touch = matchMedia('(pointer: coarse)').matches;
@@ -50,8 +50,9 @@ export class FlightScreen implements Screen {
         btn('精算せず戦闘準備へ戻る', () => { app.audio.back(); app.session = null; void app.go('sortie'); })),
       // 感度は、飛びながら試して決めるものなので、ここでも変えられるようにする
       h('div', {}, h('h2', { text: '感度と照準' }), ...aimRows(app, save.data.lastMission === 'duel'))));
-    const { gun, missile, ult } = save.data.loadout, duel = save.data.lastMission === 'duel';
-    this.pad = this.touch ? touchControls(app.input, duel ? { gun: partById(gun).name, missile: partById(missile).name, ult: partById(ult).name } : null) : null;
+    const { loadout } = save.data, arms = { gun: partById(loadout.gun).name, missile: partById(loadout.missile).name, ult: partById(loadout.ult).name };
+    this.hud = new Hud(arms);
+    this.pad = this.touch ? touchControls(app.input, save.data.lastMission === 'duel' ? arms : null) : null;
     this.el = h('div', { class: `screen flight${this.touch ? ' touching' : ''}` }, this.hud.el, this.msg, this.pad?.el, this.pause);
     // マウスで撃つ。メニューの上では反応させない。
     // 1つ押したまま2つ目を押すと、pointerdown ではなく pointermove で届く(button が -1 以外になる)

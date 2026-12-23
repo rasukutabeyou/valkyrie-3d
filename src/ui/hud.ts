@@ -4,9 +4,10 @@ import { MACH } from '../sim/aircraft';
 import type { Duel } from '../sim/duel';
 import { DODGE, leadPoint } from '../sim/fighter';
 import type { FlightSession } from '../sim/session';
+import { missileCue, ultView } from './status';
 
 const FONT = '"Barlow Condensed", "Hiragino Sans", "Noto Sans JP", "Yu Gothic UI", sans-serif';
-const MAIN = '#e6fff0', DIM = 'rgba(236,255,244,.82)', MARK = '#ffd21f', WARN = '#ff7a5c', PLATE = 'rgba(14,20,26,.62)';
+const MAIN = '#e6fff0', DIM = 'rgba(236,255,244,.82)', MARK = '#ffd21f', WARN = '#ff7a5c', PLATE = 'rgba(14,20,26,.62)', INK = '#12181d', HEAT = '#ffb648';
 
 /** 飛行中の計器。Canvas 2D で画面に重ねる */
 export class Hud {
@@ -16,7 +17,8 @@ export class Hud {
   private w = 0;
   private h = 0;
 
-  constructor() {
+  /** arms は、選んだ機関銃とミサイルの名前 */
+  constructor(private readonly arms: { gun: string; missile: string }) {
     this.el.className = 'hud';
   }
 
@@ -77,6 +79,19 @@ export class Hud {
       g.lineWidth = w;
       g.beginPath();
       g.arc(x, y, r, 0, 7);
+      g.stroke();
+    }
+  }
+
+  /** 十字の脇に添える弧。下から上へ k だけ満ちる。side は -1 が左、1 が右 */
+  private arc(x: number, y: number, side: 1 | -1, k: number, color: string, u: number, width: number) {
+    const g = this.g, half = 0.72, from = side > 0 ? half : Math.PI - half;
+    g.lineCap = 'butt';
+    for (const [c, w, end] of [['rgba(8,20,28,.42)', width + 2, 1], [color, width, clamp(k, 0, 1)]] as const) {
+      g.strokeStyle = c;
+      g.lineWidth = w;
+      g.beginPath();
+      g.arc(x, y, 54 * u, from, from - side * half * 2 * end, side > 0);
       g.stroke();
     }
   }
@@ -218,7 +233,7 @@ export class Hud {
   private pads: { top: number; left: number; right: number } | null = null;
 
   /** 画面の外にあるものの方向を矢印で示す */
-  private arrow(p: { vx: number; vy: number }, label: string, color: string, u: number, k = 0.36) {
+  private arrow(p: { vx: number; vy: number }, label: string, color: string, u: number, k = 0.36, lock?: { k: number; tag: string }) {
     const g = this.g, { w, h } = this;
     const a = Math.atan2(-p.vy, p.vx);
     const R = Math.min(w, h) * k, y = h / 2 + Math.sin(a) * R, pad = this.pads && y > h - this.pads.top ? this.pads : null;
@@ -238,7 +253,18 @@ export class Hud {
     g.fillStyle = color;
     g.fill();
     g.restore();
-    if (label) this.text(label, x - Math.cos(a) * 34 * u, y - Math.sin(a) * 26 * u, 17 * u, 'center', color);
+    const lx = x - Math.cos(a) * (lock ? 48 : 34) * u, ly = y - Math.sin(a) * (lock ? 38 : 26) * u;
+    if (label) this.text(label, lx, ly, 17 * u, 'center', color);
+    if (!lock) return;
+    // 残り火: 後ろの敵の捕捉。矢印を囲む輪が満ちたら撃てる
+    this.circle(x, y, 23 * u, 'rgba(236,255,244,.4)', 2);
+    g.strokeStyle = WARN;
+    g.lineWidth = 4 * u;
+    g.lineCap = 'butt';
+    g.beginPath();
+    g.arc(x, y, 23 * u, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * lock.k);
+    g.stroke();
+    if (lock.tag) this.tag(lock.tag, lx, ly + (Math.sin(a) < -0.3 ? 25 : -25) * u, 17 * u, WARN);
   }
 
   /** マウスで指した向き。機首がここへ向かって動くので、離れている間は線でつなぐ */
@@ -262,9 +288,16 @@ export class Hud {
     g.fill();
   }
 
-  /** 機銃の照準。FPS と同じ十字で、撃ち続けて砲身が熱くなるほど開く。敵に当たる向きなら黄色、過熱すると赤になる */
-  private crosshair(x: number, y: number, u: number, gun: { x: number; y: number; r: number; on: boolean } | null, grip: number, heat: number, hot: boolean) {
-    const g = this.g, c = hot || heat > 0.85 ? WARN : gun?.on ? MARK : MAIN, a = (6 + heat * 9) * u, b = a + 10 * u;
+  /**
+   * 機銃の照準。FPS と同じ十字で、撃ち続けて砲身が熱くなるほど開く。敵に当たる向きなら黄色、過熱すると赤になる。
+   * beam は、閃光砲を使う間の光線の太さ(px)。機銃の間は 0
+   */
+  private crosshair(x: number, y: number, u: number, gun: { x: number; y: number; r: number; on: boolean } | null, d: Duel, beam: number) {
+    const { heat, overheated, gun: spec } = d.player, grip = d.aim.grip, g = this.g;
+    // 焼入れ弾は熱いほど強いので、過熱するまでは危険の色にしない
+    const danger = !beam && (overheated || (heat > 0.85 && !spec.temper));
+    const c = danger ? WARN : gun?.on ? MARK : MAIN, a = beam ? beam + 3 * u : (6 + heat * 9) * u, b = a + 10 * u;
+    if (beam) this.circle(x, y, beam, c, 2);
     // 補助が効いている間は、照準から丸まで線でつなぐ
     if (gun && grip > 0.25 && !gun.on) {
       const dx = gun.x - x, dy = gun.y - y, l = Math.hypot(dx, dy) || 1, from = b + 3 * u, to = l - gun.r;
@@ -305,15 +338,58 @@ export class Hud {
     while (this.hurts.length && this.hurts[0].t <= 0) this.hurts.shift();
   }
 
-  /** 武器の残り。右下にまとめる */
-  private weapons(d: Duel, x: number, y: number, u: number) {
-    const me = d.player;
-    this.text(`${me.overheated ? '冷却中' : '機銃'}   [J]`, x, y, 17 * u, 'right', me.overheated ? WARN : MAIN);
-    this.bar(x - 176 * u, y - 4 * u, 72 * u, 7 * u, me.heat, me.heat > 0.75 || me.overheated ? WARN : '#ffb648');
-    this.text(`ミサイル ×${me.missiles}   [K]`, x, y + 26 * u, 17 * u, 'right', me.missiles ? MAIN : DIM);
+  /** 武器の残りと ULT。PC だけ、右下にまとめる(スマホはボタンの上に出す。touch.ts) */
+  private weapons(d: Duel, x: number, u: number) {
+    const me = d.player, W = 176 * u, y = (up: number) => this.h - up * u;
+    this.text(`${me.overheated ? '冷却中' : this.arms.gun}   [J]`, x, y(150), 17 * u, 'right', me.overheated ? WARN : MAIN);
+    this.bar(x - W, y(138), W, 5 * u, me.heat, this.heatColor(d));
+    this.text(`${this.arms.missile} ×${me.missiles}   [K]`, x, y(118), 17 * u, 'right', me.missiles ? MAIN : DIM);
     // 使ったぶんの補充の進み
-    if (d.reloading > 0) this.bar(x - 176 * u, y + 38 * u, 176 * u, 3 * u, d.reloading, DIM);
-    this.text(`フレア ×${me.flares}   [F]`, x, y + 56 * u, 17 * u, 'right', me.flares ? MAIN : DIM);
+    if (d.reloading > 0) this.bar(x - W, y(106), W, 3 * u, d.reloading, DIM);
+    this.text(`フレア ×${me.flares}   [F]`, x, y(87), 17 * u, 'right', me.flares ? MAIN : DIM);
+
+    const v = ultView(d), name = d.ult.spec.name, g = this.g;
+    if (v.state === 'ready') {
+      // 押しどきは黄色い板にして、画面の隅にあっても目に入るようにする
+      g.fillStyle = MARK;
+      g.fillRect(x - W - 10 * u, y(216), W + 20 * u, 34 * u);
+      g.fillStyle = INK;
+      g.font = `700 ${21 * u}px ${FONT}`;
+      g.textAlign = 'right';
+      g.fillText(`${d.ult.phase ? v.note : name}   [X]`, x, y(199));
+    } else {
+      const tail = v.state === 'busy' ? (d.ult.phase === 'active' ? `残り${v.note}秒` : v.note) : v.state === 'far' ? `${v.note}   [X]` : '[X]';
+      this.text(`${name}   ${tail}`, x, y(199), 20 * u, 'right', v.state === 'wait' ? DIM : MARK, 700);
+    }
+    this.bar(x - W, y(178), W, 7 * u, v.k, v.state === 'wait' ? MAIN : MARK);
+  }
+
+  /** 砲身の熱の色。焼入れ弾は熱いほど強いので、強いところを黄色で見せる */
+  private heatColor(d: Duel) {
+    const { heat, overheated, gun } = d.player;
+    if (overheated) return WARN;
+    return gun.temper ? (heat > 0.6 ? MARK : MAIN) : heat > 0.75 ? WARN : HEAT;
+  }
+
+  /** 十字の左に ULT、右に砲身の熱。撃ちながらでも見えるよう、視線のそばに出す */
+  private gauges(d: Duel, x: number, y: number, u: number) {
+    const v = ultView(d), me = d.player;
+    if (v.state !== 'wait') this.arc(x, y, -1, v.k, v.state === 'far' ? DIM : d.ult.phase === 'active' && v.k < 0.2 ? WARN : MARK, u, (v.state === 'busy' ? 4.5 : 2.5) * u);
+    if (me.heat < 0.02) return;
+    const c = this.heatColor(d), { temper } = me.gun;
+    this.arc(x, y, 1, me.heat, c, u, 3 * u);
+    if (temper) this.text(`×${(1 + (temper - 1) * me.heat).toFixed(1)}`, x + 46 * u, y - 42 * u, 16 * u, 'left', c, 700);
+  }
+
+  /** 手綱: 飛んでいるミサイルと十字を線で結び、機首で操っていることを見せる */
+  private reins(d: Duel, cam: PerspectiveCamera, nose: { x: number; y: number; behind: boolean }, u: number) {
+    for (const m of d.missiles) {
+      if (m.side !== 'player' || m.spec.guide !== 'nose') continue;
+      const p = this.project(m.pos, cam), r = 7 * u;
+      if (p.behind) continue;
+      if (!nose.behind) this.line([p.x, p.y, nose.x, nose.y], 'rgba(255,210,31,.55)', 1.4);
+      this.line([p.x, p.y - r, p.x + r, p.y, p.x + r, p.y, p.x, p.y + r, p.x, p.y + r, p.x - r, p.y, p.x - r, p.y, p.x, p.y - r], MARK, 2);
+    }
   }
 
   private drawDuel(s: FlightSession, d: Duel, cam: PerspectiveCamera, o: { touch: boolean; time: number; u: number; small: boolean; wide: boolean; tx: number; ty: number; nose: { x: number; y: number; behind: boolean } }) {
@@ -334,7 +410,7 @@ export class Hud {
 
     // --- 武器 ---
     // スマホでは、残りの数をボタンの上に出す(touch.ts)
-    if (!o.touch) this.weapons(d, w - tx, h - 146 * u, u);
+    if (!o.touch) this.weapons(d, w - tx, u);
 
     // --- レーダー(機首が上) ---
     const R = (small ? 44 : 64) * u;
@@ -379,11 +455,16 @@ export class Hud {
     const p = this.project(foe.viewPos, cam);
     const px = p.x, py = p.y;
     const seen = !p.behind && px > 30 && px < w - 30 && py > 40 && py < h - 40;
-    const locked = me.lock >= 1 && me.missiles > 0, open = d.pilot.mode === 'rest';
+    const guide = me.missile.guide, locked = me.lock >= 1 && me.missiles > 0 && guide !== 'nose', open = d.pilot.mode === 'rest';
+    // 当たる見込みのある間合いでだけ、撃つよう促す
+    const cue = missileCue(d), fire = guide === 'nose' ? '撃てる' : '捕捉', call = cue ? { ok: o.touch ? fire : `${fire} [K]`, far: '遠い', near: '近い' }[cue] : '';
+    /** 敵の動きが止まる、鈍るもの。攻めどきなので、いちばん強いものを1つだけ出す */
+    const chance = foe.shocked > 0 ? '麻痺' : foe.dazed > 0 ? 'ひるみ' : open ? '好機' : '', state = chance || (foe.jam > 0.03 ? `鈍り ${Math.round(foe.jam * 100)}%` : '');
     const focal = h / 2 / Math.tan((cam.fov * Math.PI) / 360);
     // 機銃の照準。丸の大きさは、弾が当たる範囲そのもの。中に機首が入れば当たる
     let gun: { x: number; y: number; r: number; on: boolean } | null = null;
-    if (d.dying < 0 && dist < me.sight.range * 1.15) {
+    const aiming = d.dying < 0 && dist < me.sight.range * 1.15 && !d.ult.flying;
+    if (aiming) {
       leadPoint(me, foe, this.tmp).sub(foe.craft.pos).add(foe.viewPos);
       const l = this.project(this.tmp, cam), reach = d.tolerance(dist);
       const off = this.tmp.sub(s.viewPos).angleTo(this.side.set(0, 0, -1).applyQuaternion(s.viewQuat));
@@ -399,16 +480,14 @@ export class Hud {
       const hi = lerp(py - r, Math.min(py - r, gun ? gun.y - gun.r : 0), k2), lo = lerp(py + r, Math.max(py + r, gun ? gun.y + gun.r : 0), k2);
       this.text(label, px, lo + 14 * u, 17 * u, 'center', MAIN);
       this.bar(px - 26 * u, lo + 25 * u, 52 * u, 4 * u, foe.hp / foe.maxHp, foe.hp / foe.maxHp < 0.35 ? WARN : MAIN);
-      // 当たる見込みのある間合いでだけ、撃つよう促す
-      const tag = !locked ? '' : { ok: o.touch ? '捕捉' : '捕捉 [K]', far: '遠い', near: '近い' }[d.zone];
-      if (tag) this.tag(tag, px, hi - 17 * u, 17 * u, d.zone === 'ok' ? WARN : MAIN);
-      if (open) this.tag('好機', px, hi - (tag ? 45 : 17) * u, 17 * u, MARK);
+      if (call) this.tag(call, px, hi - 17 * u, 17 * u, cue === 'ok' && locked ? WARN : MAIN);
+      if (state) this.tag(state, px, hi - (call ? 45 : 17) * u, 17 * u, chance ? MARK : MAIN);
       // 捕捉中のひし形が、枠へ寄っていく
       if (me.lock > 0.04 && me.lock < 1 && me.missiles > 0 && !gun?.on) {
         const q = r * (1 + (1 - me.lock) * 2.2);
         this.line([px, py - q, px + q, py, px + q, py, px, py + q, px, py + q, px - q, py, px - q, py, px, py - q], 'rgba(255,106,77,.9)', 1.6);
       }
-    } else if (d.dying < 0) this.arrow(p, label, open ? MARK : MAIN, u);
+    } else if (d.dying < 0) this.arrow(p, label, chance ? MARK : MAIN, u, 0.36, guide === 'rear' && me.missiles > 0 && me.lock > 0.04 ? { k: me.lock, tag: call } : undefined);
 
     if (gun) {
       const c = gun.on ? MARK : MAIN;
@@ -416,9 +495,11 @@ export class Hud {
       this.circle(gun.x, gun.y, gun.r, c, gun.on ? 3 : 2);
       if (!gun.on) this.circle(gun.x, gun.y, 1.5 * u, c, 2);
     }
-    if (d.dying < 0 && dist < me.sight.range * 1.15 && !o.nose.behind) this.crosshair(o.nose.x, o.nose.y, u, gun, d.aim.grip, me.heat, me.overheated);
-    // --- 捕捉できる範囲 ---
-    if (!o.nose.behind && me.missiles > 0 && !small) {
+    if (aiming && !o.nose.behind) this.crosshair(o.nose.x, o.nose.y, u, gun, d, me.sight === me.gun ? 0 : Math.max(5 * u, (me.sight.size / dist) * focal));
+    if (d.dying < 0 && !o.nose.behind) this.gauges(d, o.nose.x, o.nose.y, u);
+    this.reins(d, cam, o.nose, u);
+    // --- 捕捉できる範囲(正面で捕捉するミサイルだけ) ---
+    if (!o.nose.behind && me.missiles > 0 && !small && !guide) {
       const r = Math.tan(me.missile.cone) * focal;
       g.setLineDash([3, 10]);
       g.strokeStyle = 'rgba(236,255,244,.5)';
@@ -461,8 +542,10 @@ export class Hud {
       else this.circle(m.x, m.y, 13 * u, WARN, 2.4);
     } else {
       const back = this.tmp.subVectors(foe.viewPos, s.viewPos).normalize().dot(s.craft.fwd) < -0.5 && this.side.set(0, 0, -1).applyQuaternion(foe.viewQuat).dot(this.tmp) < -0.86;
-      if (back && dist < 1200 && d.dying < 0 && !d.def.target) this.tag('後ろを取られている', w / 2, top, 23 * u, WARN);
+      if (me.hidden) this.tag('敵から見えていない', w / 2, top, 21 * u, MAIN);
+      else if (back && dist < 1200 && d.dying < 0 && !d.def.target) this.tag('後ろを取られている', w / 2, top, 23 * u, WARN);
       else if (foe.lock > 0.35 && foe.missiles > 0 && blink) this.tag('捕捉されている', w / 2, top, 23 * u, WARN);
+      else if (d.missiles.some((m) => m.side === 'player' && m.spec.guide === 'nose')) this.tag('機首で操る', w / 2, top, 21 * u, MAIN);
     }
 
     // --- 撃たれた方向 ---
