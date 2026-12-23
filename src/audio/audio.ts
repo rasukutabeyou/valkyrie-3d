@@ -1,4 +1,7 @@
-import { clamp } from '../sim/noise';
+import type { GunSpec, MissileSpec, UltSpec } from '../sim/arms';
+import { clamp, lerp } from '../sim/noise';
+import { gunshot, weight } from './gunshot';
+import { ULT_SOUNDS, type Hum, type Synth } from './ult-sounds';
 
 export interface EngineState {
   throttle: number;
@@ -8,7 +11,7 @@ export interface EngineState {
 }
 
 /** 音はすべてその場で合成する(音声ファイルなし) */
-export class GameAudio {
+export class GameAudio implements Synth {
   private ctx: AudioContext | null = null;
   private master!: GainNode;
   private engineBus!: GainNode;
@@ -22,10 +25,10 @@ export class GameAudio {
   constructor() {
     const unlock = () => {
       this.start();
-      if (this.ctx?.state === 'suspended') void this.ctx.resume();
+      if (this.ctx?.state !== 'running') void this.ctx?.resume();
     };
-    addEventListener('pointerdown', unlock);
-    addEventListener('keydown', unlock);
+    // iPhone の Safari は、指を触れたときではなく、離したときに音を許可する
+    for (const type of ['pointerdown', 'pointerup', 'touchend', 'keydown']) addEventListener(type, unlock);
     document.addEventListener('visibilitychange', () => {
       if (!this.ctx) return;
       void (document.hidden ? this.ctx.suspend() : this.ctx.resume());
@@ -108,7 +111,7 @@ export class GameAudio {
     set(e.o2.frequency, 1.505 * (620 + th * 620), 0.4);
   }
 
-  private tone(f: number, at: number, len: number, vol: number, type: OscillatorType = 'sine', to = f) {
+  tone(f: number, at: number, len: number, vol: number, type: OscillatorType = 'sine', to = f) {
     const c = this.ctx;
     if (!c) return;
     const o = c.createOscillator(), g = c.createGain(), t = c.currentTime + at;
@@ -123,10 +126,10 @@ export class GameAudio {
     o.stop(t + len + 0.02);
   }
 
-  private burst(type: BiquadFilterType, f0: number, f1: number, len: number, vol: number, attack = 0.01) {
+  burst(type: BiquadFilterType, f0: number, f1: number, len: number, vol: number, attack = 0.01, at = 0) {
     const c = this.ctx;
     if (!c) return;
-    const s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(), t = c.currentTime;
+    const s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(), t = c.currentTime + at;
     s.buffer = this.noise;
     f.type = type;
     f.Q.value = 0.8;
@@ -154,30 +157,127 @@ export class GameAudio {
   catapult() { this.burst('lowpass', 900, 90, 2.2, 0.9, 0.03); this.tone(62, 0, 0.5, 0.7, 'sine', 34); }
   release() { this.tone(80, 0, 0.35, 0.6, 'sine', 40); this.burst('highpass', 1800, 600, 0.5, 0.2); }
   whoosh() { this.burst('bandpass', 400, 1900, 0.8, 0.5, 0.25); }
-  /** 機銃。押している間だけ鳴らす */
-  gun(on: boolean) {
+  /** 機銃を n 発ぶん鳴らす。撃った数に合わせて毎コマ呼ぶ。rate は1秒に撃つ回数、heat は砲身の熱 */
+  shots(g: GunSpec, n: number, rate: number, heat: number) {
     const c = this.ctx;
     if (!c) return;
-    if (!this.gunGain) {
-      const s = c.createBufferSource(), f = c.createBiquadFilter(), chop = c.createGain(), lfo = c.createOscillator(), depth = c.createGain();
-      s.buffer = this.noise;
-      s.loop = true;
-      f.type = 'lowpass';
-      f.frequency.value = 1500;
-      lfo.type = 'square';
-      lfo.frequency.value = 20;
-      chop.gain.value = 0.5;
-      depth.gain.value = 0.5;
-      this.gunGain = c.createGain();
-      this.gunGain.gain.value = 0;
-      lfo.connect(depth).connect(chop.gain);
-      s.connect(f).connect(chop).connect(this.gunGain).connect(this.fxBus);
-      s.start();
-      lfo.start();
+    if (this.gunFor !== g) {
+      this.gunFor = g;
+      // 同じ音の繰り返しに聞こえないよう、少しずつ違うものを3つ作っておく
+      this.gunWaves = [1, 2, 3].map((seed) => {
+        const w = gunshot(g, c.sampleRate, seed), b = c.createBuffer(1, w.length, c.sampleRate);
+        b.getChannelData(0).set(w);
+        return b;
+      });
+      this.gunBus ??= c.createGain();
+      this.gunBus.connect(this.fxBus);
+      // 速く撃つ銃は音が重なるので、1発を小さくする
+      this.gunBus.gain.value = lerp(2.3, 1.45, weight(g)) / Math.sqrt(g.rate);
     }
-    this.gunGain.gain.setTargetAtTime(on ? 0.62 : 0, c.currentTime, 0.012);
+    for (let i = 0; i < n; i++) {
+      const s = c.createBufferSource(), now = c.currentTime, next = this.lastShot + 1 / rate;
+      // コマの区切りで間隔が乱れないよう、続けて撃つ間は前の1発からちょうど 1/rate 後に鳴らす
+      this.lastShot = next >= now && next < now + 0.06 ? next : now + (rate > 12 ? 0.018 : 0);
+      s.buffer = this.gunWaves[Math.floor(Math.random() * 3)];
+      // 焼入れ弾は、熱いほど音も高くなる
+      s.playbackRate.value = (0.96 + Math.random() * 0.08) * (g.temper ? 0.85 + heat * 0.45 : 1);
+      s.connect(this.gunBus!);
+      s.start(this.lastShot);
+    }
   }
-  private gunGain: GainNode | null = null;
+  private gunFor: GunSpec | null = null;
+  private gunWaves: AudioBuffer[] = [];
+  private gunBus: GainNode | null = null;
+  private lastShot = 0;
+
+  /** ULT の合図 */
+  ult(s: UltSpec, phase: 'charge' | 'start' | 'end') { ULT_SOUNDS[s.kind][phase]?.(this, s); }
+  /** ULT の溜め中と発動中に鳴り続ける音。毎コマ呼ぶ。k は溜めの進み 0..1 */
+  ultHum(s: UltSpec, phase: 'charge' | 'active' | null, k: number, dt: number) {
+    const v = ULT_SOUNDS[s.kind], h = (phase === 'charge' ? v.filling?.(k, s) : phase ? v.running?.(s) : null) ?? null;
+    this.hum(h);
+    this.tickT = h?.tick ? this.tickT - dt : 0;
+    if (!h?.tick || this.tickT > 0) return;
+    this.tickT = h.tick;
+    this.tock = !this.tock;
+    this.tone(this.tock ? 940 : 700, 0, 0.05, 0.12, 'triangle', 420);
+  }
+  private tickT = 0;
+  private tock = false;
+
+  /** 雑音とうなりを鳴らし続ける。null で止める */
+  private hum(h: Hum | null) {
+    const c = this.ctx;
+    if (!c || (!h && !this.humming)) return;
+    if (!this.humming) {
+      const air = c.createBiquadFilter(), airG = c.createGain(), buzz = c.createBiquadFilter(), buzzG = c.createGain(), n = c.createBufferSource(), o1 = c.createOscillator(), o2 = c.createOscillator();
+      n.buffer = this.noise;
+      n.loop = true;
+      air.type = 'bandpass';
+      buzz.type = 'lowpass';
+      o1.type = o2.type = 'sawtooth';
+      airG.gain.value = buzzG.gain.value = 0;
+      n.connect(air).connect(airG).connect(this.fxBus);
+      o1.connect(buzz);
+      o2.connect(buzz);
+      buzz.connect(buzzG).connect(this.fxBus);
+      n.start();
+      o1.start();
+      o2.start();
+      this.humming = { air, airG, buzz, buzzG, o1, o2 };
+    }
+    const m = this.humming, t = c.currentTime, set = (p: AudioParam, v: number, k = 0.03) => p.setTargetAtTime(v, t, k);
+    set(m.airG.gain, h?.air?.[0] ?? 0);
+    set(m.buzzG.gain, h?.buzz?.[0] ?? 0);
+    if (h?.air) set(m.air.frequency, h.air[1]);
+    if (!h?.buzz) return;
+    set(m.o1.frequency, h.buzz[1]);
+    set(m.o2.frequency, h.buzz[1] * 1.012);
+    set(m.buzz.frequency, 240 + h.buzz[1] * 5);
+  }
+  private humming: { air: BiquadFilterNode; airG: GainNode; buzz: BiquadFilterNode; buzzG: GainNode; o1: OscillatorNode; o2: OscillatorNode } | null = null;
+
+  /** 飛行中に鳴り続ける音を、すべて止める(一時停止、墜落、画面の切り替え) */
+  quiet() {
+    this.engine(null);
+    this.hum(null);
+  }
+
+  /** ULT が満タンになった */
+  ultReady() { [660, 990, 1320].forEach((f, i) => this.tone(f, i * 0.09, 0.16 + i * 0.14, 0.15 - i * 0.03, 'triangle')); }
+  /** 燕返しで跳んだ */
+  blink() {
+    this.burst('bandpass', 500, 2600, 0.14, 0.6, 0.06);
+    this.tone(240, 0, 0.1, 0.16, 'triangle', 1000);
+    this.burst('lowpass', 1300, 160, 0.35, 0.6, 0.005, 0.11);
+    this.tone(108, 0.11, 0.3, 0.45, 'sine', 46);
+  }
+  /** 麻痺網が敵に届いた */
+  shock() {
+    for (let i = 0; i < 5; i++) this.burst('bandpass', 1900 - i * 160, 900, 0.07, 0.42, 0.002, i * 0.065 + Math.random() * 0.02);
+    this.tone(175, 0, 0.42, 0.1, 'square', 88);
+  }
+  /** 神鳥が敵を貫いた */
+  ram() {
+    this.burst('lowpass', 2400, 70, 1.4, 1.1, 0.005);
+    this.tone(66, 0, 0.8, 0.9, 'sine', 28);
+    this.tone(880, 0.05, 0.5, 0.09, 'triangle', 440);
+  }
+  /** 敵のミサイルをかわした */
+  dodged() {
+    this.burst('bandpass', 1500, 420, 0.4, 0.4, 0.07);
+    this.tone(590, 0.05, 0.1, 0.12, 'triangle');
+    this.tone(885, 0.13, 0.22, 0.12, 'triangle');
+  }
+  /** 敵のミサイルを撃ち落とした */
+  intercept(dist: number) {
+    this.burst('bandpass', 1400, 240, 0.4, 0.9 / (1 + dist / 600), 0.004);
+    this.tone(700, 0.04, 0.16, 0.1, 'triangle', 1050);
+  }
+  /** 花火が分かれた */
+  split(dist: number) {
+    for (let i = 0; i < 6; i++) this.burst('bandpass', 1300 + i * 110, 480, 0.12, 0.6 / (1 + dist / 900), 0.003, i * 0.035);
+  }
 
   /** 捕捉音。0: 無音 途中: 断続音 1: 連続音 */
   seeker(lock: number, dt: number) {
@@ -193,11 +293,31 @@ export class GameAudio {
   }
   private seekT = 0;
 
-  missileAway() { this.burst('bandpass', 700, 2600, 1.5, 0.75, 0.04); this.tone(120, 0, 0.35, 0.3, 'sawtooth', 60); }
-  flareOut() { for (let i = 0; i < 3; i++) setTimeout(() => this.burst('highpass', 1600, 700, 0.22, 0.24, 0.005), i * 70); }
-  hitTick() { this.tone(2100, 0, 0.05, 0.12, 'triangle', 1500); }
+  /** ミサイルの発射。大きいものほど低く長い。撃ち方の違いも音に出す */
+  missileAway(m: MissileSpec) {
+    const k = m.look.scale ** 0.8, drop = m.guide === 'rear' ? 0.14 : 0;
+    for (let i = 0; i < m.salvo; i++) {
+      this.burst('bandpass', 700 / k, 2400 / k, 1.1 + 0.4 * k, (0.75 * Math.min(1.2, k)) / Math.sqrt(m.salvo), 0.04, drop + i * 0.08);
+      this.tone(120 / k, drop + i * 0.08, 0.35, 0.3 * k, 'sawtooth', 60 / k);
+    }
+    // 残り火: 切り離してから火がつく  手綱: 糸が張る  花火: 笛のように上がる
+    if (drop) this.tone(170, 0, 0.08, 0.3, 'square', 85);
+    if (m.guide === 'nose') this.tone(392, 0, 0.6, 0.1, 'triangle', 380);
+    if (m.split) this.tone(620, 0.1, 0.7, 0.07, 'triangle', 1400);
+  }
+  /** 全弾斉射の1発 */
+  swarm() { this.burst('bandpass', 620 + Math.random() * 260, 1900 + Math.random() * 500, 0.34, 0.34, 0.012); }
+  flareOut() { for (let i = 0; i < 3; i++) this.burst('highpass', 1600, 700, 0.22, 0.24, 0.005, i * 0.07); }
+  /** 命中の手応え。光線や子機は続けて当たるので、低く小さく鳴らす */
+  hitTick(soft: boolean) { this.tone(soft ? 1150 : 2100, 0, 0.05, soft ? 0.08 : 0.12, 'triangle', soft ? 820 : 1500); }
   hurt(big: boolean) { this.burst('lowpass', big ? 1800 : 3200, 120, big ? 1.1 : 0.16, big ? 1 : 0.42, 0.004); if (big) this.tone(75, 0, 0.6, 0.8, 'sine', 32); }
-  blast(dist: number) { this.burst('lowpass', 1400, 60, 1.8, 0.9 / (1 + dist / 380), 0.01); }
+  /** 爆発。続けて何発も当たったときに大きくなりすぎないよう、すぐ後のものは小さくする */
+  blast(dist: number) {
+    const now = this.ctx?.currentTime ?? 0, many = now - this.lastBlast < 0.2;
+    this.lastBlast = now;
+    this.burst('lowpass', 1400, 60, 1.8, (many ? 0.45 : 0.9) / (1 + dist / 380), 0.01);
+  }
+  private lastBlast = -1;
   missileWarn(near: boolean) { this.tone(near ? 1700 : 1250, 0, 0.07, 0.13, 'square'); }
   lockedOn() { this.tone(640, 0, 0.08, 0.1, 'square'); this.tone(640, 0.13, 0.08, 0.1, 'square'); }
   boom() { this.burst('lowpass', 1500, 70, 1.1, 0.95, 0.008); this.tone(58, 0, 0.5, 0.8, 'sine', 30); }
