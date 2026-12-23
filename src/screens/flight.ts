@@ -149,7 +149,8 @@ export class FlightScreen implements Screen {
 
   private say(text: string, secs = 2.5) {
     if (this.lessonT > 0) return;
-    this.msg.textContent = text;
+    // 言葉の途中で折り返さないよう、読点と句点で区切る
+    this.msg.replaceChildren(...text.match(/[^、。]+[、。]?/g)!.map((t) => h('span', { text: t })));
     this.msg.classList.add('on');
     this.msgT = secs;
   }
