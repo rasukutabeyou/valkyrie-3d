@@ -18,14 +18,14 @@ import { newSession } from './launch';
 
 /** 初めてたまったときに教える、ULT の使いどころ。[押す前にすること, 押すとどうなるか] */
 const USAGE: Record<UltKind, [string, string]> = {
-  laser: ['敵に機首を向けて', '光の柱を放つ'],
+  laser: ['機首を敵に向けて', '光線を放つ'],
   stealth: ['追われたときに', '姿を消す'],
-  bird: ['敵が前にいるときに', '体当たりする'],
+  bird: ['敵を前に見て', '体当たりする'],
   emp: ['敵に近づいて', '敵がしびれる'],
   bits: ['', '子機が勝手に戦う'],
   blink: ['', '敵の後ろへ跳ぶ'],
-  barrage: ['', '捕捉していなくても撃てる'],
-  frenzy: ['敵を照準に入れて', '過熱せずに撃ち続けられる'],
+  barrage: ['', '捕捉しなくても撃てる'],
+  frenzy: ['狙いながら', '過熱せずに撃てる'],
   chrono: ['', 'まわりが遅くなる'],
 };
 /** 効果がなかったときに伝えるもの。ほかの ULT は、使えば必ず効くか、当たり方が見て分かる */
@@ -244,7 +244,7 @@ export class FlightScreen implements Screen {
     if (over && e.type !== 'boom' && e.type !== 'dying' && e.type !== 'down') return;
     switch (e.type) {
       case 'spawn':
-        if (d.def.target) this.say(`標的機は撃ってこない。${this.touch ? '右上のメニュー' : 'Esc'}で止めると、感度を変えられる`, 7);
+        if (d.def.target) this.say(`標的機は撃ってこない。${this.touch ? '右上の一時停止で' : 'Esc で止めると'}、感度を変えられる`, 7);
         else this.say(`${d.def.rank} ${d.def.name} 接近。すれ違ったら後ろへ回り込め`, 5);
         break;
       case 'hit':
@@ -336,7 +336,7 @@ export class FlightScreen implements Screen {
         }
         a.complete();
         this.lessonT = 0;
-        this.say(`${d.def.name}を撃墜。${this.touch ? '右上のメニューから帰投' : 'Enter で帰投'}`, 60);
+        this.say(`${d.def.name}を撃墜。${this.touch ? '右上の一時停止から帰投' : 'Enter で帰投'}`, 60);
         this.homeT = 9;
         break;
     }
@@ -352,7 +352,7 @@ export class FlightScreen implements Screen {
         break;
       case 'complete':
         app.audio.complete();
-        this.say(`コース完走 ${e.time.toFixed(2)}秒${e.par ? '、目標達成' : ''}　${this.touch ? '右上のメニューから帰投' : 'Enter で帰投'}、このまま飛び続けてもよし`, 60);
+        this.say(`コース完走 ${e.time.toFixed(2)}秒${e.par ? '、目標達成' : ''}　${this.touch ? '右上の一時停止から帰投' : 'Enter で帰投'}、このまま飛び続けてもよし`, 60);
         break;
       case 'mach':
         w.sonicBoom();
