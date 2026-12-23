@@ -240,13 +240,13 @@ export class JetModel {
 
   setLoadout(part: Partial<Loadout>) {
     const l: Loadout = { ...DEFAULT_LOADOUT, ...part };
-    const mat = liveryMaterials(l.livery);
+    const body = (partById(l.body).look?.body as BodyId) ?? 'std';
+    const mat = liveryMaterials(l.livery, this.parked ? STD_FRAME : AIRFRAMES[body]);
     if (this.parked) {
       this.parked.body.material = mat.body;
       this.parked.decal.material = mat.decal;
       return;
     }
-    const body = (partById(l.body).look?.body as BodyId) ?? 'std';
     const rig = (this.rigs[body] ??= new Rig(AIRFRAMES[body], this.flameMat));
     if (rig !== this.rig) {
       this.rig?.group.removeFromParent();
