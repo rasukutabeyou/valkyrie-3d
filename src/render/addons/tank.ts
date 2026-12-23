@@ -71,9 +71,9 @@ function coolant(f: Airframe): Addon[] {
   }];
 }
 
-/** 背水タンク: 腹に抱えた赤い非常用タンク。背中の後ろに、赤い起動用の小びんが付く */
+/** 背水タンク: 腹に抱えた赤い非常用タンク(腹の前のほうは、重機関砲が使う)。背中の後ろに、赤い起動用の小びんが付く */
 function last(f: Airframe): Addon[] {
-  const { belly: b, spine: s } = f.mounts, mid = (b.z0 + b.z1) / 2 + 0.4, y = b.y(mid) - 0.4, z0 = mid - 2.1, z1 = mid + 2.3, zb = s.z1 - 1.1, yb = s.y(zb + 0.5) + 0.06;
+  const { belly: b, spine: s } = f.mounts, z0 = b.z0 + (b.z1 - b.z0) * 0.42, z1 = z0 + 4.4, mid = z0 + 2.1, y = b.y(mid) - 0.4, zb = s.z1 - 1.1, yb = s.y(zb + 0.5) + 0.06;
   return [{
     geo: make(f, 'last', () => [
       lathe([[0, z0], [0.1, z0 + 0.1], [0.22, z0 + 0.4], [0.31, z0 + 0.9], [0.33, z0 + 1.4], [0.33, z0 + 1.62], [0.33, z0 + 1.84], [0.33, z0 + 3.0], [0.27, z0 + 3.6], [0.14, z0 + 4.15], [0.05, z1]], 22, (i) => (i === 5 ? K.white : i > 8 ? K.dark : DEEP_RED), 0, y, { capB: K.dark }),

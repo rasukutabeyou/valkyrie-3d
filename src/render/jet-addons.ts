@@ -1,6 +1,7 @@
 import type { Loadout } from '../data/parts';
 import type { Airframe } from './airframe';
 import { engineAddons } from './addons/engine';
+import { gunAddons } from './addons/gun';
 import { make, type Addon } from './addons/kit';
 import { tankAddons } from './addons/tank';
 import { wingAddons } from './addons/wing';
@@ -14,7 +15,7 @@ export { sweepAngle, type Addon } from './addons/kit';
  * (カナード、翼端の小翼、背部増槽、冷却器、推力偏向ノズルは機体の形に深く関わるため、airframe の側にある)
  */
 export function addonsFor(l: Loadout, f: Airframe): Addon[] {
-  const out: Addon[] = [...engineAddons(l.engine, f), ...wingAddons(l.wing, f), ...tankAddons(l.tank, f)];
+  const out: Addon[] = [...engineAddons(l.engine, f), ...wingAddons(l.wing, f), ...tankAddons(l.tank, f), ...gunAddons(l.gun, f)];
   f.mounts.pylons.forEach((p, i) => {
     const geo = make(f, `msl-std/${i}`, () => missile(p, 3.5, 0.09, 12, 1.15));
     const outer = p.x > f.hinges.sweep.pivot.x;

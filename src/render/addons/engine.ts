@@ -27,11 +27,12 @@ function booster(f: Airframe, color: number): Addon[] {
   return [
     { geo: make(f, 'booster', () => spots.flatMap(pod).flatMap(both)) },
     {
-      geo: make(f, `booster/fire/${color}`, () => spots.map(fire).flatMap(both), 60),
+      geo: powered(make(f, `booster/fire/${color}`, () => spots.map(fire).flatMap(both), 60)),
       move(o, s, dt) {
         held = s.burner > 0.5 ? held + dt : 0;
         const k = s.burner > 0.5 ? 0.42 + 0.9 * Math.exp(-held * 1.6) : 0;
         o.visible = k > 0;
+        power(o, 0.8);
         o.scale.z = k * (1 + 0.05 * Math.sin(held * 40));
         o.position.z = (at.z - 0.2) * (1 - o.scale.z);
       },

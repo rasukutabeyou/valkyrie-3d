@@ -1,4 +1,4 @@
-import { Matrix4, Quaternion, Vector3, type BufferAttribute, type BufferGeometry, type Mesh, type Object3D } from 'three';
+import { Color, Matrix4, Quaternion, Vector3, type BufferAttribute, type BufferGeometry, type Mesh, type Object3D } from 'three';
 import type { Airframe, Hinge, JetState, Mounts } from '../airframe';
 import { V, finish, foilAt, foilPoint, lathe, loft, merge, outward, rod, type Foil, type LoftOpts } from '../geo';
 import { K } from '../jet-materials';
@@ -71,7 +71,16 @@ export function powered(g: BufferGeometry) {
   g.morphAttributes.normal = [g.getAttribute('normal') as BufferAttribute];
   return g;
 }
+/** 砲身(K.hot)の、根元 z0 から砲口 z1 までの熱の回り方を、材質番号の小数部に書く */
+export function graded(g: BufferGeometry, z0: number, z1: number) {
+  const k = g.getAttribute('aKind'), p = g.getAttribute('position');
+  for (let i = 0; i < k.count; i++) if (k.getX(i) === K.hot) k.setX(i, K.hot + 0.4 * clamp((p.getZ(i) - z0) / (z1 - z0), 0, 1));
+  return g;
+}
 export const power = (o: Object3D, v: number) => { (o.children[0] as Mesh).morphTargetInfluences![0] = v; };
+
+/** 光らせる色は、鮮やかにしておく(淡い色のまま光らせると、白く飛ぶ) */
+export const vivid = (color: number) => { const c = new Color(color); return c.setHSL(c.getHSL({ h: 0, s: 0, l: 0 }).h, 1, 0.5).getHex(); };
 
 // ------------------------------------------------------------ 主翼
 

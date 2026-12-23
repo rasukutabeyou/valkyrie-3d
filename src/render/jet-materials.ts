@@ -350,16 +350,16 @@ const COLOR = /* glsl */ `
   }
   else if (kd == 23) {
     // 焼けた砲身。番号の小数部が砲口への近さで、熱は砲口から根元へ広がる
-    float h = clamp(vPower * 1.7 - 0.7 * (1.0 - (vKind - 23.0) * 2.5), 0.0, 1.0);
-    c = mix(vec3(0.1, 0.1, 0.105), mix(vec3(0.9, 0.06, 0.01), vec3(1.0, 0.42, 0.1), h * h), smoothstep(0.05, 0.5, h));
-    gRough = 0.38; gMetal = 0.7 * (1.0 - h); gGlow = 3.2 * h * h;
+    float h = clamp(vPower * 1.25 - 0.3 * (1.0 - (vKind - 23.0) * 2.5), 0.0, 1.0);
+    c = mix(vec3(0.1, 0.1, 0.105), mix(vec3(0.75, 0.018, 0.004), vec3(1.0, 0.24, 0.02), smoothstep(0.5, 1.0, h)), smoothstep(0.1, 0.45, h));
+    gRough = 0.38; gMetal = 0.7 * (1.0 - h); gGlow = 1.3 * h * h;
   }
   else if (kd == 24) { c = mix(vec3(0.36, 0.13, 0.85), vec3(0.62, 0.34, 1.0), vPower); gGlow = 0.6 + 0.75 * vPower + 0.15 * sin(uTime * 2.2 + P.z * 3.0); }
   else if (kd >= 64) {
     int v = kd - 64;
     c = vec3(float((v >> 10) & 31), float((v >> 5) & 31), float(v & 31)) / 31.0;
     c *= c; gRough = 0.42;
-    if (v >= 32768) gGlow = 0.85; else grime = 1.0 - 0.2 * gPanel.b;
+    if (v >= 32768) gGlow = 0.5 + vPower; else grime = 1.0 - 0.2 * gPanel.b;
   }
   else { c = vec3(0.4, 0.42, 0.43); gRough = 0.45; gMetal = 0.1; grime = 1.0 - 0.25 * gPanel.b; }
   c *= grime * (1.0 - 0.5 * lines);
