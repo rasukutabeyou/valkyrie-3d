@@ -138,11 +138,13 @@ export class Hud {
     // --- 速度と高度 ---
     // 空中戦を横向きのスマホで遊ぶときは、左右の端を操作に使うので、照準の両脇に寄せる
     const wide = small && w > h && !!s.duel;
-    const cy = wide ? h * 0.38 : small ? h * 0.36 : h * 0.5, sx = wide ? w * 0.5 - 210 : small ? 14 : Math.max(30, w * 0.5 - 440 * u), ax = w - sx;
+    const cy = wide ? Math.max(h * 0.38, 124) : small ? h * 0.36 : h * 0.5, sx = wide ? w * 0.5 - 210 : small ? 14 : Math.max(30, w * 0.5 - 440 * u);
+    // ブラウザの枠で高さが足りないときは、右のボタンが照準の脇まで来るので、高度は右上のボタンの下に出す
+    const low = wide && h < 350, ax = low ? w - 14 : w - sx, ay = low ? 76 : cy;
     this.text(String(kt), sx, cy, 46 * u, 'left', MAIN, 700);
     this.text('kt', sx + (String(kt).length * 20 + 6) * u, cy + 8 * u, 16 * u, 'left', DIM);
-    this.text(ft.toLocaleString('en-US'), ax, cy, 46 * u, 'right', info.warn ? WARN : MAIN, 700);
-    this.text('ft', ax, cy + 32 * u, 16 * u, 'right', DIM);
+    this.text(ft.toLocaleString('en-US'), low ? ax - 18 : ax, ay, (low ? 36 : 46) * u, 'right', info.warn ? WARN : MAIN, 700);
+    this.text('ft', ax, low ? ay + 5 : ay + 32 * u, 16 * u, 'right', DIM);
     this.text(`M ${(c.speed / MACH).toFixed(2)}`, sx, cy - 34 * u, 20 * u, 'left', c.speed > MACH ? MARK : DIM);
     this.text(`${c.g.toFixed(1)} G`, sx, cy + 36 * u, 20 * u, 'left', c.g > 8.5 ? WARN : MAIN);
 
@@ -173,6 +175,7 @@ export class Hud {
 
     const co = s.course;
     const tx = small ? 14 : 30, ty = small ? 24 : 36;
+    this.pads = info.touch && w < h ? { top: 290, left: 122, right: 194 } : null;
     if (s.duel) this.drawDuel(s, s.duel, cam, { ...info, u, small, wide, tx, ty, nose });
     // --- コース ---
     if (co.gates.length) {
@@ -211,11 +214,15 @@ export class Hud {
     if (info.warn && Math.floor(info.time * 5) % 2 === 0) this.tag('引き起こせ', w / 2, h * 0.68, 32 * u, WARN);
   }
 
+  /** 縦向きのスマホで、操作ボタンが占める下の高さと、その左右の幅(px)。矢印を重ねないために使う */
+  private pads: { top: number; left: number; right: number } | null = null;
+
   /** 画面の外にあるものの方向を矢印で示す */
   private arrow(p: { vx: number; vy: number }, label: string, color: string, u: number, k = 0.36) {
     const g = this.g, { w, h } = this;
     const a = Math.atan2(-p.vy, p.vx);
-    const R = Math.min(w, h) * k, x = w / 2 + Math.cos(a) * R, y = h / 2 + Math.sin(a) * R;
+    const R = Math.min(w, h) * k, y = h / 2 + Math.sin(a) * R, pad = this.pads && y > h - this.pads.top ? this.pads : null;
+    const x = clamp(w / 2 + Math.cos(a) * R, pad?.left ?? 0, w - (pad?.right ?? 0));
     g.save();
     g.translate(x, y);
     g.rotate(a);
@@ -298,28 +305,36 @@ export class Hud {
     while (this.hurts.length && this.hurts[0].t <= 0) this.hurts.shift();
   }
 
+  /** 武器の残り。右下にまとめる */
+  private weapons(d: Duel, x: number, y: number, u: number) {
+    const me = d.player;
+    this.text(`${me.overheated ? '冷却中' : '機銃'}   [J]`, x, y, 17 * u, 'right', me.overheated ? WARN : MAIN);
+    this.bar(x - 176 * u, y - 4 * u, 72 * u, 7 * u, me.heat, me.heat > 0.75 || me.overheated ? WARN : '#ffb648');
+    this.text(`ミサイル ×${me.missiles}   [K]`, x, y + 26 * u, 17 * u, 'right', me.missiles ? MAIN : DIM);
+    // 使ったぶんの補充の進み
+    if (d.reloading > 0) this.bar(x - 176 * u, y + 38 * u, 176 * u, 3 * u, d.reloading, DIM);
+    this.text(`フレア ×${me.flares}   [F]`, x, y + 56 * u, 17 * u, 'right', me.flares ? MAIN : DIM);
+  }
+
   private drawDuel(s: FlightSession, d: Duel, cam: PerspectiveCamera, o: { touch: boolean; time: number; u: number; small: boolean; wide: boolean; tx: number; ty: number; nose: { x: number; y: number; behind: boolean } }) {
     const { u, small, tx, ty } = o, { w, h } = this, g = this.g;
     const me = d.player, foe = d.enemy, blink = Math.floor(o.time * 8) % 2 === 0;
 
-    this.text(`${d.def.name}  ${d.def.rank}`, tx, ty, 19 * u, 'left', MAIN);
-    this.text(`${Math.floor(d.time / 60)}:${(d.time % 60).toFixed(1).padStart(4, '0')}`, tx, ty + 31 * u, 34 * u, 'left', MAIN, 700);
+    // 横向きのスマホでは、すぐ下に ULT のボタンが来るので、名前と時間を1行に収める
+    const clock = `${Math.floor(d.time / 60)}:${(d.time % 60).toFixed(1).padStart(4, '0')}`;
+    this.text(o.wide ? d.def.name : `${d.def.name}  ${d.def.rank}`, tx, ty, 19 * u, 'left', MAIN);
+    if (o.wide) this.text(clock, tx + 184 * u, ty, 27 * u, 'right', MAIN, 700);
+    else this.text(clock, tx, ty + 31 * u, 34 * u, 'left', MAIN, 700);
 
     // --- 自機の耐久 ---
-    const hy = ty + 58 * u, hp = me.hp / me.maxHp;
+    const hy = ty + (o.wide ? 26 : 58) * u, hp = me.hp / me.maxHp;
     this.text('機体', tx, hy + 4 * u, 15 * u, 'left', DIM);
     this.bar(tx + 36 * u, hy, 118 * u, 8 * u, hp, hp < 0.35 ? WARN : MAIN);
     this.text(String(Math.ceil(me.hp)), tx + 162 * u, hy + 4 * u, 17 * u, 'left', hp < 0.35 ? WARN : MAIN);
 
     // --- 武器 ---
-    const rx = w - tx, wy = o.touch ? 92 : h - 146 * u, key = (k: string) => (o.touch ? '' : `   [${k}]`);
-    const cool = me.overheated ? '冷却中' : '機銃';
-    this.text(`${cool}${key('J')}`, rx, wy, 17 * u, 'right', me.overheated ? WARN : MAIN);
-    this.bar(rx - (o.touch ? 128 : 176) * u, wy - 4 * u, 72 * u, 7 * u, me.heat, me.heat > 0.75 || me.overheated ? WARN : '#ffb648');
-    this.text(`ミサイル ×${me.missiles}${key('K')}`, rx, wy + 26 * u, 17 * u, 'right', me.missiles ? MAIN : DIM);
-    // 使ったぶんの補充の進み
-    if (d.reloading > 0) this.bar(rx - (o.touch ? 128 : 176) * u, wy + 38 * u, (o.touch ? 128 : 176) * u, 3 * u, d.reloading, DIM);
-    this.text(`フレア ×${me.flares}${key('F')}`, rx, wy + 56 * u, 17 * u, 'right', me.flares ? MAIN : DIM);
+    // スマホでは、残りの数をボタンの上に出す(touch.ts)
+    if (!o.touch) this.weapons(d, w - tx, h - 146 * u, u);
 
     // --- レーダー(機首が上) ---
     const R = (small ? 44 : 64) * u;

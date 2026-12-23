@@ -1,6 +1,7 @@
 import type { App } from '../app/app';
 import type { Action } from '../app/input';
 import type { Screen } from '../app/screen';
+import { partById } from '../data/parts';
 import { save } from '../data/save';
 import type { Duel, DuelEvent } from '../sim/duel';
 import { DODGE } from '../sim/fighter';
@@ -19,6 +20,7 @@ export class FlightScreen implements Screen {
   private readonly msg = h('div', { class: 'flight-msg', attrs: { role: 'status' } });
   private readonly pause: HTMLElement;
   private readonly touch = matchMedia('(pointer: coarse)').matches;
+  private readonly pad: ReturnType<typeof touchControls> | null;
   private s!: FlightSession;
   private paused = false;
   private ended = 0;
@@ -48,7 +50,9 @@ export class FlightScreen implements Screen {
         btn('精算せず戦闘準備へ戻る', () => { app.audio.back(); app.session = null; void app.go('sortie'); })),
       // 感度は、飛びながら試して決めるものなので、ここでも変えられるようにする
       h('div', {}, h('h2', { text: '感度と照準' }), ...aimRows(app, save.data.lastMission === 'duel'))));
-    this.el = h('div', { class: `screen flight${this.touch ? ' touching' : ''}` }, this.hud.el, this.msg, this.touch ? touchControls(app.input, save.data.lastMission === 'duel') : null, this.pause);
+    const { gun, missile, ult } = save.data.loadout, duel = save.data.lastMission === 'duel';
+    this.pad = this.touch ? touchControls(app.input, duel ? { gun: partById(gun).name, missile: partById(missile).name, ult: partById(ult).name } : null) : null;
+    this.el = h('div', { class: `screen flight${this.touch ? ' touching' : ''}` }, this.hud.el, this.msg, this.pad?.el, this.pause);
     // マウスで撃つ。メニューの上では反応させない。
     // 1つ押したまま2つ目を押すと、pointerdown ではなく pointermove で届く(button が -1 以外になる)
     // マウスを固定している間は、出来事がこの画面ではなく固定した要素に届くので、文書全体で受ける
@@ -270,6 +274,7 @@ export class FlightScreen implements Screen {
         w.explode(s.craft.pos, e.what === 'sea');
         this.say({ sea: '海面に接触', land: '地形に接触', ship: '空母に接触', shot: '機体を撃墜された' }[e.what], 5);
         this.ended = 0.001;
+        this.el.classList.add('over');
         break;
     }
   }
@@ -298,6 +303,7 @@ export class FlightScreen implements Screen {
       w.syncSession(s, dt);
       if (s.duel) {
         w.syncDuel(s.duel, dt);
+        this.pad?.sync?.(s.duel);
         this.duelSound(dt);
       }
       if (!this.ended) {

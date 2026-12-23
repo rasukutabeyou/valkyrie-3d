@@ -29,22 +29,55 @@
 
 .touch { position: absolute; inset: 0; pointer-events: none; user-select: none; -webkit-user-select: none; }
 .touch > * { pointer-events: auto; position: absolute; }
+/* 墜ちたあとは、操作できるものを残さない */
+.flight.over .touch { visibility: hidden; }
 .stick { left: max(18px, env(safe-area-inset-left)); bottom: max(22px, env(safe-area-inset-bottom)); width: 148px; height: 148px; border-radius: 50%; background: rgba(18, 24, 29, .3); box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .5); touch-action: none; display: grid; place-items: center; }
 .stick i { width: 60px; height: 60px; border-radius: 50%; background: rgba(255, 255, 255, .85); }
+/* 縁を少し外した指も、上の ULT ではなく操縦桿が受ける */
+.stick::after { content: ''; position: absolute; inset: -12px; border-radius: 50%; }
 .pads { right: max(14px, env(safe-area-inset-right)); bottom: max(22px, env(safe-area-inset-bottom)); display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .pads.duel button:last-child { grid-column: 1 / -1; }
 .touch button { min-width: 76px; min-height: 52px; padding: 6px 10px; text-align: center; font-size: 14px; font-weight: 700; color: #fff; background: rgba(18, 24, 29, .5); touch-action: none; }
 .touch button.on, .touch button:active { background: var(--yellow); color: var(--ink); }
+/* 上に名前、下に残りの数。撃ちどきのミサイルは黄色い枠が付く */
+.touch .stock { display: grid; place-content: center; justify-items: center; gap: 3px; padding: 4px; white-space: nowrap; }
+.stock b { font-size: 11.5px; line-height: 1.2; }
+.stock span { font: 700 18px/1 var(--num); }
+.touch .stock.hot { box-shadow: inset 0 0 0 3px var(--yellow); }
+.touch .stock.out { color: rgba(255, 255, 255, .5); }
+
+/* ULT。まわりの輪がたまり具合で、押しどきになると全体が黄色になる。発動中は残りの秒数が出る */
+.touch .ult { --k: 0; --ring: #e6fff0; left: max(18px, env(safe-area-inset-left)); bottom: calc(max(22px, env(safe-area-inset-bottom)) + 164px); width: 84px; height: 84px; padding: 0; border-radius: 50%; display: grid; place-content: center; justify-items: center; gap: 4px; color: rgba(255, 255, 255, .85); white-space: nowrap; }
+.ult::before { content: ''; position: absolute; inset: 0; border-radius: 50%; background: conic-gradient(var(--ring) calc(var(--k) * 1turn), rgba(255, 255, 255, .25) 0); -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 7px), #000 calc(100% - 6px)); mask: radial-gradient(farthest-side, transparent calc(100% - 7px), #000 calc(100% - 6px)); }
+.ult span { font: 600 13px/1 var(--num); }
+.ult b { font-size: 14px; line-height: 1.1; }
+.touch .ult:active { background: rgba(255, 255, 255, .35); color: #fff; }
+.touch .ult[data-state="far"], .touch .ult[data-state="busy"] { --ring: var(--yellow); color: #fff; }
+.touch .ult[data-state="busy"] span { font-size: 32px; font-weight: 700; }
+.touch .ult[data-state="busy"] b { font-size: 12px; }
+.touch .ult[data-state="ready"] { --ring: var(--ink); background: var(--yellow); color: var(--ink); animation: ult-pop .4s ease-out; }
+.ult[data-state="ready"]::after { content: ''; position: absolute; inset: 0; border-radius: 50%; box-shadow: 0 0 0 4px var(--yellow); animation: ult-call 1.4s ease-out 3 both; }
+@keyframes ult-pop { 35% { transform: scale(1.14); } }
+@keyframes ult-call { from { opacity: .9; } to { opacity: 0; transform: scale(1.4); } }
+
 .touch .top { top: max(12px, env(safe-area-inset-top)); right: max(12px, env(safe-area-inset-right)); display: flex; gap: 8px; }
 .touch .top button { min-height: 44px; }
 
 @media (max-width: 760px) {
   .flight-msg { bottom: 200px; font-size: 14px; }
-  .touching .flight-msg { bottom: 268px; }
   .touch .pads button { min-width: 70px; }
+}
+/* 縦向きのスマホ: 照準と自機を隠さないよう、右上の空いた所にお知らせを出す */
+@media (max-width: 760px) and (orientation: portrait) {
+  .touching .flight-msg { left: auto; right: 12px; top: 88px; bottom: auto; transform: none; max-width: calc(100vw - 112px); padding: 7px 14px; }
 }
 /* 横向きのスマホ: 操縦桿とボタンの間に、お知らせを出す */
 @media (max-height: 480px) and (orientation: landscape) {
   .pads.duel { grid-template-columns: repeat(3, 1fr); }
   .touching .flight-msg { left: calc(50vw - 46px); bottom: 14px; max-width: calc(100vw - 452px); padding: 6px 12px; font-size: 13px; }
+}
+/* ブラウザの枠で高さが足りないとき: ULT を操縦桿の右へ下ろす */
+@media (max-height: 329px) and (orientation: landscape) {
+  .touch .ult { left: calc(max(18px, env(safe-area-inset-left)) + 160px); bottom: max(22px, env(safe-area-inset-bottom)); }
+  .touching .flight-msg { left: calc(50vw - 1px); max-width: calc(100vw - 542px); }
 }
