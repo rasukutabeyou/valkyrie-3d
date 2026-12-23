@@ -1,0 +1,63 @@
+import type { App } from '../app/app';
+import type { Screen } from '../app/screen';
+import { save } from '../data/save';
+import { opponentById } from '../data/opponents';
+import { stageById } from '../data/stages';
+import { fmt, fmtTime, h, panelScreen } from '../ui/dom';
+import { OverviewBackdrop } from './backdrop';
+
+export class ResultScreen implements Screen {
+  readonly view = 'world' as const;
+  readonly inset = true;
+  readonly el: HTMLElement;
+  private readonly bg: OverviewBackdrop;
+
+  constructor(private readonly app: App) {
+    this.bg = new OverviewBackdrop(app);
+    const r = app.result;
+    if (!r) {
+      this.el = panelScreen(app, 'sortie/result', { body: [h('p', { text: 'まだ飛行の結果がありません。' })] }).el;
+      return;
+    }
+    const s = stageById(r.stageId);
+    const fact = (k: string, v: string) => [h('dt', { text: k }), h('dd', { class: 'num', text: v })];
+    const d = r.duel, foe = d ? opponentById(d.opponentId) : null, won = d?.outcome === 'win';
+    const head = d
+      ? [
+        h('p', { class: `verdict ${won ? 'good' : d.outcome === 'lose' ? 'bad' : ''}` },
+          h('b', { text: { win: '撃墜', trade: '相打ち', lose: r.cause === 'shot' ? '被撃墜' : '墜落', left: foe!.target ? '訓練を終了' : '戦闘を離脱' }[d.outcome] }), h('span', { text: `${foe!.name}(${foe!.rank})` })),
+        won ? h('p', { class: 'time' }, h('span', { class: 'num', text: fmtTime(d.time) }), h('em', { text: r.newBest ? '最短記録' : '' })) : null,
+        h('dl', { class: 'facts' },
+          ...(won ? fact('決め手', { gun: '機銃', missile: 'ミサイル', ground: '敵が墜落', crash: '空中接触' }[d.by]) : []),
+          ...(r.cause && r.cause !== 'shot' ? fact(won ? '帰投中の墜落' : '墜落の原因', { sea: '海面に接触', land: '地形に接触', ship: '空母に接触' }[r.cause]) : []),
+          ...(won || d.outcome === 'trade' ? [] : fact('敵に残った耐久', `${Math.ceil(d.foeHp * 100)}%`)),
+          ...(r.crashed ? [] : fact('自機に残った耐久', `${Math.ceil(d.hp * 100)}%`)),
+          ...fact('機銃の命中率', `${Math.round(d.accuracy * 100)}%`),
+          ...fact('最高速度', `${Math.round(r.topSpeed * 1.944)} kt`)),
+      ]
+      : [
+        h('p', { class: `verdict ${r.crashed ? 'bad' : r.completed ? 'good' : ''}` },
+          h('b', { text: r.completed ? 'コース完走' : r.crashed ? '機体を喪失' : '途中で帰投' }), h('span', { text: s.name })),
+        r.completed ? h('p', { class: 'time' }, h('span', { class: 'num', text: fmtTime(r.time) }), h('em', { text: r.newBest ? '自己ベスト更新' : r.time <= s.par ? '目標達成' : `目標まで ${(r.time - s.par).toFixed(1)}秒` })) : null,
+        h('dl', { class: 'facts' },
+          ...fact('ゲート', `${r.gates} / ${r.gateCount}`),
+          ...fact('中央通過', `${r.centers}`),
+          ...fact('最高速度', `${Math.round(r.topSpeed * 1.944)} kt`)),
+      ];
+    this.el = panelScreen(app, 'sortie/result', {
+      body: [
+        ...head,
+        h('h2', { text: '報酬' }),
+        h('ul', { class: 'ledger' },
+          ...r.lines.map((l) => h('li', {}, h('span', { text: l.label }), h('b', { class: 'num', text: `${l.value < 0 ? '−' : ''}${fmt(Math.abs(l.value))}` }))),
+          h('li', { class: 'sum' }, h('span', { text: '合計' }), h('b', { class: 'num', text: `${fmt(r.total)} Cr` }))),
+      ],
+      footer: [
+        h('button', { class: 'btn quiet', text: '格納庫へ', onclick: () => { app.audio.confirm(); void app.go('hangar'); } }),
+        h('button', { class: 'btn go', text: 'もう一度出撃', attrs: { 'data-autofocus': '' }, onclick: () => { app.audio.confirm(); void app.go('sortie/launch'); } }),
+      ],
+    }).el;
+  }
+  prepare() { this.bg.prepare(stageById(this.app.result?.stageId ?? save.data.lastStage)); }
+  update(dt: number) { this.bg.update(dt); }
+}

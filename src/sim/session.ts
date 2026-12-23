@@ -1,0 +1,356 @@
+import { Quaternion, Vector3 } from 'three';
+import type { FlightSpec } from '../data/parts';
+import type { OpponentDef } from '../data/opponents';
+import type { StageDef } from '../data/stages';
+import type { SupplyId } from '../data/supplies';
+import { aimLevel } from './aim';
+import { Aircraft, MACH, neutralInput, type ControlInput } from './aircraft';
+import { Course } from './course';
+import { Duel, type DuelEvent } from './duel';
+import { clamp, smoothstep } from './noise';
+import { Pointer } from './pointer';
+import { Terrain } from './terrain';
+
+export const DECK_Y = 20;
+export const GEAR_H = 2.35;
+/** カタパルトの始点と終点。空母は原点で北(-Z)を向く */
+export const CAT_X = 9;
+export const CAT_START = -48;
+export const CAT_END = -150;
+const CAT_SPEED = 135;
+const STEP = 1 / 120;
+const NONE = { x: 0, y: 0 };
+
+export type Phase = 'ready' | 'stroke' | 'climb' | 'flight' | 'crashed' | 'ended';
+
+export type CrashCause = 'sea' | 'land' | 'ship' | 'shot';
+
+export type SessionEvent =
+  | { type: 'launch' }
+  | { type: 'airborne' }
+  | { type: 'control' }
+  | { type: 'gate'; index: number; center: boolean; reward: number }
+  | { type: 'complete'; time: number; par: boolean }
+  | { type: 'crash'; what: CrashCause }
+  | { type: 'duel'; e: DuelEvent }
+  | { type: 'supply'; id: SupplyId }
+  | { type: 'mach' };
+
+export interface FlightResult {
+  stageId: string;
+  completed: boolean;
+  crashed: boolean;
+  time: number;
+  gates: number;
+  gateCount: number;
+  centers: number;
+  topSpeed: number;
+  lines: { label: string; value: number }[];
+  total: number;
+  newBest: boolean;
+  /** 墜落の原因。墜落していなければ null */
+  cause: CrashCause | null;
+  /** hp と foeHp は残った耐久 0..1 */
+  duel?: { opponentId: string; outcome: 'win' | 'lose' | 'trade' | 'left'; by: Duel['by']; time: number; accuracy: number; hp: number; foeHp: number };
+}
+
+/** 操縦と照準の好み。ゲーム設定から渡す */
+export interface Handling {
+  assist: boolean;
+  sensitivity: number;
+  /** 照準の補助の強さ(AIM_LEVELS の level) */
+  aimAssist?: number;
+  /** 敵を狙っているときの操作の強さ 0..1 */
+  aimSens?: number;
+}
+
+/** 1回の出撃。描画・音・画面を知らず、起きたことは events で返す。 */
+export class FlightSession {
+  readonly craft: Aircraft;
+  readonly terrain: Terrain;
+  /** 空中戦ではゲートのない空のコースになる */
+  readonly course: Course;
+  readonly duel: Duel | null = null;
+  /** マウスで指した向き */
+  readonly pointer = new Pointer();
+  phase: Phase = 'ready';
+  phaseTime = 0;
+  topSpeed = 0;
+  gateReward = 0;
+  smokeTime = 0;
+  /** 描画補間用: 直前ステップの状態 */
+  readonly prevPos = new Vector3();
+  private readonly prevQuat = new Quaternion();
+  /** 固定ステップの端数を補間した、表示用の位置と向き。カメラもこれを使う(使わないと細かく震える) */
+  readonly viewPos = new Vector3();
+  readonly viewQuat = new Quaternion();
+  private supersonic = false;
+  private readonly look = new Vector3();
+  private readonly duelOut: DuelEvent[] = [];
+  private acc = 0;
+  private cause: CrashCause | null = null;
+  /** 押した瞬間だけの操作。計算が1歩進むまで取っておく */
+  private once = { barrel: 0, missile: false, flare: false };
+  private readonly moved = { x: 0, y: 0 };
+  private handoff = false;
+
+  constructor(readonly stage: StageDef, spec: FlightSpec, opts: Handling, public supplies: Record<SupplyId, number>, opponent: OpponentDef | null = null, seed?: number) {
+    this.craft = new Aircraft(spec);
+    this.terrain = new Terrain(stage.islands, stage.seed);
+    this.course = new Course(opponent ? [] : stage.gates, stage.gateRadius);
+    if (opponent) this.duel = new Duel(opponent, this.craft, this.terrain, opts.aimAssist ?? 0, seed);
+    this.tune(opts);
+    this.craft.place(new Vector3(CAT_X, DECK_Y + GEAR_H, CAT_START), 0, 0, 0);
+    this.settle();
+  }
+
+  /** 操縦と照準の設定を反映する。飛行中に変えてもよい */
+  tune(o: Handling) {
+    this.craft.assist = o.assist;
+    this.craft.sensitivity = o.sensitivity;
+    if (!this.duel) return;
+    this.duel.aim.kind = aimLevel(o.aimAssist ?? 0);
+    this.duel.aim.sens = o.aimSens ?? 0.4;
+  }
+
+  private settle() {
+    this.prevPos.copy(this.craft.pos);
+    this.prevQuat.copy(this.craft.quat);
+    this.viewPos.copy(this.craft.pos);
+    this.viewQuat.copy(this.craft.quat);
+  }
+
+  /** 発艦を飛ばして空中から始める */
+  skipLaunch() {
+    this.craft.place(new Vector3(0, this.duel ? 560 : 170, -600), 0, 0.08, 300);
+    this.settle();
+    this.setPhase('flight');
+  }
+
+  launch(): SessionEvent[] {
+    if (this.phase !== 'ready') return [];
+    this.setPhase('stroke');
+    return [{ type: 'launch' }];
+  }
+
+  useSupply(id: SupplyId): SessionEvent[] {
+    if (this.phase !== 'flight' || this.supplies[id] <= 0) return [];
+    if (id === 'smoke') {
+      if (this.smokeTime > 0) return [];
+      this.smokeTime = 10;
+    } else {
+      if (this.craft.ab > 0.95) return [];
+      this.craft.ab = 1;
+    }
+    this.supplies[id]--;
+    return [{ type: 'supply', id }];
+  }
+
+  update(input: ControlInput, dt: number): SessionEvent[] {
+    const out: SessionEvent[] = [];
+    this.acc = Math.min(this.acc + dt, 0.1);
+    // 120Hz を超える画面では、計算が1歩も進まないコマがある。そこで押された操作を捨てない
+    const once = this.once;
+    if (input.barrel) once.barrel = input.barrel;
+    once.missile ||= input.missile;
+    once.flare ||= input.flare;
+    // マウスの動きは、このコマで進む歩数に均等に割る。1歩も進まないコマのぶんは持ち越す
+    if (input.look) {
+      this.moved.x += input.look.x;
+      this.moved.y += input.look.y;
+    } else this.moved.x = this.moved.y = 0;
+    const steps = Math.floor(this.acc / STEP + 1e-9), look = input.look && { x: this.moved.x / (steps || 1), y: this.moved.y / (steps || 1) };
+    if (steps) this.moved.x = this.moved.y = 0;
+    for (let i = 0; i < steps; i++) {
+      this.acc -= STEP;
+      this.step({ ...input, ...once, look }, out);
+      once.barrel = 0;
+      once.missile = once.flare = false;
+      // 操縦が渡ったところで区切る。敵の出現は、飛行画面に切り替わったあとの更新で起こす
+      if (this.handoff) {
+        this.handoff = false;
+        break;
+      }
+    }
+    const k = this.acc / STEP;
+    this.viewPos.lerpVectors(this.prevPos, this.craft.pos, k);
+    this.viewQuat.slerpQuaternions(this.prevQuat, this.craft.quat, k);
+    this.duel?.interpolate(k);
+    return out;
+  }
+
+  private setPhase(p: Phase) {
+    this.phase = p;
+    this.phaseTime = 0;
+  }
+
+  private step(input: ControlInput, out: SessionEvent[]) {
+    const c = this.craft;
+    this.phaseTime += STEP;
+    this.prevPos.copy(c.pos);
+    this.prevQuat.copy(c.quat);
+    if (this.smokeTime > 0) this.smokeTime -= STEP;
+
+    switch (this.phase) {
+      case 'stroke': {
+        const len = CAT_START - CAT_END;
+        const a = (CAT_SPEED * CAT_SPEED) / (2 * len);
+        c.speed = Math.min(CAT_SPEED, a * this.phaseTime);
+        c.boosting = true;
+        c.vel.set(0, 0, -c.speed);
+        c.pos.z -= c.speed * STEP;
+        if (c.pos.z <= CAT_END) {
+          this.setPhase('climb');
+          out.push({ type: 'airborne' });
+        }
+        return;
+      }
+      case 'climb': {
+        // 発艦直後の数秒は自動で上昇する
+        const auto = neutralInput();
+        auto.boost = true;
+        const secs = this.duel ? 3.9 : 2;
+        if (this.duel) {
+          // 空中戦では、島や岩柱より高いところまで一気に上がる。最後は機首を戻し、水平線と敵が見える姿勢で渡す
+          const want = 0.72 * (1 - smoothstep(1.7, 3.3, this.phaseTime)) + 0.06;
+          auto.pitch = clamp((want - c.pitch) * 2.6, -0.7, 0.8);
+        } else auto.pitch = c.pitch < 0.24 ? 0.55 : 0.06;
+        const assist = c.assist;
+        c.assist = true;
+        c.step(auto, STEP);
+        c.assist = assist;
+        c.ab = 1;
+        if (this.phaseTime > secs) {
+          this.setPhase('flight');
+          this.handoff = true;
+          out.push({ type: 'control' });
+          return;
+        }
+        break;
+      }
+      case 'flight': {
+        this.look.copy(c.pos).addScaledVector(c.vel, 0.7);
+        const near = this.terrain.heightAt(c.pos.x + c.vel.x * 0.3, c.pos.z + c.vel.z * 0.3);
+        const { x, y } = input.look ?? NONE, mouse = this.pointer.engage(c, input, x, y, STEP) ? this.pointer : null;
+        const aim = this.duel?.assist(input, STEP, mouse) ?? null;
+        const steer = mouse?.update(c, aim, x, y, STEP) ?? null;
+        c.step(input, STEP, Math.max(near, this.terrain.heightAt(this.look.x, this.look.z)), mouse ? null : aim, steer);
+        if (c.assist && c.pos.y < 6 && this.terrain.heightAt(c.pos.x, c.pos.z) < 0) c.pos.y = 6;
+        break;
+      }
+      default:
+        // 自機が墜ちたあとも、敵と弾は動き続ける
+        this.runDuel(neutralInput(), out);
+        return;
+    }
+
+    this.topSpeed = Math.max(this.topSpeed, c.speed);
+    // 音速を超えた瞬間。境目で何度も鳴らないよう、解除には余裕を持たせる
+    if (!this.supersonic && c.speed > MACH * 1.02) {
+      this.supersonic = true;
+      out.push({ type: 'mach' });
+    } else if (this.supersonic && c.speed < MACH * 0.93) this.supersonic = false;
+
+    if (this.phase === 'flight') this.runDuel(input, out);
+    const what = this.duel && !this.duel.player.alive ? 'shot' : this.hitTest();
+    if (what) {
+      this.cause = what;
+      this.duel?.lostPlayer();
+      this.setPhase('crashed');
+      out.push({ type: 'crash', what });
+      return;
+    }
+    for (const e of this.course.update(this.prevPos, c.pos, STEP)) {
+      if (e.type === 'pass') {
+        const reward = Math.round((40 + (e.center ? 20 : 0)) * (this.smokeTime > 0 ? 1.2 : 1));
+        this.gateReward += reward;
+        out.push({ type: 'gate', index: e.index, center: e.center, reward });
+      } else {
+        out.push({ type: 'complete', time: e.time, par: e.time <= this.stage.par });
+      }
+    }
+  }
+
+  private runDuel(input: ControlInput, out: SessionEvent[]) {
+    const d = this.duel;
+    if (!d) return;
+    if (!d.active) {
+      if (this.phase !== 'flight') return;
+      d.spawn(this.duelOut);
+    }
+    d.step(input, this.prevPos, STEP, this.duelOut);
+    for (const e of this.duelOut) out.push({ type: 'duel', e });
+    this.duelOut.length = 0;
+  }
+
+  private hitTest(): 'sea' | 'land' | 'ship' | null {
+    const p = this.craft.pos;
+    if (p.y < 1.5) return 'sea';
+    if (this.terrain.heightAt(p.x, p.z) > p.y - 1.5) return 'land';
+    if (Math.abs(p.x) < 36 && Math.abs(p.z) < 160 && p.y < DECK_Y + 1 && this.phase === 'flight') return 'ship';
+    if (p.x > 22 && p.x < 36 && p.z > 5 && p.z < 62 && p.y < DECK_Y + 34) return 'ship';
+    return null;
+  }
+
+  finish(prevBest: number | null): FlightResult {
+    const crashed = this.phase === 'crashed';
+    this.phase = 'ended';
+    const c = this.course;
+    if (this.duel) return this.finishDuel(this.duel, crashed, prevBest);
+    const lines: { label: string; value: number }[] = [{ label: 'ゲート通過', value: this.gateReward }];
+    if (c.completed) {
+      lines.push({ label: 'コース完走', value: this.stage.reward });
+      if (c.time <= this.stage.par) lines.push({ label: '目標タイム達成', value: Math.round(this.stage.reward * 0.5) });
+    }
+    const sum = lines.reduce((a, l) => a + l.value, 0);
+    if (crashed && sum > 0) lines.push({ label: '機体回収費', value: -Math.round(sum * 0.5) });
+    return {
+      stageId: this.stage.id,
+      completed: c.completed,
+      crashed,
+      time: c.time,
+      gates: c.next,
+      gateCount: c.gates.length,
+      centers: c.centers,
+      topSpeed: this.topSpeed,
+      lines,
+      total: lines.reduce((a, l) => a + l.value, 0),
+      newBest: c.completed && (prevBest === null || c.time < prevBest),
+      cause: this.cause,
+    };
+  }
+
+  private finishDuel(d: Duel, crashed: boolean, prevBest: number | null): FlightResult {
+    // 勝敗は先に墜ちたほうで決まる。自機が先でも、撃った弾が相手を落とせば相打ち
+    const outcome = d.outcome === 'win' ? 'win' : d.outcome === 'lose' ? (d.enemy.alive ? 'lose' : 'trade') : 'left';
+    const won = outcome === 'win';
+    const lines: { label: string; value: number }[] = [];
+    if (d.def.target) lines.push({ label: '射撃訓練(報酬なし)', value: 0 });
+    else if (won) {
+      lines.push({ label: `${d.def.name}を撃墜`, value: d.def.reward });
+      if (d.by === 'gun') lines.push({ label: '機銃でとどめ', value: Math.round(d.def.reward * 0.2) });
+      if (d.taken === 0) lines.push({ label: '無傷', value: Math.round(d.def.reward * 0.3) });
+      if (crashed) lines.push({ label: '機体回収費', value: -Math.round(d.def.reward * 0.2) });
+    } else if (outcome === 'trade') {
+      lines.push({ label: `相打ちで${d.def.name}を撃墜`, value: Math.round(d.def.reward * 0.5) });
+    } else {
+      const dealt = 1 - d.enemy.hp / d.enemy.maxHp;
+      lines.push({ label: '戦闘記録の提出', value: Math.round(d.def.reward * 0.25 * dealt) });
+    }
+    return {
+      stageId: this.stage.id,
+      completed: won,
+      crashed,
+      time: d.time,
+      gates: 0,
+      gateCount: 0,
+      centers: 0,
+      topSpeed: this.topSpeed,
+      lines,
+      total: lines.reduce((a, l) => a + l.value, 0),
+      newBest: won && !d.def.target && (prevBest === null || d.time < prevBest),
+      cause: this.cause,
+      duel: { opponentId: d.def.id, outcome, by: d.by, time: d.time, accuracy: d.shots ? d.hits / d.shots : 0, hp: d.player.hp / d.player.maxHp, foeHp: d.enemy.hp / d.enemy.maxHp },
+    };
+  }
+}

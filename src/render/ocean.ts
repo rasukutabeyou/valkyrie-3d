@@ -1,0 +1,230 @@
+import { BufferAttribute, BufferGeometry, Color, DataTexture, LinearFilter, Mesh, RedFormat, ShaderMaterial, UnsignedByteType, Vector4 } from 'three';
+import type { StageDef } from '../data/stages';
+import type { Terrain } from '../sim/terrain';
+import { ATMO_GLSL, atmo } from './atmosphere';
+import { waterTexture } from './textures';
+
+const MAP = 768;
+/** 水深マップが覆う範囲。中心は z = MAP_CZ */
+const MAP_SIZE = 15000;
+const MAP_CZ = -3000;
+
+/** カメラを中心にした同心円の格子。遠いほど粗い */
+function polarGrid(rings: number, segs: number) {
+  const pos = new Float32Array(((rings + 1) * segs + 1) * 3);
+  const idx: number[] = [];
+  let o = 3;
+  for (let i = 0; i <= rings; i++) {
+    const r = 1.5 * Math.pow(32000 / 1.5, i / rings);
+    for (let j = 0; j < segs; j++) {
+      const a = ((j + (i % 2) * 0.5) / segs) * Math.PI * 2;
+      pos[o++] = Math.cos(a) * r;
+      pos[o++] = 0;
+      pos[o++] = Math.sin(a) * r;
+    }
+  }
+  for (let j = 0; j < segs; j++) idx.push(0, 1 + ((j + 1) % segs), 1 + j);
+  for (let i = 0; i < rings; i++) for (let j = 0; j < segs; j++) {
+    const a = 1 + i * segs + j, b = 1 + i * segs + ((j + 1) % segs), c = a + segs, d = b + segs;
+    idx.push(a, b, c, b, d, c);
+  }
+  const g = new BufferGeometry();
+  g.setAttribute('position', new BufferAttribute(pos, 3));
+  g.setIndex(idx);
+  return g;
+}
+
+export class Ocean {
+  readonly mesh: Mesh;
+  private readonly u = {
+    ...atmo,
+    uWater: { value: waterTexture() },
+    uDepthMap: { value: null as DataTexture | null },
+    uMapRect: { value: new Vector4(0, MAP_CZ, MAP_SIZE, 0) },
+    uDeep: { value: new Color() },
+    uShallow: { value: new Color() },
+    uChop: { value: 1 },
+    uShip: { value: 1 },
+  };
+
+  constructor(detail: number) {
+    const mat = new ShaderMaterial({
+      uniforms: this.u,
+      vertexShader: /* glsl */ `
+        uniform float uTime, uChop;
+        varying vec3 vP;
+        varying vec2 vXZ;
+        ${WAVES}
+        void main() {
+          vec2 xz = position.xz + cameraPosition.xz;
+          vXZ = xz;
+          float fade = 1.0 - smoothstep(250.0, 2600.0, length(position.xz));
+          vec3 off = fade > 0.0 ? waveOffset(xz) * fade * uChop : vec3(0.0);
+          vP = vec3(xz.x, 0.0, xz.y) + off;
+          gl_Position = projectionMatrix * viewMatrix * vec4(vP, 1.0);
+        }`,
+      fragmentShader: /* glsl */ `
+        uniform sampler2D uWater, uDepthMap;
+        uniform vec4 uMapRect;
+        uniform vec3 uDeep, uShallow;
+        uniform float uChop, uShip;
+        varying vec3 vP;
+        varying vec2 vXZ;
+        ${ATMO_GLSL}
+        ${WAVES}
+
+        vec2 ripple(vec2 p, float scale, vec2 flow) {
+          return texture2D(uWater, p / scale + flow * uTime).xy * 2.0 - 1.0;
+        }
+
+        // 反射した視線が空母の箱に当たるか
+        float shipHit(vec3 o, vec3 d) {
+          vec3 inv = 1.0 / (d + 1e-5);
+          vec3 a = (vec3(-31.0, -1.0, -150.0) - o) * inv, b = (vec3(33.0, 21.0, 158.0) - o) * inv;
+          vec3 lo = min(a, b), hi = max(a, b);
+          float n = max(max(lo.x, lo.y), lo.z), f = min(min(hi.x, hi.y), hi.z);
+          return step(max(n, 0.0), f);
+        }
+
+        void main() {
+          vec3 toEye = cameraPosition - vP;
+          float dist = length(toEye);
+          vec3 V = toEye / dist;
+          float farK = smoothstep(150.0, 5000.0, dist);
+
+          vec2 slope = waveSlope(vXZ) * uChop * (1.0 - smoothstep(600.0, 5000.0, dist));
+          slope += (ripple(vXZ, 11.0, vec2(0.05, 0.035)) * 0.16 + ripple(vXZ.yx, 29.0, vec2(-0.022, 0.03)) * 0.17) * uChop;
+          slope += (ripple(vXZ, 97.0, vec2(0.011, 0.006)) * 0.16 + ripple(vXZ.yx, 410.0, vec2(0.003, -0.004)) * 0.13) * uChop;
+          // 風の強弱で海面にむらを出す
+          float gust = texture2D(uNoise, vXZ / 2600.0 + uTime * 0.0012).r;
+          slope *= mix(0.65, 1.25, smoothstep(0.3, 0.7, gust));
+          vec3 N = normalize(vec3(-slope.x, 1.0, -slope.y));
+
+          float sigma = mix(0.1, 0.24, farK) * mix(0.8, 1.1, uChop);
+          float ndv = max(dot(N, V), 0.02);
+          float F = 0.02 + 0.98 * pow(1.0 - ndv, 5.0 * exp(-2.69 * sigma)) / (1.0 + 22.7 * pow(sigma, 1.5));
+
+          float shade = cloudShadow(vP);
+
+          // --- 反射 ---
+          vec3 R = reflect(-V, N);
+          R.y = abs(R.y) + sigma * 0.32;
+          R = normalize(R);
+          vec3 refl = skyColor(R);
+          refl *= mix(0.86, 1.0, shade);
+          if (uShip > 0.5 && dot(vP.xz, vP.xz) < 3.6e5) refl = mix(refl, uHorizon * 0.16, shipHit(vP, R) * 0.9);
+
+          // 太陽のきらめき(傾きの分布から求める)
+          vec3 H = normalize(V + uSunDir);
+          vec2 hs = -H.xz / H.y - slope;
+          float s2 = mix(0.0032, 0.017, farK) * mix(0.7, 1.2, uChop);
+          float pdf = exp(-dot(hs, hs) / (2.0 * s2)) / (6.2832 * s2);
+          float Fh = 0.02 + 0.98 * pow(1.0 - max(dot(H, V), 0.0), 5.0);
+          float glint = pdf * Fh / (4.0 * pow(H.y, 4.0) * max(V.y, 0.06));
+          // 低い太陽では光の帯が太くなりすぎるので、高さに応じて弱める
+          vec3 sun = uSunColor * (0.42 * glint / (1.0 + glint * mix(0.2, 0.95, farK))) * shade * mix(0.42, 1.0, smoothstep(0.05, 0.5, uSunDir.y));
+
+          // --- 水の色 ---
+          float ndl = max(dot(N, uSunDir), 0.0);
+          vec3 light = uZenith * 0.7 + uHorizon * 0.35 + uSunColor * (0.10 + 0.22 * ndl) * shade;
+          vec3 body = uDeep * light;
+          float crest = clamp(waveHeight(vXZ) * 0.5 + 0.2, 0.0, 1.0) * (1.0 - farK);
+          float through = pow(max(dot(-V, normalize(uSunDir + vec3(0.0, 0.25, 0.0))), 0.0), 3.0);
+          body += uShallow * uSunColor * crest * (0.018 + 0.09 * through) * shade;
+
+          // --- 岸辺 ---
+          vec2 uv = (vXZ - uMapRect.xy) / uMapRect.z + 0.5;
+          float ground = texture2D(uDepthMap, uv).r * 60.0 - 54.0;
+          vec2 e = smoothstep(vec2(0.5), vec2(0.47), abs(uv - 0.5));
+          float depth = mix(60.0, -ground, e.x * e.y);
+          float n1 = texture2D(uNoise, vXZ / 60.0 + uTime * 0.008).g;
+          float n2 = texture2D(uNoise, vXZ / 17.0 - uTime * 0.02).g;
+          float shoal = exp(-max(depth, 0.0) / 13.0);
+          body = mix(body, uShallow * light * 0.72, shoal * 0.85);
+          float swash = sin(depth * 1.1 + uTime * 0.9 + n1 * 5.0) * 0.5 + 0.5;
+          float foam = smoothstep(7.0, 0.0, depth) * smoothstep(0.42, 0.7, n2 * 0.6 + n1 * 0.4 + swash * 0.22);
+
+          // --- 白波 ---
+          float cap = texture2D(uNoise, vXZ / 230.0 + uTime * vec2(0.004, 0.002)).b;
+          foam += smoothstep(0.66, 0.8, cap * 0.55 + n2 * 0.35 + crest * 0.24 * uChop) * 0.75 * uChop * (1.0 - smoothstep(900.0, 4500.0, dist));
+
+          // --- 空母の航跡 ---
+          if (uShip > 0.5) {
+            vec2 q = vXZ;
+            vec2 flow = vec2(0.0, -uTime * 13.0);
+            float w1 = texture2D(uNoise, (q + flow) / vec2(38.0, 74.0)).g;
+            float w2 = texture2D(uNoise, (q + flow) / 13.0).g;
+            float aft = q.y - 152.0;
+            float width = 21.0 + max(aft, 0.0) * 0.035;
+            float wake = smoothstep(width, width * 0.55, abs(q.x)) * smoothstep(-6.0, 10.0, aft) * exp(-max(aft, 0.0) / 620.0);
+            float beam = 20.0 * smoothstep(-152.0, -70.0, q.y);
+            float along = step(-152.0, q.y) * step(q.y, 158.0);
+            float bow = (q.y + 152.0);
+            float skirt = along * smoothstep(beam + 9.0 + bow * 0.02, beam + 0.5, abs(q.x));
+            float arm = abs(abs(q.x) - (4.0 + bow * 0.30));
+            float kelvin = step(0.0, bow) * smoothstep(5.0 + bow * 0.03, 0.0, arm) * exp(-bow / 330.0);
+            float wf = max(max(wake * 1.25, skirt), kelvin * 0.8);
+            body = mix(body, uShallow * light * 0.5, clamp(wake * 1.3, 0.0, 0.75));
+            foam += wf * smoothstep(0.26, 0.62, w1 * 0.55 + w2 * 0.45 + wf * 0.16);
+          }
+          foam = clamp(foam, 0.0, 1.0);
+
+          vec3 col = mix(body, refl, F) + sun;
+          vec3 foamCol = (uHorizon * 0.42 + uSunColor * 0.2 * (0.35 + ndl) * shade);
+          col = mix(col, foamCol, foam * 0.88);
+          gl_FragColor = vec4(applyHaze(col, vP, cameraPosition), 1.0);
+        }`,
+    });
+    this.mesh = new Mesh(polarGrid(Math.round(230 * detail), Math.round(288 * detail)), mat);
+    this.mesh.frustumCulled = false;
+  }
+
+  setStage(s: StageDef, terrain: Terrain) {
+    this.u.uDeep.value.set(s.sea.deep);
+    this.u.uShallow.value.set(s.sea.shallow);
+    this.u.uChop.value = s.sea.chop;
+    this.u.uDepthMap.value?.dispose();
+    const d = new Uint8Array(MAP * MAP);
+    for (let y = 0; y < MAP; y++) for (let x = 0; x < MAP; x++) {
+      const h = terrain.heightAt(((x + 0.5) / MAP - 0.5) * MAP_SIZE, MAP_CZ + ((y + 0.5) / MAP - 0.5) * MAP_SIZE);
+      d[y * MAP + x] = Math.max(0, Math.min(255, ((h + 54) / 60) * 255));
+    }
+    const t = new DataTexture(d, MAP, MAP, RedFormat, UnsignedByteType);
+    t.magFilter = t.minFilter = LinearFilter;
+    t.needsUpdate = true;
+    this.u.uDepthMap.value = t;
+  }
+}
+
+/** うねり5本。x: 向き(rad) y: 波長(m) z: 振幅(m) */
+const WAVES = /* glsl */ `
+const vec3 WV[5] = vec3[5](
+  vec3(0.55, 118.0, 0.95), vec3(0.10, 71.0, 0.52), vec3(1.05, 43.0, 0.30), vec3(-0.35, 27.0, 0.17), vec3(0.80, 17.0, 0.10));
+vec3 waveOffset(vec2 p) {
+  vec3 o = vec3(0.0);
+  for (int i = 0; i < 5; i++) {
+    vec2 d = vec2(cos(WV[i].x), sin(WV[i].x));
+    float k = 6.28318 / WV[i].y;
+    float f = k * dot(d, p) - sqrt(9.8 * k) * uTime;
+    o += vec3(d.x * cos(f) * WV[i].z * 0.8, sin(f) * WV[i].z, d.y * cos(f) * WV[i].z * 0.8);
+  }
+  return o;
+}
+float waveHeight(vec2 p) {
+  float h = 0.0;
+  for (int i = 0; i < 5; i++) {
+    float k = 6.28318 / WV[i].y;
+    h += sin(k * dot(vec2(cos(WV[i].x), sin(WV[i].x)), p) - sqrt(9.8 * k) * uTime) * WV[i].z;
+  }
+  return h;
+}
+vec2 waveSlope(vec2 p) {
+  vec2 s = vec2(0.0);
+  for (int i = 0; i < 5; i++) {
+    vec2 d = vec2(cos(WV[i].x), sin(WV[i].x));
+    float k = 6.28318 / WV[i].y;
+    s += d * k * cos(k * dot(d, p) - sqrt(9.8 * k) * uTime) * WV[i].z;
+  }
+  return s;
+}
+`;

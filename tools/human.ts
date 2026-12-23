@@ -1,0 +1,224 @@
+import { Vector3 } from 'three';
+import { KeyAxis, soft } from '../src/app/keyaxis';
+import { MAX_BANK, neutralInput, type ControlInput } from '../src/sim/aircraft';
+import { DODGE, GUN_RANGE, leadPoint } from '../src/sim/fighter';
+import { clamp, noise2, rng } from '../src/sim/noise';
+import type { FlightSession } from '../src/sim/session';
+
+/** 人間役の腕前 */
+export interface Skill {
+  name: string;
+  /** 見てから手が動くまで(秒) */
+  react: number;
+  /** キーを押し直す間隔(秒) */
+  tick: number;
+  /** 敵が画面の外へ出たとき、矢印を見て向かい始めるまで(秒) */
+  find: number;
+  /** 相手の動きの先読み 0..1 */
+  predict: number;
+  /** ミサイルの指示に従える確率と、フレアを使う確率 */
+  dodge: number;
+  flare: number;
+  /** Space や C、加速を使いこなす度合い 0..1 */
+  craft: number;
+  /** 照準がこの角度(度)より近づいたら撃ち始める。慣れていない人ほど早くから撃つ */
+  trigger: number;
+  /** 親指や手の動きの遅れ(秒)と、ふらつき 0..1 */
+  lag: number;
+  shake: number;
+}
+
+export const SKILLS: Record<'beginner' | 'average' | 'skilled', Skill> = {
+  beginner: { name: '初心者', react: 0.38, tick: 0.3, find: 0.9, predict: 0.25, dodge: 0.5, flare: 0.45, craft: 0.35, trigger: 7, lag: 0.12, shake: 0.14 },
+  average: { name: '普通', react: 0.28, tick: 0.2, find: 0.55, predict: 0.55, dodge: 0.75, flare: 0.6, craft: 0.65, trigger: 5, lag: 0.09, shake: 0.09 },
+  skilled: { name: '上手', react: 0.2, tick: 0.12, find: 0.3, predict: 0.85, dodge: 0.95, flare: 0.8, craft: 0.95, trigger: 3.5, lag: 0.06, shake: 0.05 },
+};
+
+interface Seen {
+  t: number;
+  /** 敵、または機銃の照準の方向(世界座標) */
+  dir: Vector3;
+  dist: number;
+  closing: number;
+  onTarget: boolean;
+  locked: boolean;
+  /** 画面が「今」と出している回避の向き。出ていなければ 0 */
+  dodge: number;
+}
+
+const DEG = 180 / Math.PI;
+
+/** 何で操縦するか。thumb はスマホの操縦桿 */
+export type Device = 'keys' | 'thumb' | 'mouse';
+
+/**
+ * 遊ぶ人の代わり。画面に出ている情報だけを、遅れて受け取り、手を動かす。
+ * 実際のゲームと同じ入力の処理(KeyAxis や操縦桿の効き方)を通すので、操作の粗さもそのまま反映される
+ */
+export class Human {
+  private readonly rand: () => number;
+  private readonly ax = new KeyAxis(0.24);
+  private readonly ay = new KeyAxis(0.32);
+  private readonly seen: Seen[] = [];
+  private t = 0;
+  private next = 0;
+  private roll = 0;
+  private rollUntil = 0;
+  private full = false;
+  private pitch = 0;
+  private pitchUntil = 0;
+  private boost = false;
+  private brake = false;
+  private lostFor = 0;
+  private gunUntil = 0;
+  private lockFor = 0;
+  private missileAt = 0;
+  private plan: 'dodge' | 'flare' | 'none' | null = null;
+  private dodgeUntil = 0;
+  private dodgeKey = 0;
+
+  private stickX = 0;
+  private stickY = 0;
+  /** マウス: いま動かしているひと振りの、残り時間と速さ(rad/s) */
+  private swipe = 0;
+  private planAt = 0;
+  private handX = 0;
+  private handY = 0;
+
+  /** target が body なら、照準の丸ではなく敵そのものを狙う(FPS に慣れた人の癖) */
+  constructor(readonly skill: Skill, private readonly seed: number, readonly device: Device = 'keys', readonly target: 'ring' | 'body' = 'ring', readonly bankCap = 35) {
+    this.rand = rng(seed);
+  }
+
+  drive(s: FlightSession, dt: number): ControlInput {
+    const d = s.duel!, k = this.skill, c = s.craft;
+    const input = neutralInput();
+    this.t += dt;
+    if (!d.active || d.down || !d.enemy.alive) return input;
+    this.look(s);
+    const now = this.seen.find((x) => x.t >= this.t - k.react) ?? this.seen[0];
+    const prev = this.seen[Math.max(0, this.seen.indexOf(now) - 6)];
+
+    // 先読み: 見えた方向を、見かけの動きのぶんだけ進める
+    const dir = now.dir.clone();
+    const span = now.t - prev.t;
+    if (span > 0) dir.addScaledVector(now.dir.clone().sub(prev.dir), (k.predict * k.react) / span).normalize();
+    const h = c.heading;
+    const yaw = Math.atan2(dir.x * Math.cos(h) + dir.z * Math.sin(h), dir.x * Math.sin(h) - dir.z * Math.cos(h)) * DEG;
+    const pitch = (Math.asin(clamp(dir.y, -1, 1)) - c.pitch) * DEG;
+    const visible = Math.abs(yaw) < 46 && Math.abs(pitch) < 33;
+    this.lostFor = visible ? 0 : this.lostFor + dt;
+
+    if (this.t >= this.next) {
+      this.next = this.t + k.tick * (0.8 + this.rand() * 0.4);
+      if (visible) {
+        this.steer(yaw, pitch);
+        this.boost = (now.dist > 1000 || c.speed < 230) && this.rand() < 0.4 + k.craft * 0.6;
+        this.brake = now.dist < 330 && now.closing > 45 && this.rand() < k.craft;
+      } else if (this.lostFor > k.find) {
+        // 画面の外: 矢印の向きへ曲がる。正確な角度は分からない
+        this.roll = Math.sign(yaw) || 1;
+        this.rollUntil = this.t + k.tick * 1.3;
+        this.full = this.rand() < k.craft;
+        this.brake = this.full && Math.abs(yaw) > 110 && now.dist < 900 && this.rand() < k.craft * 0.4;
+        this.boost = c.speed < 240 && this.rand() < k.craft;
+        this.pitch = Math.abs(pitch) > 25 ? Math.sign(pitch) : 0;
+        this.pitchUntil = this.t + k.tick;
+      }
+    }
+
+    // 機銃: 照準が敵に近づいたのを見てから押し、離れたのを見てから離す
+    if (now.onTarget) this.gunUntil = this.t + 0.12 + k.react * 0.4;
+    input.gun = this.t < this.gunUntil;
+    // ミサイル: 捕捉の表示を見て、ひと呼吸おいて押す
+    this.lockFor = now.locked ? this.lockFor + dt : 0;
+    if (this.lockFor > 0.35 && this.t > this.missileAt && !d.missiles.some((m) => m.side === 'player')) {
+      input.missile = true;
+      this.missileAt = this.t + 1.5;
+    }
+
+    // ミサイルが来たら: 一度だけ、どうするかを決める
+    if (!d.incoming('player')) this.plan = null;
+    else if (now.dodge && this.plan === null) {
+      this.plan = this.rand() < k.dodge ? 'dodge' : this.rand() < k.flare ? 'flare' : 'none';
+      if (this.plan === 'flare' && !d.player.flares) this.plan = 'dodge';
+      this.dodgeKey = now.dodge;
+      this.dodgeUntil = this.t + 1.5;
+      input.flare = this.plan === 'flare';
+    }
+    const dodging = this.plan === 'dodge' && this.t < this.dodgeUntil;
+
+    const rollKey = dodging ? this.dodgeKey : this.t < this.rollUntil ? this.roll : 0;
+    // 地面が近いときは、下へは押さない
+    const low = c.pos.y - Math.max(0, s.terrain.heightAt(c.pos.x, c.pos.z)) < 130;
+    const pitchKey = dodging ? 0 : this.t < this.pitchUntil ? (low ? Math.max(0, this.pitch) : this.pitch) : 0;
+    if (this.device === 'thumb') {
+      // 親指: ずれに応じて倒す。中央の位置は手探りなので、ゆっくりふらつく
+      const lost = !visible && this.lostFor > k.find;
+      const wx = dodging ? this.dodgeKey : visible ? clamp(yaw / 18, -1, 1) : lost ? Math.sign(yaw) || 1 : this.stickX;
+      const wy = dodging ? 0 : visible ? clamp(pitch / 18, low ? 0 : -1, 1) : lost && Math.abs(pitch) > 25 ? Math.sign(pitch) * 0.6 : 0;
+      const wobble = (n: number) => noise2(this.t * 0.9, this.seed + n) * k.shake;
+      const move = 1 - Math.exp(-dt / k.lag);
+      this.stickX += (wx + wobble(3) - this.stickX) * move;
+      this.stickY += (wy + wobble(9) - this.stickY) * move;
+      input.roll = clamp(soft(this.stickX), -1, 1);
+      input.pitch = clamp(soft(this.stickY), -1, 1);
+    } else if (this.device === 'mouse') {
+      // マウス: 見えたずれを、反応時間ごとにひと振りで詰める。相手の動きにも、ある程度は合わせ続ける
+      const p = s.pointer, az = p.active ? p.az : c.heading, el = p.active ? p.el : c.pitch;
+      const wrap = (a: number) => a - Math.round(a / (Math.PI * 2)) * Math.PI * 2;
+      const ey = wrap(Math.atan2(dir.x, -dir.z) - az), ex = Math.asin(clamp(dir.y, -1, 1)) - el;
+      const pace = span > 0 ? k.predict / span : 0;
+      const paceX = wrap(Math.atan2(now.dir.x, -now.dir.z) - Math.atan2(prev.dir.x, -prev.dir.z)) * pace, paceY = (now.dir.y - prev.dir.y) * pace;
+      this.swipe -= dt;
+      if (this.t >= this.planAt) {
+        const secs = 0.11 + k.lag, miss = () => 1 + (this.rand() - 0.5) * 2.4 * k.shake;
+        this.planAt = this.t + Math.max(0.16, k.react) * (0.9 + this.rand() * 0.3);
+        this.swipe = secs;
+        if (dodging) [this.handX, this.handY] = [(this.dodgeKey * 1.3) / secs, 0];
+        else if (visible) [this.handX, this.handY] = [clamp((ey * miss()) / secs, -6, 6), clamp(((low ? Math.max(0, ex) : ex) * miss()) / secs, -5, 5)];
+        else if (this.lostFor > k.find) [this.handX, this.handY] = [((Math.sign(yaw) || 1) * 0.9) / secs, clamp(ex, -0.3, 0.3) / secs];
+        else this.handX = this.handY = 0;
+      }
+      const hold = visible && !dodging ? 1 : 0, on = this.swipe > 0 ? 1 : 0;
+      input.look = { x: (this.handX * on + paceX * hold) * dt, y: (this.handY * on + paceY * hold) * dt };
+    } else {
+      const strong = dodging || (this.full && rollKey !== 0) || this.brake;
+      input.roll = this.ax.update(rollKey, dt, this.bankCap / (MAX_BANK * DEG), strong);
+      input.pitch = this.ay.update(pitchKey, dt, 1, strong);
+    }
+    input.boost = this.boost && !dodging;
+    input.brake = this.brake && !dodging;
+    return input;
+  }
+
+  /** 小さなずれは短く叩き、大きなずれは押し続ける */
+  private steer(yaw: number, pitch: number) {
+    const k = this.skill, dead = 0.7 + k.react * 2;
+    const tap = (err: number, rate: number) => (Math.abs(err) < 7 ? clamp(Math.abs(err) / rate, 0.03, k.tick) : k.tick * 1.3);
+    this.roll = Math.abs(yaw) < dead ? 0 : Math.sign(yaw);
+    this.rollUntil = this.t + tap(yaw, 22);
+    this.full = Math.abs(yaw) > 20 && this.rand() < k.craft;
+    this.pitch = Math.abs(pitch) < dead ? 0 : Math.sign(pitch);
+    this.pitchUntil = this.t + tap(pitch, 30);
+  }
+
+  private look(s: FlightSession) {
+    const d = s.duel!, c = s.craft, e = d.enemy.craft;
+    const to = e.pos.clone().sub(c.pos);
+    const dist = to.length();
+    to.divideScalar(dist || 1);
+    const lead = leadPoint(d.player, d.enemy, new Vector3()).sub(c.pos).normalize();
+    const shot = d.incoming('player');
+    this.seen.push({
+      t: this.t,
+      dir: dist < GUN_RANGE * 1.15 && this.target === 'ring' ? lead : to,
+      dist,
+      closing: c.vel.clone().sub(e.vel).dot(to),
+      onTarget: dist < GUN_RANGE && lead.angleTo(c.fwd) < Math.max(d.tolerance(dist), this.skill.trigger / DEG),
+      locked: d.player.lock >= 1 && d.player.missiles > 0 && d.zone === 'ok',
+      dodge: shot && shot.time < DODGE.from && shot.time > DODGE.to ? shot.turn : 0,
+    });
+    while (this.seen.length > 90) this.seen.shift();
+  }
+}

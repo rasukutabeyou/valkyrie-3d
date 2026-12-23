@@ -1,0 +1,109 @@
+import { Quaternion, Vector3 } from 'three';
+import type { App } from '../app/app';
+import type { Screen } from '../app/screen';
+import { computeSpec } from '../data/parts';
+import { save } from '../data/save';
+import { opponentById } from '../data/opponents';
+import { stageById } from '../data/stages';
+import { damp, smoothstep } from '../sim/noise';
+import { FlightSession } from '../sim/session';
+import { h } from '../ui/dom';
+
+const UP = new Vector3(0, 1, 0);
+
+/** 新しい出撃を用意する。飛行画面を直接開いたときにも使う */
+export function newSession(app: App) {
+  const stage = stageById(save.data.lastStage);
+  app.world.load(stage);
+  app.session = new FlightSession(stage, computeSpec(save.data.loadout), app.handling(), save.data.supplies,
+    save.data.lastMission === 'duel' ? opponentById(save.data.lastOpponent) : null);
+  app.world.setSession(app.session);
+  return app.session;
+}
+
+export class LaunchScreen implements Screen {
+  readonly view = 'world' as const;
+  readonly el: HTMLElement;
+  private readonly prompt: HTMLElement;
+  private readonly status: HTMLElement;
+  private s!: FlightSession;
+  private t = 0;
+  /** 0: 甲板を回り込む映像 → 1: 機体の後ろ */
+  private blend = 0;
+  private readonly pos = new Vector3();
+  private readonly look = new Vector3();
+  private readonly orbitPos = new Vector3();
+  private readonly orbitQuat = new Quaternion();
+
+  constructor(private readonly app: App) {
+    this.status = h('p', { text: 'カタパルト接続よし。推力を上げて待機中。' });
+    const touch = matchMedia('(pointer: coarse)').matches;
+    const keys: [string, string][] = touch
+      ? [['操縦', '左の円'], ['急旋回', '円の端まで倒す'], ['武器', '右のボタン'], ['敵を見る', '注視を長押し']]
+      : [...(app.mouseSteer ? [['操縦', 'マウス / WASD'] as [string, string]] : []), ['機銃', 'J / 左クリック'], ['ミサイル', 'K / 右クリック'], ['フレア', 'F'], ['敵を見る', 'R 長押し']];
+    const arms = save.data.lastMission === 'duel'
+      ? h('dl', { class: 'arms' }, ...keys.map(([k, v]) => h('div', {}, h('dt', { text: k }), h('dd', { text: v })))) : null;
+    this.prompt = h('div', { class: 'launch-prompt' }, this.status, arms,
+      h('button', { class: 'btn go', onclick: () => this.go() }, '発艦', touch ? null : h('kbd', { text: 'Space' })));
+    this.el = h('div', { class: 'screen launch' }, this.prompt);
+  }
+
+  prepare() {
+    this.s = newSession(this.app);
+    this.app.world.parkOnDeck();
+    this.app.world.snapChase(this.s);
+  }
+
+  enter() {
+    (document.activeElement as HTMLElement | null)?.blur();
+  }
+
+  private go() {
+    if (this.s.phase !== 'ready') return;
+    // 発艦の操作(クリックかキー)の直後なら、ブラウザがマウスの固定を許す
+    this.app.grabMouse();
+    for (const e of this.s.launch()) if (e.type === 'launch') this.app.audio.catapult();
+    this.prompt.classList.add('gone');
+  }
+
+  onBack() {
+    // 射出が始まったら戻れない
+    return this.s.phase !== 'ready';
+  }
+
+  update(dt: number) {
+    const { app, s } = this, w = app.world;
+    this.t += dt;
+    for (const a of app.input.take()) if (a === 'launch' || a === 'return') this.go();
+
+    let handoff = false;
+    for (const e of s.update(app.input.poll(dt), dt)) {
+      if (e.type === 'airborne') { app.audio.release(); w.shake = 0.5; }
+      if (e.type === 'control') handoff = true;
+    }
+    w.syncSession(s, dt);
+
+    // 前方斜めから機体の後ろへ、ゆっくり回り込む
+    this.blend += ((s.phase === 'ready' ? smoothstep(1.2, 6.5, this.t) : 1) - this.blend) * damp(s.phase === 'ready' ? 6 : 3.2, dt);
+    w.updateChase(s, dt);
+    if (this.blend < 0.999) {
+      const cam = w.camera, k = this.blend;
+      this.look.copy(s.viewPos);
+      const a = 2.45 - k * 2.45;
+      this.pos.set(-Math.sin(a) * 17, 0.6 + k * 3.8, Math.cos(a) * 17).add(this.look);
+      this.orbitPos.copy(this.pos);
+      const chasePos = cam.position.clone(), chaseQuat = cam.quaternion.clone();
+      cam.position.copy(this.orbitPos);
+      cam.up.copy(UP);
+      cam.lookAt(this.look.x, this.look.y + 0.4, this.look.z);
+      this.orbitQuat.copy(cam.quaternion);
+      const q = smoothstep(0.55, 1, k);
+      cam.position.lerpVectors(this.orbitPos, chasePos, q);
+      cam.quaternion.slerpQuaternions(this.orbitQuat, chaseQuat, q);
+    }
+    w.update(dt, w.jet.object.position, s.phase === 'ready' || s.phase === 'stroke' ? 75 : 30);
+    app.pipeline.blur = w.rush;
+    app.audio.engine({ throttle: s.phase === 'ready' ? 0.35 + smoothstep(0, 5, this.t) * 0.4 : 1, boost: s.phase !== 'ready', speed: s.craft.speed, g: 1 });
+    if (handoff) void app.go('sortie/flight', { cut: true });
+  }
+}

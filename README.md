@@ -1,0 +1,66 @@
+# VALKYRIE 3D v2
+
+空母から発艦して飛ぶ、ブラウザで動く3D飛行ゲーム。Three.js + TypeScript + Vite。
+
+## 遊ぶ
+
+**`VALKYRIE.html` をブラウザで開く。** これ1枚で動き、別の PC にコピーしてもよい。
+
+直下の `index.html` と `dist/index.html` は開発・公開用の部品で、直接開いても動かない(開くと `VALKYRIE.html` へ移る)。
+
+## 開発する
+
+```bash
+npm install
+npm run dev            # 開発用。表示された URL をブラウザで開く
+npm run dev -- --host  # 同じ LAN のスマホや別 PC から開く
+npm test               # 飛行モデル、カメラ、空中戦、コース、セーブのテスト
+npm run balance        # 自動対戦で、相手ごとの勝率と決着時間を測る(キー、スマホの操縦桿、マウス)
+npx vite-node tools/missile.ts guide  # 画面の指示どおりに動いたとき、ミサイルを避けられるかを測る
+npx vite-node tools/gun.ts [bout]     # 機銃の命中率を、照準の補助の強さごとに測る(bout は対戦での値)
+npm run build:single   # VALKYRIE.html を作り直す
+npm run build          # Web サーバーに置く公開用一式を dist/ に出力
+```
+
+## 画面の階層
+
+`src/app/routes.ts` の一覧がそのまま親子関係と URL になる(`hangar/custom` の親は `hangar`)。
+
+```
+タイトル
+├ 格納庫 hangar
+│  ├ カスタム hangar/custom
+│  └ 備品調達 hangar/supply
+├ 戦闘準備 sortie(空中戦 / コース飛行、空域、相手)
+│  └ 発艦 sortie/launch → 飛行 sortie/flight → 結果 sortie/result
+├ ゲーム設定 settings
+└ その他 extras
+   ├ 操作ガイド extras/controls
+   ├ 飛行記録 extras/records
+   └ このゲームについて extras/about
+```
+
+画面を足すには、`src/screens/` にファイルを1つ作り、`routes.ts` に1行書く。親画面のメニューには自動で並ぶ。
+
+## フォルダ
+
+| 場所 | 役割 |
+|---|---|
+| `src/app` | メインループ、画面遷移、入力 |
+| `src/screens` | 各画面 |
+| `src/sim` | 飛行、地形、コース、出撃の進行。描画に依存しないのでテストできる |
+| `src/render` | 海、空、雲、島、機体、空母、格納庫、エフェクト、追従カメラ(`chase.ts`) |
+| `src/ui` | HUD、部品、スタイル |
+| `src/data` | ステージ、パーツ、消耗品、セーブ |
+| `src/audio` | 効果音の合成 |
+| `tools` | 強さを測る道具。`human.ts` が、反応の遅れを持つ模擬の操縦者 |
+
+- ステージを足す: `src/data/stages.ts` に1件追加。ゲートが地形に埋まっていないか、完走できるかは `npm test` が調べる。
+- マウス操縦の追従の鋭さを変える: `src/sim/pointer.ts`。マウスの固定(ポインターロック)は `src/app/app.ts`。
+- 照準の補助(追従、減速、吸い付き)の強さを変える: `src/sim/aim.ts` の `AIM_LEVELS`。弾の速さは `src/sim/fighter.ts`、弾の太さは `src/sim/duel.ts`。
+- 機体の当たり判定: `src/sim/hull.ts`。機体の形を変えたら合わせて直す(`tests/hull.test.ts` がずれを検出する)。
+- 相手を足す・強さを変える: `src/data/opponents.ts`。判断のしかたは `src/sim/pilot.ts`、武器の性能は `src/sim/duel.ts` と `src/sim/fighter.ts`。
+- パーツを足す: `src/data/parts.ts` に1件追加。
+- 操縦の重さを変える: `src/data/parts.ts` の `BASE_SPEC`(推力、旋回、ロール)と `src/app/keyaxis.ts`(キーの組み合わせによる強弱)。
+- カメラの追い方を変える: `src/render/chase.ts` の先頭の定数。`tests/camera.test.ts` が旋回の応答と画面の揺れを測り、酔いやすくなる変更を検出する。
+- モデル単体の確認(開発時): `/viewer.html?model=jet`(`carrier`、`hangar` も可)。

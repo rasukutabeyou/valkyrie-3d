@@ -1,0 +1,30 @@
+import type { App } from '../app/app';
+import { save } from '../data/save';
+import { OPPONENTS } from '../data/opponents';
+import { STAGES } from '../data/stages';
+import { fmtTime, h, panelScreen } from '../ui/dom';
+import { ExtrasBase } from './extras';
+
+export class RecordsScreen extends ExtrasBase {
+  readonly el: HTMLElement;
+  constructor(app: App) {
+    super(app);
+    this.el = panelScreen(app, 'extras/records', {
+      body: [
+        h('h2', { text: '空中戦' }),
+        h('div', { class: 'cards' }, ...OPPONENTS.map((o) => {
+          const r = save.data.duels[o.id];
+          return h('div', { class: 'card item record' }, h('div', {}, h('b', { text: `${o.name}(${o.rank})` }),
+            h('span', { text: r ? `${r.wins}勝 ${r.losses}敗` : 'まだ戦っていません' })),
+          h('em', { class: 'num', text: r?.bestTime ? fmtTime(r.bestTime) : '—' }));
+        })),
+        h('h2', { text: 'コース飛行' }),
+        h('div', { class: 'cards' }, ...STAGES.map((s) => {
+        const r = save.data.records[s.id];
+        return h('div', { class: 'card item record' }, h('div', {}, h('b', { text: s.name }),
+          h('span', { text: r ? `出撃 ${r.sorties}回　最高 ${Math.round(r.topSpeed * 1.944)} kt` : 'まだ出撃していません' })),
+        h('em', { class: 'num', text: r?.bestTime ? fmtTime(r.bestTime) : '—' }));
+      }))],
+    }).el;
+  }
+}

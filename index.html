@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#12181d" />
+  <title>VALKYRIE</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23f5c518'/%3E%3Cpath d='M16 4l3 11 9 6v3l-9-3-1 5 3 2v1l-5-1-5 1v-1l3-2-1-5-9 3v-3l9-6z' fill='%2312181d'/%3E%3C/svg%3E" />
+  <style>
+    /* 本体のスタイルが読めなくても、案内だけは読めるようにする */
+    html, body { margin: 0; background: #12181d; }
+    #curtain { font: 15px/1.7 "Hiragino Sans", "Noto Sans JP", "Yu Gothic UI", sans-serif; color: #c9d1d5; padding: 32px; }
+    #curtain a, #curtain button { color: #f5c518; font: inherit; font-weight: 700; background: none; border: 0; padding: 0; text-decoration: underline; cursor: pointer; }
+  </style>
+</head>
+<body>
+  <canvas id="view"></canvas>
+  <div id="ui"></div>
+  <div id="curtain"><p>読み込み中</p></div>
+  <script>
+    // このファイルは開発用の部品で、直接開いても動かない。遊べる1枚版(VALKYRIE.html)へ案内する。
+    // PLAY の値は、ビルド時に置き場所に合わせて書き換わる(vite.config.ts)
+    (function () {
+      var PLAY = './VALKYRIE.html';
+      if (PLAY && location.protocol === 'file:') {
+        location.replace(PLAY + location.hash);
+        return;
+      }
+      window.bootFail = function (text) {
+        var box = document.getElementById('curtain');
+        box.className = 'on';
+        box.querySelector('p').textContent = text;
+        if (!PLAY || box.querySelector('a')) return;
+        var a = document.createElement('a');
+        a.href = PLAY;
+        a.textContent = '遊べる版(VALKYRIE.html)を開く';
+        box.appendChild(a);
+      };
+      addEventListener('error', function (e) {
+        if (e.target && e.target.tagName === 'SCRIPT') window.bootFail('ゲーム本体を読み込めませんでした。開発用サーバーが止まっているか、開くファイルが違います。');
+      }, true);
+      setTimeout(function () {
+        if (!window.booted) window.bootFail('ゲーム本体の読み込みが終わりません。ページを再読み込みしてください。');
+      }, 20000);
+    })();
+  </script>
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>
