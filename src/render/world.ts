@@ -13,6 +13,7 @@ import { ChaseRig, type ChaseTarget } from './chase';
 import { AirStreaks, GateRings, Particles, Ribbon, VaporCone } from './effects';
 import { ArmsFx, tint } from './fx/arms-fx';
 import { Kit, RING, uPx } from './fx/ink';
+import { StatusFx } from './fx/status';
 import { Islands } from './islands';
 import { JetModel } from './jet';
 import { Ocean } from './ocean';
@@ -64,6 +65,7 @@ export class World {
   private readonly foeRibbons = [new Ribbon(0.26), new Ribbon(0.26)];
   private readonly kit = new Kit(this.particles);
   private readonly arms = new ArmsFx(this.kit);
+  private readonly status = new StatusFx(this.kit);
   private readonly ult = new UltFx(this.kit, this.arms, this.jet, this.foe, this.camera, this.screen);
   private readonly streaks = new AirStreaks();
   private readonly cone = new VaporCone();
@@ -359,6 +361,7 @@ export class World {
     // 計算は一定の間隔で進むので、描く時刻とは少しずれる。そのぶんを戻さないと、弾が細かく震えて見える
     const me = d.player.craft, lag = Math.min(1 / 60, me.pos.distanceTo(this.jet.object.position) / Math.max(1, me.speed));
     this.arms.update(d, this.jet.object, obj, lag, dt);
+    this.status.update(d, obj, this.camera.position, dt);
     this.ult.update(dt, this.view === 'cockpit');
     for (const f of d.flares) {
       for (let i = 0; i < Math.min(steps, 1); i++) {

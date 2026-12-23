@@ -99,7 +99,10 @@ export class ArmsFx {
     this.flash(d, d.player, jet, dt);
     this.flash(d, d.enemy, foe, dt);
     this.missiles.begin();
-    for (const m of d.missiles) this.missile(m, lag * d.of(m.side).pace, m.spec === d.ult.swarm);
+    for (const m of d.missiles) {
+      this.missile(m, lag * d.of(m.side).pace, m.spec === d.ult.swarm);
+      if (m.spec.guide === 'nose' && m.side === 'player' && m.chase) this.rein(m, jet, d.player);
+    }
     this.missiles.end();
     this.trails(d);
   }
@@ -167,7 +170,22 @@ export class ArmsFx {
     lane?.tip.copy(this.p);
     const c = mine && !white ? tint(L.color) : FLAME;
     if (m.speed > 300) this.kit.beams.add(this.p, m.dir, burning ? L.length : L.length * 0.4, c, L.width * (burning ? 3.4 : 2), burning ? 1.2 : 0.7);
+    // 防空砲の弾幕が、ミサイルのまわりではじける
+    if (m.burnt > 0 && Math.random() < 0.4) this.kit.flashes.add(this.v.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(14).add(this.p), null, 1, 6, FLAME, 0.2, 0.9);
     this.kit.glows.add(this.p, (burning ? 1.5 : 0.9) * L.width * (0.5 + 0.5 * L.scale), c, burning ? 1 : 0.7, 0, burning ? 2.6 : 1.8);
+  }
+
+  /** 手綱: 機首からミサイルへ伸びる、細い光の糸。機首で操っていることが分かる */
+  private rein(m: Missile, jet: Object3D, me: Fighter) {
+    const { lines } = this.kit, c = tint(m.spec.look.color), N = 14, far = m.pos.distanceTo(jet.position);
+    this.p.copy(AIRFRAMES[me.body].mounts.gun.at).applyMatrix4(jet.matrixWorld);
+    for (let i = 0; i <= N; i++) {
+      // 機首の先の線に沿って出て、ゆるくたわんでミサイルへ届く
+      const s = i / N;
+      this.v.copy(this.p).addScaledVector(me.craft.fwd, far * s).lerp(m.pos, s * s);
+      lines.point(this.v.x, this.v.y, this.v.z, 0.1, i, c, 0.16 + 0.34 * s);
+    }
+    lines.cut();
   }
 
   /** 煙の尾。日が経つほど広がり、流されて薄れる */
