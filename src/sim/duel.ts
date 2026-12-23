@@ -421,9 +421,10 @@ export class Duel {
 
   private arm(a: Fighter, b: Fighter, input: ControlInput, dt: number, out: DuelEvent[]) {
     const c = a.craft, g = a.gun, m = a.missile, mine = a.side === 'player';
-    if (a.trigger(input.gun && !(mine && this.ult.flying), dt)) {
-      // 補助: 照準が近ければ、弾道をほんの少し寄せる。光線を溜めている間も、弾は機銃の照準で撃つ
-      const dir = mine && a.sight === g ? this.aimed(this.v) : this.v.copy(c.fwd);
+    // 突進の間と、照準が光線に替わっている間は、機銃は止まる(撃っても外れるだけなので)
+    if (a.trigger(input.gun && !(mine && (this.ult.flying || a.sight !== g)), dt)) {
+      // 補助: 照準が近ければ、弾道をほんの少し寄せる
+      const dir = mine ? this.aimed(this.v) : this.v.copy(c.fwd);
       const damage = g.damage * (g.temper ? 1 + (g.temper - 1) * a.heat : 1);
       for (let i = 0; i < g.pellets; i++) {
         const vel = dir.clone();

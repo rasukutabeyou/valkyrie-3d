@@ -386,6 +386,16 @@ describe('ULT', () => {
     r.run(0.2, {}, true);
     expect(count(r, 'intercept')).toBe(1);
   });
+  it('閃光砲: 溜めと照射の間は機銃が止まり、命中率を下げない。終われば、また撃てる', () => {
+    const r = range({ ult: 'ult-laser' }, 500, straight);
+    r.run(0.4, {}, true);
+    r.d.ult.gauge = 1;
+    r.run(DT, { ult: true, gun: true }, true);
+    r.run(1.9, { gun: true }, true);
+    expect([r.d.shots, r.d.player.firing]).toEqual([0, false]);
+    r.run(1, { gun: true }, true);
+    expect(r.d.shots).toBeGreaterThan(5);
+  });
   it('閃光砲の光は、島の向こうへは届かない', () => {
     const r = range({ ult: 'ult-laser' }, 900, straight);
     Object.assign(r.d.terrain, { heightAt: (_x: number, z: number) => (z < r.s.craft.pos.z - 400 && z > r.s.craft.pos.z - 600 ? 3000 : -50) });

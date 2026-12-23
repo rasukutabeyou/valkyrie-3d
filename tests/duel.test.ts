@@ -112,8 +112,10 @@ describe('空中戦の強さ', () => {
     expect(sum.none).toBeLessThanOrEqual(0.09);
     expect(sum.median).toBeGreaterThan(12);
     expect(sum.median).toBeLessThan(130);
-    // 機銃が使いものになっている
-    expect(r.reduce((a, b) => a + b.accuracy, 0) / r.length).toBeGreaterThan(0.25);
+    // 機銃が使いものになっている。キーだけの操縦では、エースにはなかなか当たらない
+    expect(r.reduce((a, b) => a + b.accuracy, 0) / r.length).toBeGreaterThan(device === 'keys' ? 0.15 : 0.35);
+    // ULT が、1回の戦いで1回は使える
+    expect(r.reduce((a, b) => a + b.ults, 0) / r.length).toBeGreaterThan(0.7);
     expect(new Set(r.flatMap((b) => Object.keys(b.modes))).size).toBeGreaterThanOrEqual(7);
     // 地形にぶつかって終わるのは、まれ
     expect(r.filter((b) => ['land', 'sea', 'ship', 'ground'].includes(b.cause)).length).toBeLessThanOrEqual(4);
