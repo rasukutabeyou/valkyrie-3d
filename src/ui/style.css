@@ -29,6 +29,8 @@ em { font-style: normal; }
 #curtain button { justify-self: start; }
 
 .screen { position: fixed; inset: 0; }
+/* 板の外は、指で機体を回す。ブラウザのスクロールに取られないようにする */
+.screen.with-panel { touch-action: none; }
 
 /* ---- タイトル ---- */
 .title { display: flex; flex-direction: column; justify-content: flex-end; gap: clamp(20px, 5vh, 52px); padding: clamp(24px, 6vh, 64px) clamp(22px, 5vw, 80px); pointer-events: none; }
@@ -68,13 +70,17 @@ em { font-style: normal; }
 .credits b { font-size: 24px; line-height: 1; color: var(--ink); font-weight: 700; }
 
 .btn { background: var(--ink); color: var(--paper); font-weight: 700; padding: 11px 18px; min-height: 46px; white-space: nowrap; transition: background .12s, color .12s; }
-.btn:hover:not(:disabled) { background: var(--yellow); color: var(--ink); }
 .btn:disabled { background: var(--paper-2); color: #7b858a; }
 .btn.quiet { background: transparent; color: var(--ink); box-shadow: inset 0 0 0 1.5px var(--ink); }
 .btn.go { background: var(--green); color: #fff; text-align: center; }
-.btn.go:hover { background: var(--yellow); color: var(--ink); }
 .btn.danger { color: var(--red); background: transparent; box-shadow: inset 0 0 0 1.5px var(--red); white-space: normal; }
-.btn.danger:hover:not(:disabled) { background: var(--red); color: #fff; }
+.btn:active:not(:disabled) { background: var(--yellow); color: var(--ink); }
+.btn.danger:active:not(:disabled) { background: var(--red); color: #fff; }
+/* 指で触る機器では、離したあとも :hover が残るので使わない */
+@media (hover: hover) {
+  .btn:hover:not(:disabled) { background: var(--yellow); color: var(--ink); }
+  .btn.danger:hover:not(:disabled) { background: var(--red); color: #fff; }
+}
 .btn.wide { width: 100%; text-align: center; margin-top: 10px; white-space: normal; }
 
 .seg { display: flex; background: var(--paper-2); }
@@ -89,10 +95,6 @@ em { font-style: normal; }
 .card span { font-size: 13px; line-height: 1.55; color: var(--ink-2); }
 .card small { font-size: 13px; margin-top: 4px; }
 .card em { font-size: 13px; font-weight: 700; white-space: nowrap; }
-button.card:hover { background: #d2d6cc; }
-.card.locked em { font-family: var(--num); font-size: 17px; }
-.card[aria-pressed="true"] { background: var(--yellow); }
-.card[aria-pressed="true"] span { color: var(--ink); }
 .card .btn { min-width: 92px; text-align: center; font-family: var(--num); font-size: 17px; padding: 8px 12px; }
 .record em { font-size: 26px; }
 .swatch { width: 44px; height: 44px; flex: none; box-shadow: inset 0 0 0 1px rgba(18, 24, 29, .25); }
@@ -103,6 +105,7 @@ button.card:hover { background: #d2d6cc; }
 .stats:has(> :nth-child(3):last-child) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .stats:has(> :nth-child(3):last-child) em { display: none; }
 .stats > div { display: grid; grid-template-columns: 1fr auto auto 20px; column-gap: 5px; align-items: baseline; }
+.stats:has(> :nth-child(3):last-child) > div { grid-template-columns: 1fr auto auto; }
 .stats dt { white-space: nowrap; }
 .stats dd { display: contents; }
 .stats b { font-size: 18px; line-height: 1.1; font-weight: 600; }
@@ -120,7 +123,7 @@ button.card:hover { background: #d2d6cc; }
 .tabs button { display: grid; align-content: center; min-height: 48px; padding: 3px 4px; text-align: center; background: var(--paper-2); line-height: 1.2; word-break: keep-all; }
 .tabs b { font-size: 14px; }
 .tabs span { font-size: 11px; color: var(--ink-2); }
-.tabs button:hover { background: #d2d6cc; }
+@media (hover: hover) { .tabs button:hover { background: #d2d6cc; } }
 .tabs button[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
 .tabs button[aria-pressed="true"] span { color: #c3ccd0; }
 
@@ -132,7 +135,7 @@ button.card:hover { background: #d2d6cc; }
 .tile .num { font-size: 15px; font-weight: 600; line-height: 1.1; }
 .tile.locked { background: none; box-shadow: inset 0 0 0 1.5px var(--line); }
 .tile.on { box-shadow: inset 0 0 0 2px var(--ink); }
-.tile:hover { background: #d2d6cc; }
+@media (hover: hover) { .tile:hover { background: #d2d6cc; } }
 .tile[aria-pressed="true"] { background: var(--yellow); box-shadow: none; }
 .tile[aria-pressed="true"] span { color: var(--ink); }
 
@@ -237,6 +240,7 @@ input[type="range"]::-moz-range-thumb { width: 14px; height: 26px; background: v
 kbd { display: inline-block; font: 600 15px/1 var(--num); padding: 4px 7px; margin-right: 4px; background: var(--ink); color: var(--paper); }
 .tips li { padding: 6px 0; font-size: 14px; }
 
+@media (max-height: 760px) { .picker > .lead { display: none; } }
 /* 縦向きのスマホ: 板は下から。見るもの(機体、説明、性能)を上に、触るものを親指の届く下に置く */
 @media (max-width: 760px) and (orientation: portrait) {
   .panel { inset: auto 0 0 0; width: 100%; height: 66%; animation-name: rise; }
@@ -257,7 +261,7 @@ kbd { display: inline-block; font: 600 15px/1 var(--num); padding: 4px 7px; marg
   .menu.two + h2 { margin-top: 16px; }
 
   .picker { height: min(78%, 600px); }
-  .picker > h1 { display: none; }
+  .picker > h1, .picker > .lead { display: none; }
   .picker > header { padding: 2px 14px 0; min-height: 36px; }
   .picker > .detail { order: 1; padding: 0 14px 8px; border: 0; }
   .card { gap: 10px; padding: 10px 10px 10px 12px; }
@@ -301,7 +305,7 @@ kbd { display: inline-block; font: 600 15px/1 var(--num); padding: 4px 7px; marg
   /* 備品調達は10項目あるので2列にし、一覧を広く取る */
   .picker:has(.ten) { grid-template-columns: 126px minmax(0, 1fr); width: clamp(390px, 60vw, 560px); }
   .picker > * { grid-column: 2; }
-  .picker > h1 { display: none; }
+  .picker > h1, .picker > .lead { display: none; }
   .picker > .tabs { grid-area: 1 / 1 / -1 / 2; grid-template-columns: 1fr; gap: 1px; margin: 0; }
   .picker > .tabs.ten { grid-template-columns: 1fr 1fr; }
   .picker > .tabs button { min-height: 0; padding: 0 2px; line-height: 1.1; }

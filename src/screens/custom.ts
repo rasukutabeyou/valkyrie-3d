@@ -16,6 +16,9 @@ export const customAt: { slot: Slot; part: PartDef | null } = { slot: 'body', pa
 /** 装備できるか。改造は、その ULT も持っていないと付けられない */
 export const usable = (p: PartDef) => save.owns(p.id) && (!p.of || save.owns(p.of));
 
+/** 名前と値段を1行に並べるもの。どれも名前が4文字まで */
+const isSlim = (p: PartDef) => p.slot === 'ult' || p.slot === 'mod';
+
 export class CustomScreen extends HangarBacked {
   readonly el: HTMLElement;
   /** 試着中の仮の構成。null なら装備どおり */
@@ -40,7 +43,10 @@ export class CustomScreen extends HangarBacked {
       app.audio.move();
       this.open(v);
     }, 'パーツの種類');
-    const p = panelScreen(app, 'hangar/custom', { body: [this.list, unlockRow(app, () => this.show(null))], footer: [this.action] });
+    const p = panelScreen(app, 'hangar/custom', {
+      lead: '持っていないものも試着できます。機体はドラッグで回せます。',
+      body: [this.list, unlockRow(app, () => this.unlocked())], footer: [this.action],
+    });
     p.panel.classList.add('picker');
     p.body.before(this.tabs.el);
     p.body.after(this.modBox, this.detail);
@@ -100,6 +106,14 @@ export class CustomScreen extends HangarBacked {
     }
   }
 
+  /** 「全パーツを試す」を切り替えたとき。試着中のものは、使えるようになればそのまま装備する */
+  private unlocked() {
+    const p = this.trial && partById(this.trial[customAt.slot === 'ult' ? 'mod' : customAt.slot]);
+    if (p && usable(p)) return this.select(p);
+    this.before = { ...save.data.loadout };
+    this.show(null);
+  }
+
   /** 試着しているもののうち、次に買うもの。ULT の改造は、ULT を買ってから */
   private get wanted() {
     if (!this.trial) return null;
@@ -135,7 +149,12 @@ export class CustomScreen extends HangarBacked {
   /** パーツ1つぶんのボタン。選ぶたびに作り直さず、状態だけを書き換える(焦点とスクロールの位置が変わらない) */
   private tile(p: PartDef): Tile {
     const state = h('span');
-    return { p, state, el: h('button', { class: p.slot === 'ult' || p.of ? 'tile slim' : 'tile', onclick: () => this.select(p) }, swatch(p), h('b', {}, ...foldable(p.name)), state) };
+    return { p, state, el: h('button', { class: `tile${isSlim(p) ? ' slim' : ''}`, onclick: () => this.select(p) }, swatch(p), h('b', {}, ...foldable(p.name)), state) };
+  }
+
+  /** 値段。1行に収める ULT と改造では、単位を省く */
+  private cost(p: PartDef) {
+    return fmt(p.price) + (isSlim(p) ? '' : ' Cr');
   }
 
   private paint() {
@@ -150,9 +169,8 @@ export class CustomScreen extends HangarBacked {
       el.setAttribute('aria-pressed', String(seen));
       el.classList.toggle('locked', !ok);
       el.classList.toggle('on', worn);
-      const cost = !ok && !seen && p.price > 0;
-      state.className = cost ? 'num' : '';
-      state.textContent = worn ? '装備中' : seen ? '試着中' : cost ? fmt(p.price) + (el.classList.contains('slim') ? '' : ' Cr') : !ok ? '付属' : save.data.owned.includes(p.id) ? '所持' : 'お試し';
+      state.className = ok || seen || !p.price ? '' : 'num';
+      state.textContent = worn ? '装備中' : seen ? '試着中' : ok ? (save.data.owned.includes(p.id) ? '所持' : 'お試し') : p.price ? this.cost(p) : '付属';
     }
     this.tabs.note((id) => {
       const mod = partById(on.mod);
@@ -176,22 +194,29 @@ export class CustomScreen extends HangarBacked {
   }
 
   private paintAction() {
-    const { action } = this, p = this.wanted, lack = p ? p.price - save.data.credits : 0;
-    action.classList.toggle('go', !p && !this.thanks);
-    action.disabled = !!this.thanks || lack > 0;
-    action.replaceChildren(...(this.thanks ? ['買って装備しました'] : !p ? ['射撃訓練で試す'] : lack > 0 ? [`あと ${fmt(lack)} Cr 足りない`] : [h('span', {}, ...foldable(`${p.name}を買う`)), h('span', { class: 'num', text: `${fmt(p.price)} Cr` })]));
+    const { action, thanks } = this, p = this.wanted, lack = p ? p.price - save.data.credits : 0;
+    action.classList.toggle('go', !p && !thanks);
+    action.disabled = !!thanks || lack > 0;
+    if (thanks) action.textContent = '買って装備しました';
+    else if (!p) action.textContent = '射撃訓練で試す';
+    else if (lack > 0) action.textContent = `あと ${fmt(lack)} Cr 足りない`;
+    else action.replaceChildren(h('span', {}, ...foldable(`${p.name}を買う`)), h('span', { class: 'num', text: `${fmt(p.price)} Cr` }));
   }
 }
 
-/** 塗装だけは色見本を付ける。模様のある塗装は、2色目も見せる */
+/** 模様のある塗装の、色見本での描き方(a: 上面の色、b: 2色目) */
+const PATTERNS: Record<string, (a: string, b: string) => string> = {
+  fade: (a, b) => `linear-gradient(${a}, ${b})`,
+  camo: (a, b) => `repeating-linear-gradient(60deg, ${a} 0 7px, ${b} 7px 12px)`,
+  petal: (a, b) => `radial-gradient(circle at 3px 3px, ${b} 0 2px, transparent 2.5px) 0 0 / 9px 8px, ${a}`,
+};
+
+/** 塗装だけは色見本を付ける */
 export function swatch(p: PartDef) {
   if (p.slot !== 'livery') return null;
   const s = h('i', { class: 'swatch' }), look = p.look!;
   const hex = (k: string) => `#${(look[k] as number).toString(16).padStart(6, '0')}`;
-  const top = look.pattern === 'fade' ? `linear-gradient(${hex('top')}, ${hex('second')})`
-    : look.pattern === 'camo' ? `repeating-linear-gradient(60deg, ${hex('top')} 0 7px, ${hex('second')} 7px 12px)`
-    : look.pattern === 'petal' ? `radial-gradient(circle at 3px 3px, ${hex('second')} 0 2px, transparent 2.5px) 0 0 / 9px 8px, linear-gradient(${hex('top')} 0 0)`
-    : `linear-gradient(${hex('top')} 0 0)`;
+  const top = PATTERNS[look.pattern]?.(hex('top'), hex('second')) ?? hex('top');
   s.style.background = `linear-gradient(135deg, transparent 45%, ${hex('accent')} 45% 58%, ${hex('bottom')} 58%), ${top}`;
   return s;
 }
