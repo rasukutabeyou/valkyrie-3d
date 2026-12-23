@@ -4,10 +4,10 @@ import { V, ball, both, box, finish, foilAt, foilPiece, lathe, loft, merge, mirr
 import { K } from '../jet-materials';
 import {
   EYE, GEAR_BOTTOM, NOZZLE, WING_UP, bay, blade, canopy, cockpitInterior, crew, finDecals, foilTop, fuselage, hingeOf, hudGlass, louvers, mergeDecals, missile, move, nacelle,
-  noseGear, openable, range, roundNozzle, scoop, sideDecals, strips, topBrake, tube, vectorNozzle, wheel, wingDecal, wingRoot,
+  noseGear, openable, range, roundNozzle, scoop, sideDecals, smooth, strips, topBrake, tube, vectorNozzle, wheel, wingDecal, wingRoot,
 } from './kit';
 
-/** オオワシ: 双胴の大型機。全長20m、幅16.4m。操縦席の胴体の左右に、エンジンを収めた長い胴が並び、後ろで水平尾翼が2枚の垂直尾翼をつなぐ */
+/** オオワシ: 双胴の大型機。全長19.9m、幅16.9m。操縦席の胴体の左右に、エンジンを収めた長い胴が並び、後ろで水平尾翼が2枚の垂直尾翼をつなぐ */
 
 // ------------------------------------------------------------ 胴体とエンジン
 
@@ -157,8 +157,6 @@ const jet = (g: BufferGeometry) => both(move(g, BOOM_X, 0, NOZ.dz, NOZ.k));
 
 function build(): JetParts {
   const n = 48;
-  const smooth = (l: BufferGeometry[], a = 38) => finish(merge(l), a);
-  const pair = (x: BufferGeometry) => [x, mirror(x)];
   const w = wings(), t = tail(), g = gears(), cp = canopy(POD, CANOPY, [-6.15, -4.35, -2.15], 20, 10);
   const boom = nacelle(BOOM, { z0: -3.3, z1: 7.9, rake: 0.7, square: 0, duct: { len: 3.6, dx: 0.06, dy: 0.16, dip: 0.45 }, fan: { at: V(2.61, -0.28, 0.2), r: 0.41, wall: true } }, 44, 26);
   const nz = roundNozzle(0, 16), vn = vectorNozzle(0);
@@ -192,8 +190,8 @@ function build(): JetParts {
     ...sideDecals(POD, 'rescue', -6.2, 0.22, 0.5, 0.19),
     ...sideDecals(BOOM, 'danger', -2.3, -0.02, 0.72, 0.27),
     ...sideDecals(BOOM, 'name', 5.35, 0.28, 2.5, 0.46),
-    ...finDecals(finAt, 'tail', 2.05, 0.36, 1.15, 1.15, [1, -1]),
-    ...finDecals(finAt, 'smallModex', 2.9, 0.5, 0.5, 0.26, [1, -1]),
+    ...finDecals(finAt, 'tail', 1.94, 0.36, 1.05, 1.05, [1, -1]),
+    ...finDecals(finAt, 'smallModex', 2.6, 0.45, 0.38, 0.25, [1, -1]),
   ];
   const lamp = (k: number, x: number) => finish(ball(V(x, 0.12, 0.2), 0.06, 0.04, 0.1, 8, k));
   const outer = smooth(w.outer);
@@ -205,27 +203,27 @@ function build(): JetParts {
       smooth(small, 50),
     ]),
     outerWing: [merge([outer, lamp(K.green, 8.06)]), merge([mirror(outer), lamp(K.red, -8.06)])],
-    rail: pair(smooth([w.rail])),
-    winglet: pair(smooth([w.winglet], 50)),
-    canard: pair(smooth([foilPiece([{ le: V(0.8, 0.2, -6.6), chord: 1.55, th: 0.05 }, { le: V(2.7, 0.36, -5.3), chord: 0.7, th: 0.045 }], 0, 1, 10, K.paint, WING_UP)])),
+    rail: both(smooth([w.rail])),
+    winglet: both(smooth([w.winglet], 50)),
+    canard: both(smooth([foilPiece([{ le: V(0.8, 0.2, -6.6), chord: 1.55, th: 0.05 }, { le: V(2.7, 0.36, -5.3), chord: 0.7, th: 0.045 }], 0, 1, 10, K.paint, WING_UP)])),
     conformal: smooth(both(conformal), 45),
     scoop: smooth(both(scoop(2.62, 0.68, -1.3, 0.4, 0.42, 2.5, 28)), 40),
     crew: merge([move(crew(true), SEAT.x, SEAT.y, SEAT.z), move(crew(true), REAR.x, REAR.y, REAR.z), cp.frame]),
     hudGlass: move(hudGlass(), SEAT.x, SEAT.y, SEAT.z),
     glass: cp.glass,
-    stab: pair(smooth([t.elevator])),
-    flap: pair(smooth([w.flap])),
-    aileron: pair(smooth([w.aileron])),
-    rudder: pair(smooth([t.rudder])),
+    stab: both(smooth([t.elevator])),
+    flap: both(smooth([w.flap])),
+    aileron: both(smooth([w.aileron])),
+    rudder: both(smooth([t.rudder])),
     // 左右の胴の上に1枚ずつ
     brake: merge(both(topBrake(BOOM.top, BOOM_X - 0.4, BOOM_X + 0.4, 2.5, 4.4))),
     nozzleRound: openable(jet(nz[0]), jet(nz[1])),
     nozzleBase: smooth(jet(vn.base), 30),
     nozzleFlaps: [smooth(jet(vn.flaps), 20)],
     noseGear: g.nose,
-    noseDoors: pair(g.noseDoor),
-    mainGear: pair(g.main),
-    mainDoors: pair(g.mainDoor),
+    noseDoors: both(g.noseDoor),
+    mainGear: both(g.main),
+    mainDoors: both(g.mainDoor),
     bays: g.bays,
     decals: mergeDecals(list),
     outerDecals: [mergeDecals([wingDecal(wingAt, 'smallModex', 6.7, 1.75, 1.6, 1.2, 1)]), mergeDecals([wingDecal(wingAt, 'emblem', 6.7, 1.75, 1.4, 1.4, -1)])],

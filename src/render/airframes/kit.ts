@@ -12,6 +12,9 @@ export const range = (a: number, b: number, n: number) => Array.from({ length: n
 /** k 倍にしてから、ずらす */
 export const move = (g: BufferGeometry, x: number, y: number, z: number, k = 1) => g.applyMatrix4(new Matrix4().makeScale(k, k, k).setPosition(x, y, z));
 
+/** まとめて、角の丸みに合わせた法線を付ける */
+export const smooth = (l: BufferGeometry[], crease = 38) => finish(merge(l), crease);
+
 /** 脚を出したときの、車輪の下端 */
 export const GEAR_BOTTOM = -2.35;
 

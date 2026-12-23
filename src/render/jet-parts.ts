@@ -4,7 +4,7 @@ import { V, ball, both, box, finish, foilAt, foilPiece, foilPoint, lathe, loft, 
 import type { Airframe, Hinge, JetParts } from './airframe';
 import {
   EYE, GEAR_BOTTOM, LIFT, NOZZLE, WING_UP, bay, canopy, cockpitInterior, crew, decal, fuselage, hingeOf, hudGlass, mergeDecals, missile, nacelle, noseGear, openable, range,
-  roundNozzle, scoop, sideDecals, strips, topBrake, tube, vectorNozzle, wheel, wingDecal,
+  roundNozzle, scoop, sideDecals, smooth, strips, topBrake, tube, vectorNozzle, wheel, wingDecal,
 } from './airframes/kit';
 import { K, type DecalId } from './jet-materials';
 
@@ -239,7 +239,6 @@ function build(full: boolean): JetParts {
   // 着艦フック
   const hook = [rod(V(0, -0.42, 4.6), V(0, -0.5, 7.2), 0.05, 8, K.white), box(0, -0.52, 7.28, 0.16, 0.1, 0.16, K.dark)];
 
-  const smooth = (l: BufferGeometry[], a = 38) => finish(merge(l), a);
   const nz = [NOZ, -NOZ].map((x) => roundNozzle(x, full ? 14 : 5));
   const vn = [vectorNozzle(NOZ), vectorNozzle(-NOZ)];
 
