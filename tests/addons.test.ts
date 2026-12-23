@@ -1,6 +1,6 @@
-import { BufferGeometry, Group, Mesh, Vector3 } from 'three';
+import { Box3, BufferGeometry, Group, Mesh, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_LOADOUT, PARTS, type PartDef } from '../src/data/parts';
+import { computeBuild, DEFAULT_LOADOUT, PARTS, type PartDef } from '../src/data/parts';
 import type { Airframe, JetState } from '../src/render/airframe';
 import { addonsFor, type Addon } from '../src/render/jet-addons';
 import { STD_FRAME } from '../src/render/jet-parts';
@@ -106,6 +106,22 @@ describe.each(FRAMES)('外付けの部品(%s)', (_, f) => {
     // 単発の機体で、左右の部品が同じ場所に重なっていない
     const boxes = parts.map((q) => [Math.min, Math.max].flatMap((m) => [0, 1, 2].map((k) => q.reduce((s, v) => m(s, v.getComponent(k)), m === Math.min ? Infinity : -Infinity).toFixed(3))).join());
     expect(new Set(boxes).size).toBe(boxes.length);
+  });
+
+  it.each(DRESSED.filter((p) => p.slot === 'missile').map((p) => [p.name, p] as const))('%s: 積める数だけ並び、撃つたびに左右交互に減る', (_name, p) => {
+    // 機体によって、積める数が1発ずつ変わる
+    for (const body of PARTS.filter((x) => x.slot === 'body')) {
+      const l = { ...DEFAULT_LOADOUT, body: body.id, missile: p.id }, b = computeBuild(l), n = Math.max(1, b.missile.count + b.stats.missiles);
+      const list = addonsFor(l, f).filter((a) => a.move && !place(a, { missiles: 0 }).visible && place(a, {}).visible);
+      expect(list.length).toBe(n);
+      const box = list.map((a) => new Box3().setFromObject(place(a, {})));
+      for (let left = n; left >= 0; left--) expect(list.filter((a) => place(a, { missiles: left }).visible).length).toBe(left);
+      for (let left = n; left > 0; left--) {
+        const gone = list.findIndex((a) => place(a, { missiles: left }).visible && !place(a, { missiles: left - 1 }).visible);
+        expect(Math.sign(box[gone].getCenter(new Vector3()).x)).toBe(left % 2 ? 1 : -1);
+      }
+      for (let i = 0; i < n; i++) for (let j = 0; j < i; j++) expect(box[i].clone().expandByScalar(-0.015).intersectsBox(box[j])).toBe(false);
+    }
   });
 
   it('動かしても、位置が壊れない', () => {
