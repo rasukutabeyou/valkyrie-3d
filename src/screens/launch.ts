@@ -1,7 +1,7 @@
 import { Quaternion, Vector3 } from 'three';
 import type { App } from '../app/app';
 import type { Screen } from '../app/screen';
-import { computeBuild } from '../data/parts';
+import { computeBuild, partById } from '../data/parts';
 import { save } from '../data/save';
 import { opponentById } from '../data/opponents';
 import { stageById } from '../data/stages';
@@ -38,9 +38,10 @@ export class LaunchScreen implements Screen {
   constructor(private readonly app: App) {
     this.status = h('p', { text: 'カタパルト接続よし。推力を上げて待機中。' });
     const touch = matchMedia('(pointer: coarse)').matches;
+    const ult = `ULT ${partById(save.data.loadout.ult).name}`;
     const keys: [string, string][] = touch
-      ? [['操縦', '左の円'], ['急旋回', '円の端まで倒す'], ['武器', '右のボタン'], ['敵を見る', '注視を長押し']]
-      : [...(app.mouseSteer ? [['操縦', 'マウス / WASD'] as [string, string]] : []), ['機銃', 'J / 左クリック'], ['ミサイル', 'K / 右クリック'], ['フレア', 'F'], ['敵を見る', 'R 長押し']];
+      ? [['操縦', '左の円'], ['急旋回', '円の端まで倒す'], ['武器', '右のボタン'], [ult, '左の丸いボタン'], ['敵を見る', '注視を長押し']]
+      : [...(app.mouseSteer ? [['操縦', 'マウス / WASD'] as [string, string]] : []), ['機銃', 'J / 左クリック'], ['ミサイル', 'K / 右クリック'], ['フレア', 'F'], [ult, 'X'], ['敵を見る', 'R 長押し']];
     const arms = save.data.lastMission === 'duel'
       ? h('dl', { class: 'arms' }, ...keys.map(([k, v]) => h('div', {}, h('dt', { text: k }), h('dd', { text: v })))) : null;
     this.prompt = h('div', { class: 'launch-prompt' }, this.status, arms,
