@@ -354,7 +354,7 @@ const COLOR = /* glsl */ `
     c = mix(vec3(0.1, 0.1, 0.105), mix(vec3(0.9, 0.06, 0.01), vec3(1.0, 0.42, 0.1), h * h), smoothstep(0.05, 0.5, h));
     gRough = 0.38; gMetal = 0.7 * (1.0 - h); gGlow = 3.2 * h * h;
   }
-  else if (kd == 24) { c = mix(vec3(0.42, 0.2, 0.9), vec3(0.8, 0.62, 1.0), vPower); gGlow = 0.75 + 1.5 * vPower + 0.2 * sin(uTime * 2.2 + P.z * 3.0); }
+  else if (kd == 24) { c = mix(vec3(0.36, 0.13, 0.85), vec3(0.62, 0.34, 1.0), vPower); gGlow = 0.6 + 0.75 * vPower + 0.15 * sin(uTime * 2.2 + P.z * 3.0); }
   else if (kd >= 64) {
     int v = kd - 64;
     c = vec3(float((v >> 10) & 31), float((v >> 5) & 31), float(v & 31)) / 31.0;
