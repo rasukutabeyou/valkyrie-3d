@@ -150,6 +150,22 @@ button.card:hover { background: #d2d6cc; }
 /* ULT の3項目は横1列 */
 .detail.ult .stats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 
+/* 備品調達の品物。名前と説明の部分も押せる */
+.goods { display: grid; gap: 2px; }
+.goods h2 { position: sticky; top: 0; z-index: 1; margin: 0; padding: 10px 0 6px; background: var(--paper); }
+.goods h2:not(:first-child) { margin-top: 8px; }
+.goods h3 { font-size: 14px; padding: 10px 0 4px; }
+.card .look { flex: 1; min-width: 0; display: grid; padding: 0; }
+.look b { text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 4px; }
+.card > .deal { flex: none; width: 88px; justify-items: center; gap: 3px; text-align: center; }
+.goods .btn { min-width: 88px; }
+.goods .card > em { width: 88px; text-align: center; }
+.deal small { margin: 0; font-size: 12px; line-height: 1.3; color: var(--ink-2); }
+.deal em { font-size: 17px; color: var(--ink-2); }
+.card.sub { width: auto; margin-left: 16px; }
+.card.sub b { font-size: 15px; }
+
+.tabs.ten { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 .picker > .tabs { margin: 16px 28px 0; }
 .picker > .body { padding: 14px 28px; }
 /* 続きがあるときは、下の端が薄くなる */
@@ -234,7 +250,9 @@ kbd { display: inline-block; font: 600 15px/1 var(--num); padding: 4px 7px; marg
   .picker { height: min(78%, 600px); }
   .picker > h1 { display: none; }
   .picker > header { padding: 2px 14px 0; min-height: 36px; }
+  .picker > .lead { padding: 0 14px; font-size: 13px; }
   .picker > .detail { order: 1; padding: 0 14px 8px; border: 0; }
+  .card { gap: 10px; padding: 10px 10px 10px 12px; }
   .picker > .body { order: 2; padding: 0 14px 6px; }
   .picker > .mods { order: 3; padding: 7px 14px 0; }
   .picker > .tabs { order: 4; margin: 8px 14px 0; }
@@ -263,16 +281,18 @@ kbd { display: inline-block; font: 600 15px/1 var(--num); padding: 4px 7px; marg
   .menu.big span { display: none; }
 
   /* 左で触り、右で見る。説明と性能は、機体の下に重ねる */
-  .picker { display: grid; grid-template: auto minmax(0, 1fr) auto auto / 100px minmax(0, 1fr); width: clamp(380px, 54vw, 480px); }
+  .picker { display: grid; grid-template: auto auto minmax(0, 1fr) auto auto / 100px minmax(0, 1fr); width: clamp(380px, 54vw, 480px); }
   .picker > * { grid-column: 2; }
   .picker > h1 { display: none; }
-  .picker > .tabs { grid-area: 1 / 1 / -1 / 2; grid-template-columns: 1fr; gap: 1px; margin: 0; }
+  .picker > .tabs, .picker > .tabs.ten { grid-area: 1 / 1 / -1 / 2; grid-template-columns: 1fr; gap: 1px; margin: 0; }
   .picker > .tabs button { min-height: 0; line-height: 1.1; }
   .picker > header { padding: 2px 14px 0; min-height: 36px; font-size: 12px; }
-  .picker > .body { padding: 2px 14px 6px; }
+  .picker > .lead { grid-row: 2; padding: 0 14px; font-size: 13px; }
+  .picker > .body { grid-row: 3; padding: 2px 14px 6px; }
   .tile { min-height: 48px; }
-  .picker > .mods { padding: 6px 14px 0; }
-  .picker > footer { padding: 8px 14px; border: 0; }
+  .card { gap: 10px; padding: 9px 10px 9px 12px; }
+  .picker > .mods { grid-row: 4; padding: 6px 14px 0; }
+  .picker > footer { grid-row: 5; padding: 8px 14px; border: 0; }
   .picker .tile { padding-inline: 6px; }
   .picker > .detail { grid-area: 1 / 1 / -1 / -1; position: absolute; left: 100%; bottom: 0; width: calc(100vw - 100%); padding: 8px max(14px, env(safe-area-inset-right)) 10px 14px; background: var(--paper); border: 0; }
   .picker .crumbs { font-size: 12px; }

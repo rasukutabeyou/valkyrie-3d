@@ -54,7 +54,7 @@ export class CustomScreen extends HangarBacked {
     const { slot, part } = customAt;
     customAt.part = null;
     this.open(slot);
-    if (part) this.show(this.with(part));
+    if (part) this.select(part);
   }
 
   leave() {
@@ -77,9 +77,9 @@ export class CustomScreen extends HangarBacked {
     this.show(null);
   }
 
-  /** p を付けた仮の構成。ULT を替えたら、改造はその ULT の標準にそろえる */
+  /** p を付けた仮の構成。ULT と改造は、いつも組にする(ULT を替えたら、改造はその標準) */
   private with(p: PartDef): Loadout {
-    return { ...this.shown, [p.slot]: p.id, ...(p.slot === 'ult' ? { mod: modsOf(p.id)[0].id } : {}) };
+    return { ...this.shown, [p.slot]: p.id, ...(p.of ? { ult: p.of } : p.slot === 'ult' ? { mod: modsOf(p.id)[0].id } : {}) };
   }
 
   /** 機体に付けて見せる。null なら装備どおり */
