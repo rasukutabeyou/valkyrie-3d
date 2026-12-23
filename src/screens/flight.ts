@@ -3,6 +3,7 @@ import type { Action } from '../app/input';
 import type { Screen } from '../app/screen';
 import { partById } from '../data/parts';
 import { save } from '../data/save';
+import { ultById } from '../data/ults';
 import type { UltKind } from '../sim/arms';
 import type { Duel, DuelEvent } from '../sim/duel';
 import { DODGE } from '../sim/fighter';
@@ -72,9 +73,9 @@ export class FlightScreen implements Screen {
         btn('精算せず戦闘準備へ戻る', () => { app.audio.back(); app.session = null; void app.go('sortie'); })),
       // 感度は、飛びながら試して決めるものなので、ここでも変えられるようにする
       h('div', {}, h('h2', { text: '感度と照準' }), ...aimRows(app, save.data.lastMission === 'duel'))));
-    const { loadout } = save.data, arms = { gun: partById(loadout.gun).name, missile: partById(loadout.missile).name, ult: partById(loadout.ult).name };
-    this.hud = new Hud(arms, () => this.pad?.rects() ?? []);
-    this.pad = this.touch ? touchControls(app.input, save.data.lastMission === 'duel' ? arms : null) : null;
+    const { loadout } = save.data;
+    this.hud = new Hud({ gun: partById(loadout.gun).name, missile: partById(loadout.missile).name }, () => this.pad?.spots() ?? []);
+    this.pad = this.touch ? touchControls(app.input, save.data.lastMission === 'duel' ? ultById(loadout.ult) : null) : null;
     this.el = h('div', { class: `screen flight${this.touch ? ' touching' : ''}` }, this.hud.el, this.msg, this.pad?.el, this.pause);
     // マウスで撃つ。メニューの上では反応させない。
     // 1つ押したまま2つ目を押すと、pointerdown ではなく pointermove で届く(button が -1 以外になる)
@@ -137,6 +138,7 @@ export class FlightScreen implements Screen {
     this.paused = on;
     this.pause.toggleAttribute('hidden', !on);
     this.app.input.reset();
+    this.pad?.release();
     if (on) {
       this.app.audio.quiet();
       this.app.releaseMouse();
@@ -268,7 +270,7 @@ export class FlightScreen implements Screen {
         break;
       case 'ready':
         a.ultReady();
-        this.teach(d.ult.spec.kind, USAGE[d.ult.spec.kind](d.ult.spec.name, this.touch ? '左の丸いボタン' : 'X'), 5);
+        this.teach(d.ult.spec.kind, USAGE[d.ult.spec.kind](d.ult.spec.name, this.touch ? '光っているボタン' : 'X'), 5);
         break;
       case 'ult':
         a.ult(d.ult.spec, e.phase);
@@ -357,6 +359,7 @@ export class FlightScreen implements Screen {
         this.say({ sea: '海面に接触', land: '地形に接触', ship: '空母に接触', shot: '機体を撃墜された' }[e.what], 5);
         this.ended = 0.001;
         this.el.classList.add('over');
+        this.pad?.release();
         break;
     }
   }
@@ -383,9 +386,9 @@ export class FlightScreen implements Screen {
       w.focusFoe = app.input.focus && !!s.duel && s.duel.dying < 0;
       for (const e of s.update(input, dt)) this.handle(e);
       w.syncSession(s, dt);
+      this.pad?.sync(s, this.hud.seen);
       if (s.duel) {
         w.syncDuel(s.duel, dt);
-        this.pad?.sync?.(s.duel);
         this.duelSound(dt);
       }
       if (!this.ended) {

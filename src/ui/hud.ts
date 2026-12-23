@@ -9,6 +9,8 @@ import { missileCue, ultView } from './status';
 const FONT = '"Barlow Condensed", "Hiragino Sans", "Noto Sans JP", "Yu Gothic UI", sans-serif';
 const MAIN = '#e6fff0', DIM = 'rgba(236,255,244,.82)', MARK = '#ffd21f', WARN = '#ff7a5c', PLATE = 'rgba(14,20,26,.62)', INK = '#12181d', HEAT = '#ffb648';
 
+interface Spot { x: number; y: number; r: number }
+
 /** 飛行中の計器。Canvas 2D で画面に重ねる */
 export class Hud {
   readonly el = document.createElement('canvas');
@@ -19,10 +21,12 @@ export class Hud {
   /** 切り欠きで隠れる左右の幅(px)と、操作ボタンが占めるところ */
   private left = 0;
   private right = 0;
-  private pads: DOMRect[] = [];
+  private pads: Spot[] = [];
+  /** 敵が画面に見えているか。見えない間は、注視のボタンを目立たせる */
+  seen = true;
 
   /** arms は、選んだ機関銃とミサイルの名前。buttons は、操作ボタンの位置を返す(スマホだけ) */
-  constructor(private readonly arms: { gun: string; missile: string }, private readonly buttons: () => DOMRect[]) {
+  constructor(private readonly arms: { gun: string; missile: string }, private readonly buttons: () => Spot[]) {
     this.el.className = 'hud';
   }
 
@@ -156,27 +160,30 @@ export class Hud {
     }
 
     // --- 速度と高度 ---
-    // 空中戦を横向きのスマホで遊ぶときは、左右の端を操作に使うので、照準の両脇に寄せる
-    const wide = small && w > h && !!s.duel;
+    // 横向きのスマホでは、左右の端を操作に使うので、速度と高度を照準の左にまとめる
+    const wide = small && w > h && info.touch;
     /** 左右の端。切り欠きを避ける */
     const tx = Math.max(small ? 14 : 30, this.left), rx = w - Math.max(small ? 14 : 30, this.right);
     const cy = wide ? Math.max(h * 0.38, 124) : small ? h * 0.36 : h * 0.5, sx = wide ? w * 0.5 - 210 : small ? tx : Math.max(tx, w * 0.5 - 440 * u);
-    // ブラウザの枠で高さが足りないときは、右のボタンが照準の脇まで来るので、高度は右上のボタンの下に出す
-    const low = wide && h < 350, ax = low || (small && !wide) ? rx : w - sx, ay = low ? 76 : cy;
+    const ax = small ? rx : w - sx, alt = ft.toLocaleString('en-US'), sky = info.warn ? WARN : MAIN;
     this.text(String(kt), sx, cy, 46 * u, 'left', MAIN, 700);
     this.text('kt', sx + (String(kt).length * 20 + 6) * u, cy + 8 * u, 16 * u, 'left', DIM);
-    this.text(ft.toLocaleString('en-US'), low ? ax - 18 : ax, ay, (low ? 36 : 46) * u, 'right', info.warn ? WARN : MAIN, 700);
-    this.text('ft', ax, low ? ay + 5 : ay + 32 * u, 16 * u, 'right', DIM);
+    if (wide) {
+      this.text(alt, sx, cy + 64 * u, 28 * u, 'left', sky, 700);
+      this.text('ft', sx + (alt.length * 12.5 + 5) * u, cy + 68 * u, 15 * u, 'left', DIM);
+    } else {
+      this.text(alt, ax, cy, 46 * u, 'right', sky, 700);
+      this.text('ft', ax, cy + 32 * u, 16 * u, 'right', DIM);
+    }
     this.text(`M ${(c.speed / MACH).toFixed(2)}`, sx, cy - 34 * u, 20 * u, 'left', c.speed > MACH ? MARK : DIM);
     this.text(`${c.g.toFixed(1)} G`, sx, cy + 36 * u, 20 * u, 'left', c.g > 8.5 ? WARN : MAIN);
 
-    // --- アフターバーナー残量 ---
-    const bx = sx, by = cy + 58 * u, bw = 112 * u, g = this.g;
-    g.fillStyle = 'rgba(8,20,28,.4)';
-    g.fillRect(bx - 1, by - 1, bw + 2, 7 * u + 2);
-    g.fillStyle = c.boosting ? '#ff9d3c' : c.ab < 0.2 ? WARN : MAIN;
-    g.fillRect(bx, by, bw * c.ab, 7 * u);
-    this.text('AB', bx + bw + 8 * u, by + 4 * u, 14 * u, 'left', DIM);
+    // --- アフターバーナー残量(スマホでは、加速のボタンの輪で見せる) ---
+    if (!info.touch) {
+      const by = cy + 58 * u, bw = 112 * u;
+      this.bar(sx, by, bw, 7 * u, c.ab, c.boosting ? '#ff9d3c' : c.ab < 0.2 ? WARN : MAIN);
+      this.text('AB', sx + bw + 8 * u, by + 4 * u, 14 * u, 'left', DIM);
+    }
 
     // --- 方位 ---
     const hy = small ? 22 : 34, span = Math.min(w * 0.4, 420 * u), deg = ((c.heading * 180) / Math.PI + 360) % 360;
@@ -239,10 +246,14 @@ export class Hud {
     const g = this.g, { w, h } = this;
     const a = Math.atan2(-p.vy, p.vx);
     // 横向きのスマホでは、下のお知らせに隠れないよう、上下を少しつぶした円に沿わせる
-    const R = Math.min(w, h) * k, y = h / 2 + Math.sin(a) * R * (h < 520 && w > h ? 0.74 : 1), gap = 20 * u;
-    let x = w / 2 + Math.cos(a) * R;
-    // 操作ボタンに隠れるところなら、画面の中央側へ寄せる
-    for (const b of this.pads) if (y > b.top - gap && y < b.bottom + gap && x > b.left - gap && x < b.right + gap) x = b.left + b.right < w ? b.right + gap : b.left - gap;
+    const flat = h < 520 && w > h ? 0.74 : 1;
+    let R = Math.min(w, h) * k, x = 0, y = 0;
+    // 操作ボタンに隠れるところなら、同じ向きのまま、中央へ寄せる
+    do {
+      x = w / 2 + Math.cos(a) * R;
+      y = h / 2 + Math.sin(a) * R * flat;
+      R -= 6;
+    } while (R > 40 && this.pads.some((b) => Math.hypot(b.x - x, b.y - y) < b.r + 17 * u));
     g.save();
     g.translate(x, y);
     g.rotate(a);
@@ -385,12 +396,15 @@ export class Hud {
     return gun.temper ? (heat > 0.6 ? MARK : MAIN) : heat > 0.75 ? WARN : HEAT;
   }
 
-  /** 十字の左に ULT、右に砲身の熱。撃ちながらでも見えるよう、視線のそばに出す */
-  private gauges(d: Duel, x: number, y: number, u: number) {
+  /**
+   * 十字の左に ULT、右に砲身の熱。撃ちながらでも見えるよう、視線のそばに出す。
+   * スマホではボタンの輪が受け持つので、ULT の効いている間と、熱さで強さが変わる焼入れ弾だけにする
+   */
+  private gauges(d: Duel, x: number, y: number, u: number, touch: boolean) {
     const v = ultView(d), me = d.player;
-    if (v.state !== 'wait') this.arc(x, y, -1, v.k, v.state === 'far' ? DIM : v.left && v.k < 0.2 ? WARN : MARK, u, (v.state === 'busy' ? 4.5 : 2.5) * u);
-    if (me.heat < 0.02) return;
+    if (touch ? v.state === 'busy' : v.state !== 'wait') this.arc(x, y, -1, v.k, v.state === 'far' ? DIM : v.left && v.k < 0.2 ? WARN : MARK, u, (v.state === 'busy' ? 4.5 : 2.5) * u);
     const c = this.heatColor(d), { temper } = me.gun;
+    if (me.heat < 0.02 || (touch && !temper)) return;
     this.arc(x, y, 1, me.heat, c, u, 3 * u);
     if (temper) this.text(`×${(1 + (temper - 1) * me.heat).toFixed(1)}`, x + 46 * u, y - 42 * u, 16 * u, 'left', c, 700);
   }
@@ -468,7 +482,7 @@ export class Hud {
     const label = dist >= 1000 ? `${(dist / 1000).toFixed(1)} km` : `${Math.round(dist / 10) * 10} m`;
     const p = this.project(foe.viewPos, cam);
     const px = p.x, py = p.y;
-    const seen = !p.behind && px > 30 && px < w - 30 && py > 40 && py < h - 40;
+    const seen = (this.seen = !p.behind && px > 30 && px < w - 30 && py > 40 && py < h - 40);
     const guide = me.missile.guide, locked = me.lock >= 1 && me.missiles > 0 && guide !== 'nose', open = d.pilot.mode === 'rest';
     // 当たる見込みのある間合いでだけ、撃つよう促す
     const cue = missileCue(d), fire = guide === 'nose' ? '撃てる' : '捕捉', call = cue ? { ok: o.touch ? fire : `${fire} [K]`, far: '遠い', near: '近い' }[cue] : '';
@@ -510,7 +524,7 @@ export class Hud {
       if (!gun.on) this.circle(gun.x, gun.y, 1.5 * u, c, 2);
     }
     if (aiming && !o.nose.behind) this.crosshair(o.nose.x, o.nose.y, u, gun, d, me.sight === me.gun ? 0 : Math.max(5 * u, (me.sight.size / dist) * focal));
-    if (d.dying < 0 && !o.nose.behind) this.gauges(d, o.nose.x, o.nose.y, u);
+    if (d.dying < 0 && !o.nose.behind) this.gauges(d, o.nose.x, o.nose.y, u, o.touch);
     this.reins(d, cam, o.nose, u);
     // --- 捕捉できる範囲(正面で捕捉するミサイルだけ) ---
     if (!o.nose.behind && me.missiles > 0 && !small && !guide) {
