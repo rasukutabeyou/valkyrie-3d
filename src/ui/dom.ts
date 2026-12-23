@@ -1,5 +1,6 @@
 import type { App } from '../app/app';
 import { childrenOf, ROUTES, trail } from '../app/routes';
+import type { Stat } from '../data/parts';
 import { save } from '../data/save';
 
 type Child = Node | string | null | undefined | false;
@@ -19,6 +20,8 @@ export function h<K extends keyof HTMLElementTagNameMap>(tag: K, props: Props = 
 
 export const fmt = (n: number) => n.toLocaleString('ja-JP');
 export const fmtTime = (t: number) => `${Math.floor(t / 60)}:${(t % 60).toFixed(2).padStart(5, '0')}`;
+/** 長い名前を、漢字とカタカナの境目で折り返せるようにする */
+export const foldable = (name: string) => name.replace(/([一-龠])([ァ-ヴ])/g, '$1\n$2').split('\n').flatMap((s, i) => (i ? [h('wbr'), s] : [s]));
 
 /** 所持金の表示。買い物のあとに refresh を呼ぶ */
 export function creditsBadge() {
@@ -71,6 +74,47 @@ export function segmented<T extends string>(items: { id: T; name: string }[], va
   return el;
 }
 
+/** 項目の切り替え。名前の下に、いまの中身を小さく添える */
+export function tabGrid<T extends string>(items: { id: T; name: string }[], value: T, onChange: (v: T) => void, label: string) {
+  const btns = items.map(({ id, name }) => {
+    const note = h('span');
+    return { id, note, el: h('button', { onclick: () => { set(id); onChange(id); } }, h('b', { text: name }), note) };
+  });
+  const set = (v: T) => btns.forEach((b) => b.el.setAttribute('aria-pressed', String(b.id === v)));
+  set(value);
+  return {
+    el: h('div', { class: 'tabs', attrs: { role: 'group', 'aria-label': label } }, ...btns.map((b) => b.el)),
+    /** 添え書きを書き直す */
+    note: (text: (id: T) => string) => btns.forEach((b) => b.note.replaceChildren(...foldable(text(b.id)))),
+  };
+}
+
+/** 矢印キーで、押した向きにいちばん近いボタンへ移る。ボタンが格子に並ぶ画面で使う */
+export function arrowFocus(root: HTMLElement) {
+  root.addEventListener('keydown', (e) => {
+    const dir = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.code];
+    if (!dir) return;
+    const cur = document.activeElement!, r = cur.getBoundingClientRect(), box = cur.closest('.body');
+    let best: HTMLElement | null = null, least = Infinity;
+    for (const b of root.querySelectorAll<HTMLElement>('button:not(:disabled)')) {
+      const q = b.getBoundingClientRect(), list = b.closest('.body'), v = list?.getBoundingClientRect();
+      // 一覧の外からは、いま見えているものにだけ移る
+      if (b === cur || !q.width || (list !== box && v && (q.top < v.top - 1 || q.bottom > v.bottom + 1))) continue;
+      // 隙間 = 押した向きの間隔と、横へのずれ(重なっていれば 0)
+      const dx = Math.max(q.left - r.right, r.left - q.right, 0), dy = Math.max(q.top - r.bottom, r.top - q.bottom, 0);
+      const ahead = dir[0] ? (dir[0] > 0 ? q.left - r.right : r.left - q.right) : dir[1] > 0 ? q.top - r.bottom : r.top - q.bottom;
+      if (ahead < -1) continue;
+      const score = (dir[0] ? dx + dy * 3 : dy + dx * 3) + (dir[0] ? Math.abs(q.top - r.top) : Math.abs(q.left - r.left)) * 0.01;
+      if (score < least) [best, least] = [b, score];
+    }
+    if (!best) return;
+    e.preventDefault();
+    // App の、上から順に移る動きと重ねない
+    e.stopPropagation();
+    best.focus();
+  });
+}
+
 export function slider(label: string, value: number, min: number, max: number, step: number, show: (v: number) => string, onInput: (v: number) => void) {
   const out = h('output', { class: 'num', text: show(value) });
   const inp = h('input', { attrs: { type: 'range', min: String(min), max: String(max), step: String(step), 'aria-label': label } });
@@ -84,17 +128,14 @@ export function slider(label: string, value: number, min: number, max: number, s
 export const row = (name: string, note: string | null, control: Node) =>
   h('div', { class: 'row' }, h('div', { class: 'row-name' }, h('b', { text: name }), note ? h('span', { text: note }) : null), control);
 
-export interface Stat { name: string; value: number; unit: string; ratio: number }
-/** 性能の棒。base との差を重ねて見せる */
-export function statBars(stats: Stat[], base?: Stat[]) {
-  return h('dl', { class: 'stats' }, ...stats.flatMap((s, i) => {
-    const b = base?.[i] ?? s;
-    const diff = Math.round((s.value - b.value) * 10) / 10;
-    const lo = Math.min(s.ratio, b.ratio), hi = Math.max(s.ratio, b.ratio);
-    const bar = h('i', {}, h('u'), h('s', { class: diff >= 0 ? 'up' : 'down' }));
-    bar.style.setProperty('--lo', `${Math.min(1, lo) * 100}%`);
-    bar.style.setProperty('--hi', `${Math.min(1, hi) * 100}%`);
-    return [h('dt', { text: s.name }), h('dd', {}, bar, h('span', { class: 'num', text: String(s.value) }), h('small', { text: s.unit }),
-      h('em', { class: diff > 0 ? 'up num' : diff < 0 ? 'down num' : 'num', text: diff ? `${diff > 0 ? '+' : '−'}${Math.abs(diff)}` : '' }))];
+/** 性能の棒。base との差を重ねて見せる。良くなった分は緑、悪くなった分は赤 */
+export function statBars(stats: Stat[], base = stats) {
+  return h('dl', { class: 'stats' }, ...stats.map((s, i) => {
+    const b = base[i], diff = +(s.value - b.value).toFixed(2), cls = diff > 0 === !s.less ? 'up' : 'down';
+    const bar = h('i', {}, h('u'), h('s', { class: cls }));
+    bar.style.setProperty('--lo', `${Math.min(1, s.ratio, b.ratio) * 100}%`);
+    bar.style.setProperty('--hi', `${Math.min(1, Math.max(s.ratio, b.ratio)) * 100}%`);
+    return h('div', {}, h('dt', { text: s.name }), h('dd', {},
+      h('em', { class: `num ${cls}`, text: diff ? `${diff > 0 ? '+' : '−'}${fmt(Math.abs(diff))}` : '' }), h('b', { class: 'num', text: fmt(s.value) }), h('small', { text: s.unit }), bar));
   }));
 }
