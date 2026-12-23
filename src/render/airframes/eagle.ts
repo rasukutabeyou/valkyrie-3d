@@ -138,12 +138,12 @@ function gears() {
     rod(V(x, -1.42, 1.2), V(x, y, 1.65), 0.1, 12, K.white),
     rod(V(x - 0.24, y, 1.65), V(x + 0.24, y, 1.65), 0.08, 12, K.white),
     rod(V(x, -1.0, 1.36), V(x, y + 0.14, 1.62), 0.055, 12, K.chrome),
-    rod(V(x, -1.15, 1.2), V(x, -0.5, 0.25), 0.06, 12, K.white),
+    rod(V(x, -1.1, 1.2), V(x, -0.5, 2.1), 0.06, 12, K.white),
     ...[-0.23, 0.23].map((dx) => wheel(V(x + dx, y, 1.65), mr, 0.24, 28)),
   ];
   const k = 1.12;
   return {
-    nose: finish(move(noseGear(true), 0, GEAR_BOTTOM * (1 - k), 0.5, k), 40),
+    nose: finish(move(noseGear(true, -1), 0, GEAR_BOTTOM * (1 - k), 0.5, k), 40),
     main: finish(merge(main), 40),
     noseDoor: finish(box(0.332, -1.02, -5.9, 0.024, 0.38, 1.7, K.paint), 20),
     mainDoor: finish(box(3.14, -1.2, 1.5, 0.028, 0.66, 2.0, K.paint), 20),

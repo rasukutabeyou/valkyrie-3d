@@ -301,7 +301,8 @@ export function wheel(c: Vector3, r: number, w: number, seg: number) {
   return g.applyMatrix4(new Matrix4().makeRotationY(Math.PI / 2).setPosition(c));
 }
 
-export function noseGear(full: boolean) {
+/** brace: 支えの棒の向き。+1 で脚の後ろ、-1 で前 */
+export function noseGear(full: boolean, brace = 1) {
   const seg = full ? 28 : 14, rs = full ? 12 : 6;
   const nr = 0.28, ny = GEAR_BOTTOM + nr, nz = -5.35;
   return merge([
@@ -309,7 +310,7 @@ export function noseGear(full: boolean) {
     rod(V(0, -1.3, -5.32), V(0, ny, nz), 0.055, rs, K.chrome),
     rod(V(-0.2, ny, nz), V(0.2, ny, nz), 0.05, rs, K.white),
     ...both(wheel(V(0.2, ny, nz), nr, 0.17, seg)),
-    rod(V(0, -0.95, -5.28), V(0, -0.45, -4.3), 0.045, rs, K.white),
+    rod(V(0, -0.95, -5.28), V(0, -0.45, -5.28 + 0.98 * brace), 0.045, rs, K.white),
     ...(full ? [
       rod(V(0, -1.32, -5.22), V(0, -1.66, -5.0), 0.03, 6, K.white),
       rod(V(0, -1.66, -5.0), V(0, ny + 0.05, nz + 0.08), 0.03, 6, K.white),
