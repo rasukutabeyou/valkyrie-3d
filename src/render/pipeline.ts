@@ -5,6 +5,7 @@ import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import type { Quality } from '../data/save';
+import { Adapt } from './adapt';
 
 /** 速度感のための放射ブラー、周辺減光、暗転、画面全体の色 */
 const FinishShader = {
@@ -31,10 +32,15 @@ const FinishShader = {
 };
 
 export const QUALITY: Record<Quality, { pixelRatio: number; samples: number; shadow: number; cloudSteps: number; cloudScale: number; detail: number; bloom: boolean }> = {
-  low: { pixelRatio: 1, samples: 0, shadow: 1024, cloudSteps: 26, cloudScale: 0.25, detail: 0.6, bloom: false },
-  mid: { pixelRatio: 1.25, samples: 4, shadow: 2048, cloudSteps: 40, cloudScale: 0.34, detail: 0.85, bloom: true },
+  low: { pixelRatio: 2, samples: 0, shadow: 1024, cloudSteps: 26, cloudScale: 0.25, detail: 0.6, bloom: false },
+  mid: { pixelRatio: 2, samples: 4, shadow: 2048, cloudSteps: 40, cloudScale: 0.34, detail: 0.85, bloom: true },
   high: { pixelRatio: 2, samples: 4, shadow: 4096, cloudSteps: 60, cloudScale: 0.5, detail: 1, bloom: true },
 };
+
+/** 間に合わないときに下げていく、画素の細かさの段(画質の設定の値から始まる) */
+const STEPS = [1.5, 1.2, 1];
+/** 前に間に合った段。次に開いたときは、そこから始める */
+const RES_KEY = 'valkyrie-3d-v2-res';
 
 export class Pipeline {
   private composer!: EffectComposer;
@@ -51,6 +57,8 @@ export class Pipeline {
   /** 画面全体の演出(World.screen)。null なら何もしない */
   screen: { veil: Color; amount: number; mono: number } | null = null;
   private swingShown = 0;
+  private adapt!: Adapt;
+  private quality: Quality = 'low';
 
   constructor(readonly renderer: WebGLRenderer, scene: Scene, camera: PerspectiveCamera, quality: Quality) {
     this.setQuality(quality, scene, camera);
@@ -59,7 +67,12 @@ export class Pipeline {
   setQuality(q: Quality, scene: Scene, camera: PerspectiveCamera) {
     const o = QUALITY[q];
     this.composer?.dispose();
-    this.renderer.setPixelRatio(Math.min(devicePixelRatio, o.pixelRatio));
+    this.quality = q;
+    const top = Math.min(devicePixelRatio, o.pixelRatio);
+    let known: { q?: Quality; level?: number } = {};
+    try { known = JSON.parse(localStorage.getItem(RES_KEY) ?? '{}') ?? {}; } catch { /* 読めなければ、細かいほうから始める */ }
+    this.adapt = new Adapt([top, ...STEPS.filter((x) => x < top)], known.q === q ? known.level : 0);
+    this.renderer.setPixelRatio(this.adapt.ratio);
     this.composer = new EffectComposer(this.renderer, new WebGLRenderTarget(4, 4, { type: HalfFloatType, samples: o.samples }));
     this.composer.setPixelRatio(this.renderer.getPixelRatio());
     this.renderPass = new RenderPass(scene, camera);
@@ -74,6 +87,15 @@ export class Pipeline {
     this.composer.addPass(this.finish);
     this.composer.addPass(new OutputPass());
     this.resize(this.width, this.height);
+  }
+
+  /** 飛行中に1コマごとに呼ぶ。dt は実際にかかった時間。間に合わない機種では、解像度を下げる */
+  keepUp(dt: number) {
+    if (!this.adapt.tick(dt)) return;
+    this.renderer.setPixelRatio(this.adapt.ratio);
+    this.composer.setPixelRatio(this.adapt.ratio);
+    this.resize(this.width, this.height);
+    try { localStorage.setItem(RES_KEY, JSON.stringify({ q: this.quality, level: this.adapt.level })); } catch { /* 保存できなくても、次に測り直せばよい */ }
   }
 
   resize(w: number, h: number) {

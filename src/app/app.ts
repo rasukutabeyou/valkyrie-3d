@@ -275,7 +275,7 @@ export class App {
   }
 
   private frame(t: number) {
-    const dt = Math.min(0.05, Math.max(0, (t - this.last) / 1000));
+    const took = Math.max(0, (t - this.last) / 1000), dt = Math.min(0.05, took);
     this.last = t;
     const s = this.screen;
     if (!s) return;
@@ -287,6 +287,7 @@ export class App {
     } else {
       this.world.prepass(this.pipeline.width * this.renderer.getPixelRatio(), this.pipeline.height * this.renderer.getPixelRatio());
       this.pipeline.render(this.world.scene, this.world.camera, dt);
+      if (this.path === 'sortie/flight') this.pipeline.keepUp(took);
     }
   }
 }

@@ -51,7 +51,10 @@ npm run build          # Web サーバーに置く公開用一式を dist/ に�
 | `src/app` | メインループ、画面遷移、入力 |
 | `src/screens` | 各画面 |
 | `src/sim` | 飛行、地形、コース、空中戦、ULT、出撃の進行。描画に依存しないのでテストできる |
-| `src/render` | 海、空、雲、島、機体、空母、格納庫、エフェクト、追従カメラ(`chase.ts`) |
+| `src/render` | 海、空、雲、島、機体、空母、格納庫、エフェクト、追従カメラ(`chase.ts`)、解像度の自動調整(`adapt.ts`) |
+| `src/render/airframes` | 機体の形(ツバメ、オオワシ。標準機は `jet-parts.ts`) |
+| `src/render/addons` | 装備ごとの外付け部品 |
+| `src/render/fx` | ULT と武器の演出。まとめ役は `ult-fx.ts`、半透明の機体は `ghost.ts` |
 | `src/ui` | HUD、部品、スタイル |
 | `src/data` | ステージ、パーツ、機関銃、ミサイル、ULT、相手、消耗品、セーブ |
 | `src/audio` | 効果音の合成 |
