@@ -17,6 +17,8 @@ export const GAIN = { start: 0.25, idle: 1 / 60, chase: 1 / 32, dealt: 0.0032, h
 const WAVE_SPEED = 2600;
 /** 神鳥に当たった敵が、操縦できなくなる秒数 */
 const RAM_DAZE = 1.4;
+/** 二段の2回目が押せるようになるまでの秒数。続けて押してしまっても、むだにならない */
+const AGAIN = 0.6;
 
 /** 閃光砲の光線(世界座標) */
 export interface Beam {
@@ -90,6 +92,10 @@ export class Ult {
   readonly swarm: MissileSpec;
   /** 種類ごとの細かな時計 */
   tick = 0;
+  /** 二度突き: 舞い上がって敵に追い越させている、残りの秒数 */
+  private soar = 0;
+  /** 敵から離れていて、次に触れたら一撃になる */
+  apart = true;
 
   constructor(readonly spec: UltSpec, private readonly rate = 1) {
     this.swarm = {
@@ -100,7 +106,7 @@ export class Ult {
 
   /** 押せば発動するか。二段の2回目も含む */
   get ready() {
-    return this.phase ? this.phase === 'active' && this.spec.kind === 'blink' && this.uses > 0 : this.gauge >= 1;
+    return this.phase ? this.phase === 'active' && this.spec.kind === 'blink' && this.uses > 0 && this.t > AGAIN : this.gauge >= 1;
   }
   /** 効果の残り 0..1 */
   get remain() {
@@ -180,13 +186,24 @@ export class Ult {
     out.push({ type: 'ult', kind: this.spec.kind, phase: 'end', hit: this.hit });
   }
 
+  /** 貫いたあとの次の一撃。舞い上がって敵を先に行かせ、上から襲い直す(引き返すより画面が回らない) */
+  rise() {
+    this.soar = 2.6;
+  }
+
   /** 神鳥の突進。敵の行く先へ向かって、曲がりながら突っ込む */
   fly(d: Duel, dt: number) {
     const c = d.player.craft, foe = d.enemy.craft, s = this.spec;
     const to = a.subVectors(foe.pos, c.pos), far = to.length();
-    to.addScaledVector(foe.vel, Math.min(0.6, far / s.reach)).normalize();
-    // 突き抜けた直後は、少しまっすぐ飛んでから向き直る
     this.tick -= dt;
+    this.soar -= dt;
+    if (far > 130) this.apart = true;
+    if (this.soar > 0 && (far < 190 || to.dot(foe.fwd) < far * 0.45)) {
+      to.copy(foe.fwd).setY(0).normalize().multiplyScalar(0.45).setY(0.9).normalize();
+    } else {
+      this.soar = 0;
+      to.addScaledVector(foe.vel, Math.min(0.6, far / s.reach)).normalize();
+    }
     const angle = c.fwd.angleTo(to), turn = this.tick > 0 ? 0 : Math.min(angle, s.extra * dt);
     const fwd = b.copy(c.fwd);
     if (angle > 1e-4 && turn > 0) fwd.applyAxisAngle(c3.crossVectors(fwd, to).normalize().lengthSq() > 0.5 ? c3 : UP, turn).normalize();
@@ -197,8 +214,8 @@ export class Ult {
       fwd.normalize();
     }
     // 向きが合うまでは遅く飛び、小さく回る
-    const want = s.reach * lerp(0.5, 1, 1 - smoothstep(0.35, 1.2, angle));
-    c.speed += (want - c.speed) * damp(5, dt);
+    const want = this.soar > 0 ? 230 : s.reach * lerp(0.5, 1, 1 - smoothstep(0.35, 1.2, angle));
+    c.speed += (want - c.speed) * damp(this.soar > 0 ? 7 : 5, dt);
     // 翼を、曲がる側へ傾ける
     const lean = clamp(Math.atan2(to.x * fwd.z - to.z * fwd.x, to.x * fwd.x + to.z * fwd.z) * -1.6, -1, 1);
     c.steerTo(fwd, lean, dt);
@@ -292,23 +309,25 @@ const POWERS: Record<UltKind, Power> = {
   // 神鳥: 体当たり。機体は fly() が動かす
   bird: {
     start(u, d) {
-      u.flying = true;
+      u.flying = u.apart = true;
       u.tick = 0;
       d.player.immune = true;
       d.shakeOff();
     },
     step(u, d, _dt, out) {
       const me = d.player, foe = d.enemy;
-      if (u.tick > 0) return;
+      if (!u.apart || u.uses <= 0) return;
       const move = a.subVectors(me.craft.pos, me.prevPos).sub(b.subVectors(foe.craft.pos, foe.prevPos));
       if (hullHit(HULLS[foe.body], b.subVectors(me.prevPos, foe.prevPos), move, foe.craft.quat, u.spec.size) < 0) return;
       u.hit = true;
       u.uses--;
-      u.tick = 0.3;
+      u.apart = false;
+      u.tick = 0.12;
       foe.dazed = Math.max(foe.dazed, RAM_DAZE);
       out.push({ type: 'ram', pos: foe.craft.pos.clone() });
       d.damage(foe, u.spec.power, me.craft.pos, 'ult', out);
-      u.left = u.uses > 0 ? u.spec.time + 0.3 : 0.25;
+      u.left = u.uses > 0 ? 2.6 + u.spec.time * 0.6 : 0.25;
+      if (u.uses > 0) u.rise();
     },
     end(u, d) {
       const c = d.player.craft;
@@ -436,7 +455,7 @@ const POWERS: Record<UltKind, Power> = {
       jump(u, d, out);
     },
     again(u, d, out) {
-      if (u.phase === 'active' && u.uses > 0) jump(u, d, out);
+      if (u.ready) jump(u, d, out);
     },
   },
 

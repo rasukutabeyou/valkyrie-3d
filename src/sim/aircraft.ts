@@ -243,7 +243,8 @@ export class Aircraft {
 
     if (this.pos.y > CEILING && this.fwd.y > 0) {
       const h = this.heading;
-      this.rotateWorld(this.tmp.set(Math.cos(h), 0, Math.sin(h)), -0.9 * dt);
+      // 越えるほど強く押し戻す。一定だと、機首を上げ続ければどこまでも昇れてしまう
+      this.rotateWorld(this.tmp.set(Math.cos(h), 0, Math.sin(h)), -0.9 * (1 + (this.pos.y - CEILING) / 150) * dt);
     }
     this.quat.normalize();
     this.syncAxes();

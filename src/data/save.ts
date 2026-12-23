@@ -136,7 +136,7 @@ class SaveStore {
   }
   /** 装備する。ULT を替えると、その ULT で最後に選んだ改造も一緒に付く */
   equip(p: PartDef) {
-    if (!this.owns(p.id)) return false;
+    if (!this.owns(p.id) || (p.of && !this.owns(p.of))) return false;
     const { loadout, mods } = this.data;
     loadout[p.slot] = p.id;
     if (p.slot === 'mod') {
@@ -158,7 +158,8 @@ class SaveStore {
   }
   buyPart(id: string): boolean {
     const p = partById(id);
-    if (this.data.owned.includes(id) || this.data.credits < p.price) return false;
+    // 改造は、その ULT を買ってから
+    if (this.data.owned.includes(id) || this.data.credits < p.price || (p.of && !this.data.owned.includes(p.of))) return false;
     this.data.credits -= p.price;
     this.data.owned.push(id);
     this.commit();
