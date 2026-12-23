@@ -286,6 +286,7 @@ const jetParts = (d: 'full' | 'parked') => (cache[d] ??= build(d === 'full'));
 
 export const STD_FRAME: Airframe = {
   id: 'std',
+  camera: 0,
   parts: () => jetParts('full'),
   hinges: HINGES,
   nozzles: [NOZ, -NOZ].map((x) => ({ at: V(x, 0, NOZZLE.z1), r: 0.5 })),

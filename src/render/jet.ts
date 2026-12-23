@@ -213,6 +213,10 @@ export class JetModel {
   readonly object = new Group();
   /** モデル座標での取り付け位置。翼端は、可変翼と一緒に動く */
   readonly anchors = { wingtipL: new Vector3(), wingtipR: new Vector3(), eye: new Vector3() };
+  /** カメラを、標準機より何 m 引くか */
+  get camera() {
+    return this.rig?.frame.camera ?? 0;
+  }
   readonly state: JetState = { pitch: 0, roll: 0, brake: 0, burner: 0, gear: 1, speed: 0, firing: false, heat: 0, missiles: null };
   private readonly rigs: Partial<Record<BodyId, Rig>> = {};
   private rig: Rig | null = null;

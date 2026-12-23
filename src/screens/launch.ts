@@ -90,8 +90,9 @@ export class LaunchScreen implements Screen {
     if (this.blend < 0.999) {
       const cam = w.camera, k = this.blend;
       this.look.copy(s.viewPos);
-      const a = 2.45 - k * 2.45;
-      this.pos.set(-Math.sin(a) * 17, 0.6 + k * 3.8, Math.cos(a) * 17).add(this.look);
+      // 大きな機体や縦長の画面では、機首が切れないよう遠くから見る
+      const a = 2.45 - k * 2.45, far = 17 + w.jet.camera * 1.3 + 5 * smoothstep(1, 0.5, cam.aspect);
+      this.pos.set(-Math.sin(a) * far, 0.6 + k * 3.8, Math.cos(a) * far).add(this.look);
       this.orbitPos.copy(this.pos);
       const chasePos = cam.position.clone(), chaseQuat = cam.quaternion.clone();
       cam.position.copy(this.orbitPos);

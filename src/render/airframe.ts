@@ -73,6 +73,8 @@ export interface Airframe {
   /** 翼端(飛行機雲)と、操縦席視点の目の位置 */
   anchors: { wingtipL: Vector3; wingtipR: Vector3; eye: Vector3 };
   mounts: Mounts;
+  /** カメラを、標準機より何 m 引くか */
+  camera: number;
 }
 
 /** 見た目を動かすための、いまの状態。World と格納庫が毎フレーム渡す */

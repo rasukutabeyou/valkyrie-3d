@@ -413,6 +413,7 @@ export class World {
     t.brake = c.surf.brake;
     t.rolling = c.rolling;
     t.assist = c.assist || s.phase !== 'flight';
+    t.extra = this.jet.camera;
     t.pos = s.viewPos;
     t.quat = s.viewQuat;
     return t;

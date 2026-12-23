@@ -231,6 +231,7 @@ const wingtip = (s: number): Vector3 => V(s * 5.15, 0.47, 0);
 
 export const SWALLOW_FRAME: Airframe = {
   id: 'swallow',
+  camera: -1.5,
   parts: () => (made ??= build()),
   hinges: HINGES,
   nozzles: [{ at: V(0, NOZ.y, NOZ_END), r: 0.5 * NOZ.k }],

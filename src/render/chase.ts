@@ -10,6 +10,8 @@ export interface ChaseTarget {
   brake: number;
   rolling: boolean;
   assist: boolean;
+  /** 機体の大きさに合わせて、標準より引く距離(m) */
+  extra?: number;
 }
 
 const WORLD_UP = new Vector3(0, 1, 0);
@@ -60,7 +62,7 @@ export class ChaseRig {
     this.up.set(0, 1, 0).applyQuaternion(t.quat);
     this.w.set(0, 0, 0);
     this.lead.set(0, 0, 0);
-    this.back = 20;
+    this.back = 20 + (t.extra ?? 0);
     this.side = this.rise = this.inverted = 0;
     this.place(t.pos);
   }
@@ -85,7 +87,7 @@ export class ChaseRig {
       this.level(t, dt);
 
       const speedK = smoothstep(180, 560, t.speed);
-      this.back = lerp(this.back, 19 + speedK * 4 + (t.boosting ? 3 : 0) - t.brake * 3.5, damp(3, dt));
+      this.back = lerp(this.back, 19 + (t.extra ?? 0) + speedK * 4 + (t.boosting ? 3 : 0) - t.brake * 3.5, damp(3, dt));
       this.right.copy(this.dir).cross(this.up);
       this.side = lerp(this.side, clamp(this.lead.dot(this.up) * 1.5, -2.6, 2.6), damp(3, dt));
       this.rise = lerp(this.rise, clamp(-this.lead.dot(this.right) * 1.1, -1.8, 1.8), damp(3, dt));
