@@ -668,9 +668,11 @@ export class Duel {
     if (f.side === 'enemy') {
       this.rested = 0;
       if (by === 'gun' || by === 'missile') amount *= this.player.power;
-      if (by !== 'ult' && by !== 'ground') this.ult.gain(Math.min(amount, f.hp) * GAIN.dealt, this, out);
-    } else this.ult.gain(amount * GAIN.hurt, this, out);
+    }
     f.hp = Math.max(0, f.hp - amount);
+    // 決着がついた一撃では、ULT はたまらない
+    if (f.alive && f.side === 'player') this.ult.gain(amount * GAIN.hurt, this, out);
+    else if (f.alive && by !== 'ult' && by !== 'ground') this.ult.gain(amount * GAIN.dealt, this, out);
     if (f.hp <= 0) f.firing = false;
     if (f.side === 'player') {
       this.taken += amount;
