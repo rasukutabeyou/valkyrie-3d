@@ -138,7 +138,7 @@ export class DronesFx implements Fx {
       kit.beams.add(this.p, b.dir, (b.diving ? 11 : 4.5) * scale, color, 2.4 * scale ** 0.5, b.diving ? 1.3 : 1);
       kit.glows.add(this.p, (b.diving ? 1.5 : 0.8) * scale, color, 0.95, BALL, 1.6);
       x.trace.push(this.p, this.time);
-      x.trace.draw(kit.lines, this.time, 0.22 * scale, color, b.diving ? 0.9 : 0.5, this.p);
+      x.trace.draw(kit.lines, this.time, 0.07 + 0.11 * (scale - 1), color, (b.diving ? 0.9 : 0.5) * Math.min(1, 0.45 + 0.3 * scale), this.p);
 
       // 光線。敵へは撃っている間じゅう、ミサイルへは一瞬なので、少しだけ残す
       if (b.wait > x.wait + 0.5 && spec.extra === 1) {
@@ -147,9 +147,9 @@ export class DronesFx implements Fx {
       }
       x.wait = b.wait;
       this.p.copy(b.view).addScaledVector(b.dir, 2.2 * scale);
-      if (b.fire && x.zap <= 0) this.ray(g, this.p, this.v.copy(foe).addScaledVector(g.d.enemy.craft.fwd, Math.sin(i * 2.4 + u.t * 3) * 5), 0.2 + far * 0.0004, 0.9);
+      if (b.fire && x.zap <= 0) this.ray(g, this.p, this.v.copy(foe).addScaledVector(g.d.enemy.craft.fwd, Math.sin(i * 2.4 + u.t * 3) * 5), 0.09 + far * 0.0006, 0.9);
       if (x.zap > 0) {
-        this.ray(g, this.p, x.zapAt, 0.35, x.zap / 0.24);
+        this.ray(g, this.p, x.zapAt, 0.16, x.zap / 0.24);
         x.zap -= dt;
       }
     });
@@ -160,8 +160,8 @@ export class DronesFx implements Fx {
 
   private ray({ kit, color }: Stage, from: Vector3, to: Vector3, w: number, k: number) {
     kit.lines.line(from, to, w, color, k);
-    kit.glows.add(from, 5 * w, color, 0.9 * k, BALL, 2);
-    kit.glows.add(to, 9 * w, color, 0.9 * k, STAR, 4, 0, this.time * 2);
+    kit.glows.add(from, 0.4 + 5 * w, color, 0.9 * k, BALL, 2);
+    kit.glows.add(to, 1 + 9 * w, color, 0.9 * k, STAR, 4, 0, this.time * 2);
   }
 }
 const ZERO = new Vector3();

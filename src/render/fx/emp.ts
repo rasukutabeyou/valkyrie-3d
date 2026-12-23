@@ -59,9 +59,9 @@ export class EmpFx implements Fx {
           const vec2 r = vec2(1.0, 1.7320508);
           vec2 a = mod(p, r) - r * 0.5, b = mod(p - r * 0.5, r) - r * 0.5, g = abs(dot(a, a) < dot(b, b) ? a : b);
           float edge = 0.5 - max(dot(g, r * 0.5), g.x), px = max(fwidth(edge), 1e-4);
-          float line = smoothstep(max(0.05, px * 1.7), 0.0, edge), glow = smoothstep(0.3, 0.0, edge);
+          float line = smoothstep(max(0.036, px * 1.5), 0.0, edge), glow = smoothstep(0.3, 0.0, edge);
           float pulse = 0.55 + 0.45 * texture2D(uNoise, p * 0.07 - uTime * 0.2).r * 2.0;
-          vec3 c = uColor * (line * 1.5 + glow * 0.35 + 0.05) + vec3(line * line * 1.1);
+          vec3 c = uColor * (line * 1.5 + glow * 0.35 + 0.05) + vec3(line * line * 0.8);
           float al = line * 0.8 + glow * 0.16 + 0.03;
           gl_FragColor = vec4(c, al) * uK * pulse;
         }`,

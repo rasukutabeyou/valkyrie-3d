@@ -93,7 +93,7 @@ export class FrenzyFx implements Fx {
     this.group.position.copy(jet.object.position);
     this.group.quaternion.copy(jet.object.quaternion);
     // 赤く焼けた砲口
-    if (on && !g.cockpit) kit.glows.add(g.at(0, 0.2, -8.6, this.p), 1.9, color, 0.55, STAR, 0, 0, Math.PI / 4);
+    if (on && !g.cockpit) kit.glows.add(g.at(0, g.nose.y, g.nose.z + 1.9, this.p), 1.9, color, 0.55, STAR, 0, 0, Math.PI / 4);
   }
 
   /** 5枚の花びらの輪郭が、機体を囲んで開く */

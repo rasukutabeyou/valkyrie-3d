@@ -13,9 +13,9 @@ import { EmpFx } from './fx/emp';
 import { FrenzyFx } from './fx/frenzy';
 import type { Fx, Stage } from './fx/fx';
 import { RING, type Kit } from './fx/ink';
-import { LaserFx, NOSE } from './fx/laser';
+import { LaserFx } from './fx/laser';
 import { StealthFx } from './fx/stealth';
-import type { JetModel } from './jet';
+import { AIRFRAMES, type JetModel } from './jet';
 
 const MAKE: Record<UltKind, () => Fx> = {
   laser: () => new LaserFx(),
@@ -29,6 +29,8 @@ const MAKE: Record<UltKind, () => Fx> = {
   chrono: () => new ChronoFx(),
 };
 const CENTER = new Vector3(0, 0, 0);
+/** 銃口から見た、光が集まるところ */
+const AHEAD = new Vector3(0, 0, -2.5);
 
 /** ULT の演出のまとめ役。種類ごとの演出(fx/*)に出来事と状態を渡し、溜め・開始・終了の合図は共通で出す */
 export class UltFx {
@@ -57,7 +59,7 @@ export class UltFx {
     this.fx = fx;
     if (fx.group) this.group.add(fx.group);
     this.g = {
-      kit: this.kit, arms: this.arms, s, d, u: d.ult, spec, color: tint(spec.color), jet: this.jet, foe: this.foe, terrain: d.terrain, camera: this.camera, cockpit: false, lag: 0, screen: this.screen,
+      kit: this.kit, arms: this.arms, s, d, u: d.ult, spec, color: tint(spec.color), jet: this.jet, foe: this.foe, terrain: d.terrain, nose: AIRFRAMES[d.player.body].mounts.gun.at.clone().add(AHEAD), camera: this.camera, cockpit: false, lag: 0, screen: this.screen,
       at: (x, y, z, out) => out.set(x, y, z).applyQuaternion(o.quaternion).add(o.position),
     };
     fx.prepare?.(this.g, compile);
@@ -80,17 +82,17 @@ export class UltFx {
 
   /** 溜め・開始・終了の合図。どの ULT でも、機体のまわりの短い光で分かる */
   private signal(phase: 'charge' | 'start' | 'end', hit: boolean) {
-    const { spec, color, kit, cockpit } = this.g!, o = this.jet.object, laser = spec.kind === 'laser';
+    const { spec, color, kit, cockpit, nose } = this.g!, o = this.jet.object, laser = spec.kind === 'laser';
     // 操縦席からは、輪や玉が視界をふさぐので、光の筋と、ごく薄い色だけにする
     this.pulse = 1;
     const flash = (...a: Parameters<typeof kit.flashes.add>) => cockpit || kit.flashes.add(...a);
     if (phase === 'charge') {
-      this.aura.play('gather', color, laser ? NOSE : CENTER, 17, spec.charge + 0.06);
+      this.aura.play('gather', color, laser ? nose : CENTER, 17, spec.charge + 0.06);
       flash(o.position, o, 15, 4, color, spec.charge + 0.15, 0.6, RING);
     } else if (phase === 'start') {
-      this.aura.play('burst', color, laser ? NOSE : CENTER, 24, 0.5);
+      this.aura.play('burst', color, laser ? nose : CENTER, 24, 0.5);
       flash(o.position, o, 6, 21, color, 0.5, 0.65, RING);
-      flash(laser ? this.g!.at(NOSE.x, NOSE.y, NOSE.z, tmp) : o.position, o, 3, 13, color, 0.3, 0.55);
+      flash(laser ? this.g!.at(nose.x, nose.y, nose.z, tmp) : o.position, o, 3, 13, color, 0.3, 0.55);
     } else {
       this.aura.play('burst', color, CENTER, 13, 0.55, hit ? 0.6 : 0.35);
       flash(o.position, o, 13, 7, color, 0.5, hit ? 0.4 : 0.25, RING);

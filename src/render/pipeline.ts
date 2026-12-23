@@ -65,6 +65,9 @@ export class Pipeline {
     this.renderPass = new RenderPass(scene, camera);
     this.bloom = new UnrealBloomPass(new Vector2(4, 4), 0.2, 0.6, 1.9);
     this.bloom.enabled = o.bloom;
+    // 海のきらめきなどで、まれに無限大の画素が出る。そのままにじませると、1コマだけ画面に白い円が広がるので、上限を付ける
+    const bright = this.bloom.materialHighPassFilter;
+    bright.fragmentShader = bright.fragmentShader.replace('65504.0', '40.0');
     this.finish = new ShaderPass(FinishShader);
     this.composer.addPass(this.renderPass);
     this.composer.addPass(this.bloom);

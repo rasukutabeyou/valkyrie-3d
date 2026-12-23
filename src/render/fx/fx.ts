@@ -20,6 +20,8 @@ export interface Stage {
   jet: JetModel;
   foe: JetModel;
   terrain: Terrain;
+  /** 機首の少し先(機体から見た座標)。光が集まるところ */
+  nose: Vector3;
   camera: PerspectiveCamera;
   /** 操縦席から見ている */
   cockpit: boolean;

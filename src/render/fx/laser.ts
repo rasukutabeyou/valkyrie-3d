@@ -6,8 +6,6 @@ import { BALL, inkMaterial, RING, STAR, uPx } from './ink';
 
 const SEG = 44;
 const EMBER = new Color(1, 0.5, 0.16), SPRAY = new Color(1, 1, 1), DUST = new Color(0.42, 0.36, 0.3);
-/** 溜めた光が集まるところ(機首の先) */
-export const NOSE = new Vector3(0, 0.1, -10.5);
 
 /** 根元からの距離 s での、柱の太さ(半径)。機体のかげで開ききり、敵のいる先のほうでは当たる太さどおりになる */
 const RADIUS = /* glsl */ `
@@ -85,7 +83,7 @@ export class LaserFx implements Fx {
     if (u.phase === 'charge') {
       // 溜め: 光の玉が育つ
       const t = clamp(u.t / spec.charge, 0, 1), r = lerp(0.5, 1.6 + spec.size * 0.16, t * t);
-      g.at(NOSE.x, NOSE.y, NOSE.z, this.p);
+      g.at(0, g.nose.y, g.nose.z, this.p);
       const near = g.cockpit ? 0.35 : 1;
       kit.glows.add(this.p, r * 1.9 * near, color, 0.4 + 0.5 * t, BALL, 2);
       kit.glows.add(this.p, r * 2.4 * near, color, 0.7 * t, STAR, 2, 0, Math.PI / 4 + 0.25 * Math.sin(u.t * 6));
@@ -97,12 +95,12 @@ export class LaserFx implements Fx {
     if (b) {
       this.q.copy(me.quat).invert().premultiply(g.jet.object.quaternion);
       U.uDir.value.copy(b.dir).applyQuaternion(this.q);
-      g.at(0, 0.1, g.cockpit ? -16 : -9.6, U.uFrom.value);
+      g.at(0, g.nose.y, g.nose.z + (g.cockpit ? -5.5 : 0.9), U.uFrom.value);
       U.uR.value = spec.size * (g.cockpit ? 0.35 : 1);
       U.uOpen.value = g.cockpit ? 60 : 2 + spec.size;
       U.uColor.value.copy(color);
       this.reach(g, b.len);
-    } else g.at(0, 0.1, -9.6, U.uFrom.value);
+    } else g.at(0, g.nose.y, g.nose.z + 0.9, U.uFrom.value);
     U.uK.value = this.k;
     U.uThin.value = b ? 1 : 0.15 + 0.85 * this.k ** 2;
     this.burn = toward(this.burn, b?.hit ? 1 : 0, 9, dt);
