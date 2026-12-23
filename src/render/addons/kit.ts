@@ -36,17 +36,7 @@ export function make(f: Airframe, key: string, build: () => BufferGeometry | Buf
 // ------------------------------------------------------------ 動き
 
 const q = new Quaternion(), pv = new Vector3(), ax = new Vector3();
-/** 入れ物を蝶番のまわりに回す。side は右 +1、左 -1(軸も鏡写しになる) */
-export function turn(o: Object3D, h: Hinge, side: number, a: number) {
-  ax.copy(h.axis);
-  if (side < 0) ax.set(ax.x, -ax.y, -ax.z);
-  q.setFromAxisAngle(ax, a);
-  o.quaternion.copy(q);
-  o.position.set(h.pivot.x * side, h.pivot.y, h.pivot.z);
-  o.position.sub(pv.copy(o.position).applyQuaternion(q));
-}
-
-/** すでに動かした入れ物を、さらに別の蝶番のまわりに回す(舵の先に付いた舵など) */
+/** すでに動かした入れ物を、さらに蝶番のまわりに回す(舵の先に付いた舵など)。side は右 +1、左 -1(軸も鏡写しになる) */
 export function carry(o: Object3D, h: Hinge, side: number, a: number) {
   ax.copy(h.axis);
   if (side < 0) ax.set(ax.x, -ax.y, -ax.z);
@@ -54,6 +44,12 @@ export function carry(o: Object3D, h: Hinge, side: number, a: number) {
   pv.set(h.pivot.x * side, h.pivot.y, h.pivot.z);
   o.position.sub(pv).applyQuaternion(q).add(pv);
   o.quaternion.premultiply(q);
+}
+/** 入れ物を、元の位置から蝶番のまわりに回す */
+export function turn(o: Object3D, h: Hinge, side: number, a: number) {
+  o.position.set(0, 0, 0);
+  o.quaternion.identity();
+  carry(o, h, side, a);
 }
 
 /** 可変翼の角度(rad)。正で後ろへ畳む。遅いときは広げ、速いときは畳む */
