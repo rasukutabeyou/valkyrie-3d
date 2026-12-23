@@ -52,6 +52,11 @@ export class App {
     addEventListener('resize', () => this.resize());
     addEventListener('hashchange', () => this.go(this.hashPath()));
     addEventListener('keydown', (e) => this.onKey(e));
+    // 選んでいる項目の枠は、キーで操作している間だけ出す。Safari は、指で画面を移っただけでも枠を出すため
+    const keys = (on: boolean) => document.documentElement.classList.toggle('keys', on);
+    keys(HAS_MOUSE);
+    addEventListener('keydown', () => keys(true), true);
+    addEventListener('pointerdown', () => keys(false), true);
     // GPUが一時的に落ちて復帰した場合、作り直しが必要な物が多いので読み込み直す
     canvas.addEventListener('webglcontextlost', () => {
       this.curtain.classList.add('on');

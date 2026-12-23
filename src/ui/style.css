@@ -18,7 +18,9 @@ html, body { height: 100%; overflow: hidden; background: var(--ink); color: var(
 #view { position: fixed; inset: 0; display: block; }
 button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; text-align: left; touch-action: manipulation; }
 button:disabled { cursor: default; }
-:focus-visible { outline: 3px solid var(--blue); outline-offset: 2px; }
+/* 選んでいる項目の枠。キーで操作している間(html.keys)だけ出す */
+:focus-visible { outline: 0; }
+.keys :focus-visible { outline: 3px solid var(--blue); outline-offset: 2px; }
 .num { font-family: var(--num); font-variant-numeric: tabular-nums; }
 ul, dl { list-style: none; padding: 0; }
 em { font-style: normal; }
@@ -45,8 +47,8 @@ em { font-style: normal; }
 .menu button:last-child { border-bottom: 0; }
 .menu b { font-size: 18px; line-height: 1.4; }
 .menu span { font-size: 13px; color: var(--ink-2); }
-.menu button:hover, .menu button:focus-visible { background: var(--yellow); padding-left: 26px; outline: 0; }
-.menu button:hover span, .menu button:focus-visible span { color: var(--ink); }
+.menu button:hover, .keys .menu button:focus-visible { background: var(--yellow); padding-left: 26px; outline: 0; }
+.menu button:hover span, .keys .menu button:focus-visible span { color: var(--ink); }
 .panel .menu { background: var(--paper-2); margin-bottom: 24px; }
 
 /* ---- 左の板 ---- */

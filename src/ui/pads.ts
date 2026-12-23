@@ -153,6 +153,7 @@ export function padMap(ult: UltName) {
     el.style.height = `${show * k}px`;
     Object.assign(v.el.style, { width: `${w}px`, height: `${H}px`, transform: `translateY(${(show - H) * k}px) scale(${k})` });
   };
-  new ResizeObserver(paint).observe(el);
+  // 見張っている最中に高さを変えると、Safari がエラーを出すので、次のコマで描く
+  new ResizeObserver(() => requestAnimationFrame(paint)).observe(el);
   return { el, paint };
 }

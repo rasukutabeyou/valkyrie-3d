@@ -62,6 +62,7 @@ npm run build          # Web サーバーに置く公開用一式を dist/ に�
 
 - ステージを足す: `src/data/stages.ts` に1件追加。ゲートが地形に埋まっていないか、完走できるかは `npm test` が調べる。
 - マウス操縦の追従の鋭さを変える: `src/sim/pointer.ts`。マウスの固定(ポインターロック)は `src/app/app.ts`。
+- スマホの操作: ボタンの並びと見た目は `src/ui/pads.ts`(絵は `icons.ts`、色は `flight.css`)、指の動きの計算は `src/ui/thumbs.ts`、設定は `src/ui/touch-settings.ts`。
 - 照準の補助(追従、減速、吸い付き)の強さを変える: `src/sim/aim.ts` の `AIM_LEVELS`。
 - 機体の当たり判定: `src/sim/hull.ts`。機体の形を変えたら合わせて直す(`tests/hull.test.ts` がずれを検出する)。
 - 相手を足す・強さを変える: `src/data/opponents.ts`。判断のしかたは `src/sim/pilot.ts`。敵の武器は `ENEMY_GUN`(`guns.ts`)と `ENEMY_MISSILE`(`missiles.ts`)。

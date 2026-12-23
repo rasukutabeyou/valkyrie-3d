@@ -32,7 +32,7 @@ export const ROUTES: Record<string, ScreenDef> = {
   settings: { title: 'ゲーム設定', desc: '操縦、画質、音量', create: (a) => new SettingsScreen(a) },
 
   extras: { title: 'その他', desc: '操作ガイド、飛行記録', create: (a) => new ExtrasScreen(a) },
-  'extras/controls': { title: '操作ガイド', desc: 'キーボード、パッド、タッチの操作一覧', create: (a) => new ControlsScreen(a) },
+  'extras/controls': { title: '操作ガイド', desc: '操作の一覧と、空中戦のコツ', create: (a) => new ControlsScreen(a) },
   'extras/records': { title: '飛行記録', desc: 'ステージごとの自己ベスト', create: (a) => new RecordsScreen(a) },
   'extras/about': { title: 'このゲームについて', desc: 'バージョンと使用ライブラリ', create: (a) => new AboutScreen(a) },
 };
