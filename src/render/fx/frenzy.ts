@@ -48,7 +48,7 @@ export class FrenzyFx implements Fx {
         uniform vec3 uColor; varying vec2 vQ; varying float vK, vHot;
         void main() {
           // 先が割れた花びらの形
-          float v = vQ.y * 0.5 + 0.5, w = 0.92 * pow(max(sin(3.1416 * pow(v, 0.72)), 0.0), 0.7), x = abs(vQ.x);
+          float v = clamp(vQ.y * 0.5 + 0.5, 0.0, 1.0), w = 0.92 * pow(max(sin(3.1416 * pow(v, 0.72)), 0.0), 0.7), x = abs(vQ.x);
           float edge = w - x - 0.5 * max(0.0, v - 0.82 - x * 0.5) * 6.0;
           float a = smoothstep(0.0, 0.22, edge) * vK;
           if (a < 0.01) discard;

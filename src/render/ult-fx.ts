@@ -1,4 +1,4 @@
-import { Group, Vector3, WebGLRenderTarget, type Object3D, type PerspectiveCamera, type Scene, type WebGLRenderer } from 'three';
+import { Group, Vector3, type Object3D, type PerspectiveCamera } from 'three';
 import type { UltKind } from '../sim/arms';
 import type { DuelEvent } from '../sim/duel';
 import type { FlightSession } from '../sim/session';
@@ -42,8 +42,8 @@ export class UltFx {
     this.group.add(this.aura.mesh);
   }
 
-  /** 出撃のたびに、使う ULT の演出を用意する。材質は先に組み立てておき、初めて使った瞬間に止まらないようにする */
-  setup(s: FlightSession | null, renderer: WebGLRenderer, scene: Scene) {
+  /** 出撃のたびに、使う ULT の演出を用意する。compile は、材質を先に組み立てる */
+  setup(s: FlightSession | null, compile: (o: Object3D) => void) {
     this.clear();
     this.fx?.group?.removeFromParent();
     this.fx?.dispose?.();
@@ -58,14 +58,8 @@ export class UltFx {
       kit: this.kit, arms: this.arms, s, d, u: d.ult, spec, color: tint(spec.color), jet: this.jet, foe: this.foe, terrain: d.terrain, camera: this.camera, cockpit: false, screen: this.screen,
       at: (x, y, z, out) => out.set(x, y, z).applyQuaternion(o.quaternion).add(o.position),
     };
-    const rt = renderer.getRenderTarget(), target = new WebGLRenderTarget(1, 1);
-    const compile = (o: Object3D) => renderer.compile(o, this.camera, scene);
-    renderer.setRenderTarget(target);
     fx.prepare?.(this.g, compile);
-    compile(this.kit.group);
     compile(this.group);
-    renderer.setRenderTarget(rt);
-    target.dispose();
   }
 
   clear() {

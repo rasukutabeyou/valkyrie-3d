@@ -38,7 +38,7 @@ export class Aura {
       fragmentShader: /* glsl */ `
         uniform vec3 uColor; varying vec2 vQ; varying float vK;
         void main() {
-          float t = (1.0 - abs(vQ.x)) * (1.0 - vQ.y * vQ.y), a = smoothstep(0.0, 0.5, t);
+          float t = max(0.0, 1.0 - abs(vQ.x)) * max(0.0, 1.0 - vQ.y * vQ.y), a = smoothstep(0.0, 0.5, t);
           gl_FragColor = vec4(uColor * (a + 3.0 * t * t * t) + vec3(1.6 * pow(t, 4.0)), a * 0.75) * vK;
         }`,
     }));

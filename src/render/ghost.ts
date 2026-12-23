@@ -62,7 +62,7 @@ export class Ghost {
           // 細かな波で面の向きを揺らし、水面のように光らせる
           float a = sin(vL.z * 1.5 - uTime * 4.2 + 1.7 * sin(vL.x * 0.9 + uTime * 1.3)), b = sin(vL.x * 1.9 + vL.z * 0.8 + uTime * 3.1 + a);
           n = normalize(n + 0.24 * vec3(a, b, a * b));
-          float f = pow(1.0 - abs(dot(n, v)), 2.5), glint = pow(0.5 + 0.5 * a * b, 7.0);
+          float f = pow(max(0.0, 1.0 - abs(dot(n, v))), 2.5), glint = pow(max(0.0, 0.5 + 0.5 * a * b), 7.0);
           float body = step(side, 0.0);
           vec3 c = uColor * (0.06 + 1.15 * f * uEdge + 0.4 * glint) + skyColor(reflect(-v, n)) * 0.13;
           float al = 0.11 + 0.5 * f + 0.12 * glint;

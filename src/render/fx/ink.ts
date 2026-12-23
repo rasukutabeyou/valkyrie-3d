@@ -26,7 +26,8 @@ function plates(max: number, stride: number, names: string[]) {
   return { geo, data, buf };
 }
 
-const STRIP_VERTEX = /* glsl */ `
+/** near: この距離(m)より近い線は消し、far から先ではそのまま描く。目の前を横切る線で画面が光るのを防ぐ */
+const stripVertex = (near: string, far: string) => /* glsl */ `
   attribute vec4 aP0, aT0, aC0, aP1, aT1, aC1; uniform float uPx; uniform vec3 uSunDir;
   varying vec4 vC; varying vec2 vQ; varying vec3 vP; varying vec2 vSun;
   void main() {
@@ -36,8 +37,7 @@ const STRIP_VERTEX = /* glsl */ `
     vec3 side = cross(normalize(mix(aT0.xyz, aT1.xyz, e) + 1e-6), toC / max(d, 1e-3));
     side /= max(length(side), 1e-4);
     vC = mix(aC0, aC1, e);
-    // 細すぎる線は薄くし、目の前を横切る線は消す(画面が光るのを防ぐ)
-    vC.a *= mix(1.0, w / wide, 0.6) * smoothstep(3.0, 18.0, d);
+    vC.a *= mix(1.0, w / wide, 0.6) * smoothstep(${near}, ${far}, d);
     vQ = vec2(position.x * 2.0, mix(aT0.w, aT1.w, e));
     vP = P + side * vQ.x * wide;
     vSun = vec2(dot(side, uSunDir), -dot(toC, uSunDir) / max(d, 1e-3));
@@ -47,11 +47,11 @@ const STRIP_VERTEX = /* glsl */ `
 
 const glowStrip = () => inkMaterial({
   uniforms: { uPx, uSunDir: atmo.uSunDir },
-  vertexShader: STRIP_VERTEX,
+  vertexShader: stripVertex('3.0', '18.0'),
   fragmentShader: /* glsl */ `
     varying vec4 vC; varying vec2 vQ;
     void main() {
-      float t = 1.0 - abs(vQ.x), a = smoothstep(0.0, 0.6, t);
+      float t = max(0.0, 1.0 - abs(vQ.x)), a = smoothstep(0.0, 0.6, t);
       gl_FragColor = vec4(vC.rgb * (a * 0.9 + 2.6 * t * t * t) + vec3(1.6 * pow(t, 5.0)), a * 0.7) * vC.a;
     }`,
 });
@@ -59,7 +59,7 @@ const glowStrip = () => inkMaterial({
 /** 日の当たる側は明るく、反対側は陰る煙。色を明るくすると、炎に照らされて見える */
 const smokeStrip = () => inkMaterial({
   uniforms: { ...atmo, uPx },
-  vertexShader: STRIP_VERTEX,
+  vertexShader: stripVertex('7.0', '38.0'),
   fragmentShader: /* glsl */ `
     varying vec4 vC; varying vec2 vQ; varying vec3 vP; varying vec2 vSun;
     ${ATMO_GLSL}

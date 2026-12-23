@@ -1,4 +1,4 @@
-import { Color, DirectionalLight, HemisphereLight, type Material, Mesh, PerspectiveCamera, Quaternion, Scene, Vector3, type Texture, type WebGLRenderer } from 'three';
+import { Color, DirectionalLight, HemisphereLight, type Material, Mesh, type Object3D, PerspectiveCamera, Quaternion, Scene, Vector3, type Texture, type WebGLRenderer, WebGLRenderTarget } from 'three';
 import type { Loadout } from '../data/parts';
 import type { Quality } from '../data/save';
 import type { StageDef } from '../data/stages';
@@ -174,8 +174,19 @@ export class World {
     this.view = 'chase';
     this.lookBack = false;
     this.jet.setCockpitView(false);
-    this.ult.setup(s, this.renderer, this.scene);
+    this.ult.setup(s, (o) => this.warm(o));
+    if (s?.duel) for (const o of [this.kit.group, this.arms.missiles.mesh, this.particles.mesh, this.cone.mesh, this.streaks.mesh, this.ribbons[0].mesh]) this.warm(o);
   }
+
+  /** 材質を先に組み立てる。初めて画面に出た瞬間に、動きが止まるのを防ぐ */
+  private warm(o: Object3D) {
+    const rt = this.renderer.getRenderTarget();
+    // 本番と同じ、画面ではない描き先へ向けておかないと、別の材質として組み立て直しになる
+    this.renderer.setRenderTarget(this.warmTarget);
+    this.renderer.compile(o, this.camera, this.scene);
+    this.renderer.setRenderTarget(rt);
+  }
+  private readonly warmTarget = new WebGLRenderTarget(1, 1);
 
   setLoadout(l: Partial<Loadout>) {
     this.jet.setLoadout(l);
@@ -316,7 +327,8 @@ export class World {
         this.arms.intercept(e.pos, d.ult.phase ? tint(d.ult.spec.color) : tint(d.player.gun.look.color));
         break;
       case 'ram':
-        this.pierced = 0.09;
+        // 当たる半径が広いほど、手前で当たるので、すれ違うまでに時間がかかる
+        this.pierced = (d.ult.spec.size + 36) / 480;
         break;
       case 'blink':
         // 跳んだ先へ、カメラも一緒に移す。翼端の雲は、前の場所とつながらないよう切る

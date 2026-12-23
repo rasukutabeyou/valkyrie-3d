@@ -161,7 +161,7 @@ const birdMaterial = (u: Record<string, { value: unknown }>) => inkMaterial({
       // 炎は、先へ向かって流れる
       float n = texture2D(uNoise, vec2(u * 0.09 + seed, v * 0.42 - uTime * 0.75)).g * 0.6 + texture2D(uNoise, vec2(u * 0.22 + seed * 1.9, v * 1.05 - uTime * 1.7)).a * 0.4;
       if (vKind < 0.5) {
-        float f = 1.0 - abs(dot(normalize(vN), normalize(vV)));
+        float f = max(0.0, 1.0 - abs(dot(normalize(vN), normalize(vV))));
         a = 0.16 + 0.84 * f * smoothstep(0.25, 0.6, n + f * 0.3);
         h = 0.16 + 0.4 * f + (n - 0.5) * 1.2;
       } else if (vKind < 3.5) {

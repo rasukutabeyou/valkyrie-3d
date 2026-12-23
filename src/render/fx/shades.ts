@@ -57,12 +57,14 @@ export class Shades {
           vL = position; vK = aK;
           vec4 w = modelMatrix * instanceMatrix * vec4(position, 1.0);
           vN = mat3(instanceMatrix) * normal; vV = cameraPosition - w.xyz;
+          // カメラが残像の中を通り抜けても、画面が光で埋まらないようにする
+          vK *= smoothstep(10.0, 34.0, length(vV));
           gl_Position = projectionMatrix * viewMatrix * w;
         }`,
       fragmentShader: /* glsl */ `
         uniform vec3 uColor; uniform sampler2D uNoise; uniform float uTime; varying vec3 vN, vV, vL; varying float vK;
         void main() {
-          float f = 1.0 - abs(dot(normalize(vN), normalize(vV))), n = texture2D(uNoise, vec2(vL.x * 0.05 + vL.y * 0.07, vL.z * 0.035 - uTime * 0.12)).g;
+          float f = clamp(1.0 - abs(dot(vN, vV)) / max(length(vN) * length(vV), 1e-4), 0.0, 1.0), n = texture2D(uNoise, vec2(vL.x * 0.05 + vL.y * 0.07, vL.z * 0.035 - uTime * 0.12)).g;
           // 薄れるときは、まだらに溶けていく
           float a = smoothstep(0.0, 0.3, vK * 1.3 - n * (1.0 - vK)) * vK;
           if (a < 0.004) discard;

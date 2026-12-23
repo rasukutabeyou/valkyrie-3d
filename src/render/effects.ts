@@ -387,8 +387,9 @@ export class Beams {
       fragmentShader: /* glsl */ `
         varying vec4 vC; varying vec2 vQ;
         void main() {
-          float t = 1.0 - abs(vQ.x), k = vQ.y * vC.a, a = smoothstep(0.0, 0.5, t);
-          gl_FragColor = vec4(vC.rgb * (a + 5.0 * t * t * t) + vec3(2.2 * pow(t, 4.0) * vQ.y), a * 0.8) * k;
+          // 輪郭をなめらかにする処理では、板の少し外側も計算される。負の数の pow は壊れた値になるので、先に収める
+          float t = max(0.0, 1.0 - abs(vQ.x)), k = clamp(vQ.y, 0.0, 1.0) * vC.a, a = smoothstep(0.0, 0.5, t);
+          gl_FragColor = vec4(vC.rgb * (a + 5.0 * t * t * t) + vec3(2.2 * pow(t, 4.0) * clamp(vQ.y, 0.0, 1.0)), a * 0.8) * k;
         }`,
     }));
     this.mesh.frustumCulled = false;
