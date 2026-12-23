@@ -104,10 +104,10 @@ function flaps(f: Airframe): Addon[] {
     };
     return outward(loft(range(a, b, 2).map(row), { kind: (_, j) => (j === 2 || j === 6 ? K.accent : j === 3 || j === 5 ? K.band : K.paint), capA: K.dark, capB: K.dark }));
   };
-  /** 舵を支える、とがった覆い */
+  /** 蝶番を包む、とがった覆い。前へ長く伸ばすと、舵を下げたときに翼の上へ突き出る */
   const track = (x: number) => {
-    const p = te(x), z0 = p.z - deep * 1.5;
-    return lathe([[0, z0], [0.07, z0 + 0.2], [0.115, z0 + 0.6], [0.11, p.z], [0.06, p.z + deep * 0.6], [0, p.z + deep * 0.95]], 12, K.paint, x, p.y - 0.13);
+    const p = te(x);
+    return lathe([[0.05, p.z - 0.1], [0.095, p.z + 0.02], [0.09, p.z + deep * 0.3], [0.05, p.z + deep * 0.65], [0, p.z + deep * 0.9]], 12, K.steel, x, p.y - 0.07, { capA: true });
   };
   const part = (key: string, a: number, b: number, host: Hinge, hostAngle: (s: JetState, side: number) => number, gain: number, on: boolean) => {
     const own: Hinge = { pivot: te(a), axis: te(b).sub(te(a)).normalize() }, xs = [lerp(a, b, 0.22), lerp(a, b, 0.78)];
