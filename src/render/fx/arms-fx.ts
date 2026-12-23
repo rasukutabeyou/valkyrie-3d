@@ -93,11 +93,12 @@ export class ArmsFx {
   }
 
   /** lag: 描いている時刻が、計算の時刻より遅れている秒数。弾とミサイルを、機体の補間した位置にそろえる */
-  update(d: Duel, jet: Object3D, foe: Object3D, lag: number, dt: number) {
+  update(d: Duel, jet: Object3D, foe: Object3D, lag: number, cockpit: boolean, dt: number) {
     this.time += dt;
     this.bullets(d, lag);
-    this.flash(d, d.player, jet, dt);
-    this.flash(d, d.enemy, foe, dt);
+    // 操縦席からは、発射炎が照準をふさぐので小さくする
+    this.flash(d, d.player, jet, cockpit ? 0.3 : 1, dt);
+    this.flash(d, d.enemy, foe, 1, dt);
     this.missiles.begin();
     for (const m of d.missiles) {
       this.missile(m, lag * d.of(m.side).pace, m.spec === d.ult.swarm);
@@ -135,7 +136,7 @@ export class ArmsFx {
     }
   }
 
-  private flash(d: Duel, f: Fighter, obj: Object3D, dt: number) {
+  private flash(d: Duel, f: Fighter, obj: Object3D, big: number, dt: number) {
     const mine = f.side === 'player', L = f.gun.look;
     if (mine ? d.shots !== this.shots : f.firing) this.kick[f.side] = 1;
     if (mine) this.shots = d.shots;
@@ -143,7 +144,7 @@ export class ArmsFx {
     // 連射中は消えきらないようにして、ちらつきを抑える
     const k = f.firing && f.gun.rate > 3 ? 0.5 + 0.5 * kick : kick;
     if (k < 0.02 || !f.alive || !obj.visible) return;
-    const shot = f.gun.pellets > 1 ? 1.5 : 1, size = (0.6 + 0.7 * L.width) * shot * (this.blaze && mine ? 1.35 : 1);
+    const shot = f.gun.pellets > 1 ? 1.5 : 1, size = (0.6 + 0.7 * L.width) * shot * big * (this.blaze && mine ? 1.35 : 1);
     const hot = f.gun.temper ? 0.35 + 0.65 * f.heat : 1, c = this.blaze && mine ? this.blaze : tint(L.color);
     this.p.copy(AIRFRAMES[f.body].mounts.gun.at).applyMatrix4(obj.matrixWorld);
     this.v.copy(f.craft.fwd);

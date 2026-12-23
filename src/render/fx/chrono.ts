@@ -72,15 +72,18 @@ export class ChronoFx implements Fx {
     S.end();
 
     if (slow > 0.02) {
+      const late = g.lag * d.enemy.pace;
       for (const b of d.bullets) {
         if (b.side !== 'enemy') continue;
         this.v.copy(b.vel).normalize();
-        kit.beams.add(b.pos, this.v, Math.min(b.flown, 42), color, 1.5, 0.45 * slow);
-        kit.glows.add(b.pos, 1.5, color, 0.8 * slow, BALL, 2.6);
+        this.p.copy(b.pos).addScaledVector(b.vel, -late);
+        kit.beams.add(this.p, this.v, Math.min(b.flown, 42), color, 1.5, 0.45 * slow);
+        kit.glows.add(this.p, 1.5, color, 0.8 * slow, BALL, 2.6);
       }
       for (const m of d.missiles) if (m.side === 'enemy') {
-        kit.glows.add(m.pos, 6, color, 0.5 * slow, BALL, 4);
-        kit.beams.add(m.pos, m.dir, 46, color, 3, 0.5 * slow);
+        this.p.copy(m.pos).addScaledVector(m.dir, -m.speed * late);
+        kit.glows.add(this.p, 6, color, 0.5 * slow, BALL, 4);
+        kit.beams.add(this.p, m.dir, 46, color, 3, 0.5 * slow);
       }
     }
     this.clock(g, dt);

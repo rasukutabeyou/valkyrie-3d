@@ -23,6 +23,8 @@ export interface Stage {
   camera: PerspectiveCamera;
   /** 操縦席から見ている */
   cockpit: boolean;
+  /** 描いている時刻が、計算の時刻より遅れている秒数 */
+  lag: number;
   /** 画面全体の演出(World.screen) */
   screen: { veil: Color; amount: number; mono: number };
   /** 自機から見た座標(機首 -Z)を、世界の座標にする */

@@ -1,6 +1,5 @@
-import { Color, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, PlaneGeometry, Vector3 } from 'three';
+import { Color, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, PlaneGeometry, Quaternion, Vector3 } from 'three';
 import type { DuelEvent } from '../../sim/duel';
-import { atmo } from '../atmosphere';
 import { toward, type Fx, type Stage } from './fx';
 import { inkMaterial, STAR } from './ink';
 
@@ -9,12 +8,13 @@ const N = 150;
 /** 狂い咲き: 弾と発射炎が ULT の色に変わり、翼から花びらのような火の粉が後ろへ流れる */
 export class FrenzyFx implements Fx {
   readonly group: Mesh;
-  private readonly u = { uK: { value: 0 }, uFlow: { value: 0 }, uColor: { value: new Color() }, uBend: { value: new Vector3() }, uSunDir: atmo.uSunDir };
+  private readonly u = { uK: { value: 0 }, uFlow: { value: 0 }, uColor: { value: new Color() }, uBend: { value: new Vector3() }, uAhead: { value: 0 } };
   private k = 0;
   /** 始まりに開く、花の輪郭(経過 0..1) */
   private bloom = 1;
   private readonly p = new Vector3();
   private readonly v = new Vector3();
+  private readonly q = new Quaternion();
 
   constructor() {
     const g = new InstancedBufferGeometry(), q = new PlaneGeometry(1, 1);
@@ -25,13 +25,14 @@ export class FrenzyFx implements Fx {
     this.group = new Mesh(g, inkMaterial({
       uniforms: this.u,
       vertexShader: /* glsl */ `
-        attribute vec4 aSeed; uniform float uK, uFlow; uniform vec3 uBend; varying vec2 vQ; varying float vK, vHot;
+        attribute vec4 aSeed; uniform float uK, uFlow, uAhead; uniform vec3 uBend; varying vec2 vQ; varying float vK, vHot;
         void main() {
           float q = fract(uFlow * (0.75 + 0.5 * aSeed.w) + aSeed.x), side = aSeed.y * 2.0 - 1.0, w = abs(side);
           // 翼の前縁と背中から生まれ、渦を巻きながら後ろへ流れる
-          vec3 p = vec3(side * 6.0, 0.35 + 0.5 * aSeed.z - 0.2 * w, 3.0 * w - 1.6);
+          vec3 p = vec3(side * 6.0, 0.35 + 0.5 * aSeed.z - 0.2 * w, 3.0 * w - 1.6 - uAhead);
           p.z += 46.0 * q * (0.75 + 0.5 * aSeed.z);
           p.x += sin(q * 8.0 + aSeed.z * 6.3) * 2.6 * q + side * 5.0 * q * q;
+          p.x *= 1.0 + 0.06 * uAhead; // 操縦席からは、照準のある真ん中を空ける
           p.y += cos(q * 6.5 + aSeed.w * 6.3) * 2.2 * q - 1.2 * q;
           p += uBend * q * q;
           // ひらひらと裏返る
@@ -84,8 +85,10 @@ export class FrenzyFx implements Fx {
     this.u.uFlow.value += dt * (me.firing ? 1.5 : 0.95);
     this.u.uK.value = this.k;
     this.u.uColor.value.copy(color);
+    // 操縦席からも見えるよう、機首の先から流す
+    this.u.uAhead.value = g.cockpit ? 24 : 0;
     // 旋回中は、通ったあとの側へ流れを曲げる
-    this.v.copy(me.accel).multiplyScalar(-0.09).applyQuaternion(jet.object.quaternion.clone().invert());
+    this.v.copy(me.accel).multiplyScalar(-0.09).applyQuaternion(this.q.copy(jet.object.quaternion).invert());
     this.u.uBend.value.lerp(this.v.clampLength(0, 26), Math.min(1, dt * 4));
     this.group.position.copy(jet.object.position);
     this.group.quaternion.copy(jet.object.quaternion);

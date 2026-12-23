@@ -326,6 +326,15 @@ export class World {
       case 'intercept':
         this.arms.intercept(e.pos, d.ult.phase ? tint(d.ult.spec.color) : tint(d.player.gun.look.color));
         break;
+      case 'dying':
+      case 'down': {
+        // とどめの光。爆発の煙(blast)は、このあとに呼ばれる
+        const end = e.type === 'down', at = end ? e.pos : d.enemy.viewPos, vel = end ? null : d.enemy.craft.vel, c = e.by === 'ult' ? tint(d.ult.spec.color) : SPARK;
+        this.kit.flashes.add(at, vel, 8, end ? 52 : 26, c, end ? 0.5 : 0.35, 0.9);
+        this.kit.flashes.add(at, vel, 10, end ? 110 : 60, c, end ? 0.8 : 0.5, 0.8, RING);
+        this.kit.sparks.burst(at, vel, end ? 46 : 22, end ? 190 : 130, c, { life: end ? 1.5 : 0.8, fall: 60, width: 2 });
+        break;
+      }
       case 'ram':
         // 当たる半径が広いほど、手前で当たるので、すれ違うまでに時間がかかる
         this.pierced = (d.ult.spec.size + 36) / 480;
@@ -372,9 +381,10 @@ export class World {
     this.kit.begin();
     // 計算は一定の間隔で進むので、描く時刻とは少しずれる。そのぶんを戻さないと、弾が細かく震えて見える
     const me = d.player.craft, lag = Math.min(1 / 60, me.pos.distanceTo(this.jet.object.position) / Math.max(1, me.speed));
-    this.arms.update(d, this.jet.object, obj, lag, dt);
+    const cockpit = this.view === 'cockpit';
+    this.arms.update(d, this.jet.object, obj, lag, cockpit, dt);
     this.status.update(d, obj, this.camera.position, dt);
-    this.ult.update(dt, this.view === 'cockpit');
+    this.ult.update(dt, cockpit, lag);
     for (const f of d.flares) {
       for (let i = 0; i < Math.min(steps, 1); i++) {
         this.particles.add({ pos: f.pos, vel: f.vel, size: 3.2, grow: -4, life: 0.3, color: SPARK, alpha: 1, glow: 1 });

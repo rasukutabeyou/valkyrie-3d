@@ -42,6 +42,7 @@ export class EmpFx implements Fx {
   private emit = 0;
   private readonly p = new Vector3();
   private readonly v = new Vector3();
+  private readonly b = new Vector3();
 
   constructor() {
     this.group = new Mesh(new SphereGeometry(1, 48, 28), inkMaterial({
@@ -152,9 +153,8 @@ export class EmpFx implements Fx {
         c.bow.addVectors(c.a, c.b).setZ(0).normalize().multiplyScalar(3 + Math.random() * 4);
       }
       const place = (v: Vector3, out: Vector3) => out.copy(v).multiplyScalar(1.3 * s).applyQuaternion(o.quaternion);
-      place(c.a, this.p).add(o.position);
-      const b = place(c.b, new Vector3()).add(o.position), bow = place(c.bow, this.v);
-      bolt(kit.lines, this.p, b, c.seed, 0.26 * s, color, 1.1 * left * Math.sin((c.t / c.life) * Math.PI) ** 0.6, bow, 12);
+      const a = place(c.a, this.p).add(o.position), b = place(c.b, this.b).add(o.position), bow = place(c.bow, this.v);
+      bolt(kit.lines, a, b, c.seed, 0.26 * s, color, 1.1 * left * Math.sin((c.t / c.life) * Math.PI) ** 0.6, bow, 12);
     }
     kit.glows.add(o.position, 13 * s, color, 0.3 * left, BALL);
     // ゆっくり脈打つ輪

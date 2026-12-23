@@ -37,6 +37,8 @@ export class UltFx {
   private readonly made = new Map<UltKind, Fx>();
   private fx: Fx | null = null;
   private g: Stage | null = null;
+  /** 操縦席視点の合図。画面をごく薄く色づける(残り 0..1) */
+  private pulse = 0;
 
   constructor(private readonly kit: Kit, private readonly arms: ArmsFx, private readonly jet: JetModel, private readonly foe: JetModel, private readonly camera: PerspectiveCamera, private readonly screen: Stage['screen']) {
     this.group.add(this.aura.mesh);
@@ -55,7 +57,7 @@ export class UltFx {
     this.fx = fx;
     if (fx.group) this.group.add(fx.group);
     this.g = {
-      kit: this.kit, arms: this.arms, s, d, u: d.ult, spec, color: tint(spec.color), jet: this.jet, foe: this.foe, terrain: d.terrain, camera: this.camera, cockpit: false, screen: this.screen,
+      kit: this.kit, arms: this.arms, s, d, u: d.ult, spec, color: tint(spec.color), jet: this.jet, foe: this.foe, terrain: d.terrain, camera: this.camera, cockpit: false, lag: 0, screen: this.screen,
       at: (x, y, z, out) => out.set(x, y, z).applyQuaternion(o.quaternion).add(o.position),
     };
     fx.prepare?.(this.g, compile);
@@ -64,6 +66,7 @@ export class UltFx {
 
   clear() {
     this.aura.clear();
+    this.pulse = 0;
     this.fx?.clear();
     this.screen.amount = this.screen.mono = 0;
   }
@@ -78,7 +81,8 @@ export class UltFx {
   /** 溜め・開始・終了の合図。どの ULT でも、機体のまわりの短い光で分かる */
   private signal(phase: 'charge' | 'start' | 'end', hit: boolean) {
     const { spec, color, kit, cockpit } = this.g!, o = this.jet.object, laser = spec.kind === 'laser';
-    // 操縦席からは、輪や玉が視界をふさぐので、光の筋だけにする
+    // 操縦席からは、輪や玉が視界をふさぐので、光の筋と、ごく薄い色だけにする
+    this.pulse = 1;
     const flash = (...a: Parameters<typeof kit.flashes.add>) => cockpit || kit.flashes.add(...a);
     if (phase === 'charge') {
       this.aura.play('gather', color, laser ? NOSE : CENTER, 17, spec.charge + 0.06);
@@ -93,12 +97,18 @@ export class UltFx {
     }
   }
 
-  update(dt: number, cockpit: boolean) {
+  update(dt: number, cockpit: boolean, lag: number) {
     const g = this.g;
     if (!g) return;
     g.cockpit = cockpit;
+    g.lag = lag;
     this.aura.update(dt, this.jet.object);
     this.fx?.update(g, dt);
+    this.pulse = Math.max(0, this.pulse - dt / 0.55);
+    if (cockpit && this.pulse > 0 && g.spec.kind !== 'blink') {
+      this.screen.veil.copy(g.color);
+      this.screen.amount = 0.16 * Math.min(1, (1 - this.pulse) * 6) * this.pulse;
+    } else if (g.spec.kind !== 'blink') this.screen.amount = 0;
   }
 }
 const tmp = new Vector3();
