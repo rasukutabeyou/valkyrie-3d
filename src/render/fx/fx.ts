@@ -5,11 +5,13 @@ import type { FlightSession } from '../../sim/session';
 import type { Terrain } from '../../sim/terrain';
 import type { Ult } from '../../sim/ult';
 import type { JetModel } from '../jet';
+import type { ArmsFx } from './arms-fx';
 import type { Kit } from './ink';
 
 /** 演出から見える、出撃中のもの。位置は、機体の object(補間した位置)を使う */
 export interface Stage {
   kit: Kit;
+  arms: ArmsFx;
   s: FlightSession;
   d: Duel;
   u: Ult;
@@ -31,6 +33,8 @@ export interface Stage {
 export interface Fx {
   /** シーンに置きっぱなしにするもの。使っていない間は visible = false にしておく */
   readonly group?: Object3D;
+  /** 出撃のたびに呼ばれる。機体の形を写し取るなど。compile は、材質を先に組み立てる */
+  prepare?(g: Stage, compile: (o: Object3D) => void): void;
   on?(e: DuelEvent, g: Stage): void;
   /** 毎フレーム。余韻があるので、効果が終わったあとも呼ばれる */
   update(g: Stage, dt: number): void;

@@ -1,22 +1,32 @@
-import { Group, Vector3, WebGLRenderTarget, type PerspectiveCamera, type Scene, type WebGLRenderer } from 'three';
+import { Group, Vector3, WebGLRenderTarget, type Object3D, type PerspectiveCamera, type Scene, type WebGLRenderer } from 'three';
 import type { UltKind } from '../sim/arms';
 import type { DuelEvent } from '../sim/duel';
 import type { FlightSession } from '../sim/session';
-import { tint } from './fx/arms-fx';
+import { type ArmsFx, tint } from './fx/arms-fx';
 import { Aura } from './fx/aura';
+import { BarrageFx } from './fx/barrage';
 import { BirdFx } from './fx/bird';
+import { BlinkFx } from './fx/blink';
+import { ChronoFx } from './fx/chrono';
 import { DronesFx } from './fx/drones';
 import { EmpFx } from './fx/emp';
+import { FrenzyFx } from './fx/frenzy';
 import type { Fx, Stage } from './fx/fx';
 import { RING, type Kit } from './fx/ink';
 import { LaserFx, NOSE } from './fx/laser';
+import { StealthFx } from './fx/stealth';
 import type { JetModel } from './jet';
 
-const MAKE: Partial<Record<UltKind, () => Fx>> = {
+const MAKE: Record<UltKind, () => Fx> = {
   laser: () => new LaserFx(),
+  stealth: () => new StealthFx(),
   bird: () => new BirdFx(),
   emp: () => new EmpFx(),
   bits: () => new DronesFx(),
+  blink: () => new BlinkFx(),
+  barrage: () => new BarrageFx(),
+  frenzy: () => new FrenzyFx(),
+  chrono: () => new ChronoFx(),
 };
 const CENTER = new Vector3(0, 0, 0);
 
@@ -28,7 +38,7 @@ export class UltFx {
   private fx: Fx | null = null;
   private g: Stage | null = null;
 
-  constructor(private readonly kit: Kit, private readonly jet: JetModel, private readonly foe: JetModel, private readonly camera: PerspectiveCamera, private readonly screen: Stage['screen']) {
+  constructor(private readonly kit: Kit, private readonly arms: ArmsFx, private readonly jet: JetModel, private readonly foe: JetModel, private readonly camera: PerspectiveCamera, private readonly screen: Stage['screen']) {
     this.group.add(this.aura.mesh);
   }
 
@@ -36,21 +46,24 @@ export class UltFx {
   setup(s: FlightSession | null, renderer: WebGLRenderer, scene: Scene) {
     this.clear();
     this.fx?.group?.removeFromParent();
+    this.fx?.dispose?.();
     this.fx = this.g = null;
     if (!s?.duel) return;
     const d = s.duel, { spec } = d.ult, o = this.jet.object;
     let fx = this.made.get(spec.kind);
-    if (!fx && MAKE[spec.kind]) this.made.set(spec.kind, (fx = MAKE[spec.kind]!()));
-    this.fx = fx ?? null;
-    if (fx?.group) this.group.add(fx.group);
+    if (!fx) this.made.set(spec.kind, (fx = MAKE[spec.kind]()));
+    this.fx = fx;
+    if (fx.group) this.group.add(fx.group);
     this.g = {
-      kit: this.kit, s, d, u: d.ult, spec, color: tint(spec.color), jet: this.jet, foe: this.foe, terrain: d.terrain, camera: this.camera, cockpit: false, screen: this.screen,
+      kit: this.kit, arms: this.arms, s, d, u: d.ult, spec, color: tint(spec.color), jet: this.jet, foe: this.foe, terrain: d.terrain, camera: this.camera, cockpit: false, screen: this.screen,
       at: (x, y, z, out) => out.set(x, y, z).applyQuaternion(o.quaternion).add(o.position),
     };
     const rt = renderer.getRenderTarget(), target = new WebGLRenderTarget(1, 1);
+    const compile = (o: Object3D) => renderer.compile(o, this.camera, scene);
     renderer.setRenderTarget(target);
-    renderer.compile(this.kit.group, this.camera, scene);
-    renderer.compile(this.group, this.camera, scene);
+    fx.prepare?.(this.g, compile);
+    compile(this.kit.group);
+    compile(this.group);
     renderer.setRenderTarget(rt);
     target.dispose();
   }

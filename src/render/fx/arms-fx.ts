@@ -39,14 +39,15 @@ class Lane {
   readonly smoke = new Color();
   readonly hot = new Color();
 
-  start(m: Missile) {
+  /** grand: 全弾斉射。煙が主役なので、太く長く残す */
+  start(m: Missile, grand: boolean) {
     const { look } = m.spec, mine = m.side === 'player';
     this.owner = m;
     this.n = 0;
     this.dist = Math.random() * 400;
     this.seed = Math.random() * 40;
-    this.life = Math.min(3, 1.1 + look.scale * 1.5);
-    this.width = look.width * (0.6 + look.scale * 0.4);
+    this.life = grand ? 3.4 : Math.min(3, 1.1 + look.scale * 1.5);
+    this.width = look.width * (0.6 + look.scale * 0.4) * (grand ? 2.7 : 1);
     this.hot.copy(mine && !isWhite(look.color) ? tint(look.color) : FLAME);
     if (mine) this.smoke.setRGB(1, 1, 1).lerp(tint(look.color), 0.5);
     else this.smoke.copy(HAZE);
@@ -98,7 +99,7 @@ export class ArmsFx {
     this.flash(d, d.player, jet, dt);
     this.flash(d, d.enemy, foe, dt);
     this.missiles.begin();
-    for (const m of d.missiles) this.missile(m, lag * d.of(m.side).pace);
+    for (const m of d.missiles) this.missile(m, lag * d.of(m.side).pace, m.spec === d.ult.swarm);
     this.missiles.end();
     this.trails(d);
   }
@@ -151,7 +152,7 @@ export class ArmsFx {
     this.kit.beams.add(this.p, this.v, 4 * size, c, 3 * size, k * hot);
   }
 
-  private missile(m: Missile, late: number) {
+  private missile(m: Missile, late: number, grand: boolean) {
     const L = m.spec.look, mine = m.side === 'player', burning = m.age < m.spec.burn, white = isWhite(L.color);
     this.p.copy(m.pos).addScaledVector(m.dir, -m.speed * late);
     this.missiles.add(this.p, m.dir, L.scale, white ? L_WHITE : pale(tint(L.color), 0.45));
@@ -160,7 +161,7 @@ export class ArmsFx {
     if (!lane) {
       // 空きがなければ、撃ち終わって薄れかけている尾を使い回す
       lane = this.lanes.find((l) => !l.owner && !l.n) ?? this.lanes.filter((l) => !l.owner).sort((a, b) => a.last - b.last)[0];
-      lane?.start(m);
+      lane?.start(m, grand);
       lane?.push(this.p, this.time);
     } else if (this.time - lane.last > lane.life / (POINTS - 3)) lane.push(this.p, this.time);
     lane?.tip.copy(this.p);

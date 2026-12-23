@@ -64,7 +64,7 @@ export class World {
   private readonly foeRibbons = [new Ribbon(0.26), new Ribbon(0.26)];
   private readonly kit = new Kit(this.particles);
   private readonly arms = new ArmsFx(this.kit);
-  private readonly ult = new UltFx(this.kit, this.jet, this.foe, this.camera, this.screen);
+  private readonly ult = new UltFx(this.kit, this.arms, this.jet, this.foe, this.camera, this.screen);
   private readonly streaks = new AirStreaks();
   private readonly cone = new VaporCone();
   private readonly rig = new ChaseRig();
@@ -250,7 +250,8 @@ export class World {
       this.jet.setGear(s.phase === 'climb' ? 1 - smoothstep(0.4, 1.8, s.phaseTime) : 0);
     }
     const burner = c.boosting ? 1 : 0;
-    this.jet.setBurner(s.phase === 'ready' ? 0 : burner * 1.3);
+    // 幻影の間は、噴射の炎も弱く見せる
+    this.jet.setBurner(s.phase === 'ready' ? 0 : burner * (s.duel?.player.hidden ? 0.45 : 1.3));
     this.jet.setControls(c.surf.pitch, c.surf.roll, c.surf.brake);
     const me = s.duel?.player;
     this.jet.setState({ speed: c.speed, firing: me?.firing ?? false, heat: me?.heat ?? 0, missiles: me ? me.missiles : null });
