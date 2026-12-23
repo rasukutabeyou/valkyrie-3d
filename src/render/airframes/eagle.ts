@@ -3,8 +3,8 @@ import type { Airframe, Hinge, JetParts } from '../airframe';
 import { V, ball, both, box, finish, foilAt, foilPiece, lathe, loft, merge, mirror, profile, rod, superRing, taperBox, type Foil } from '../geo';
 import { K } from '../jet-materials';
 import {
-  EYE, GEAR_BOTTOM, NOZZLE, WING_UP, bay, blade, canopy, cockpitInterior, crew, dorsalBrake, finDecals, foilTop, fuselage, hingeOf, hudGlass, louvers, mergeDecals, missile, move, nacelle,
-  noseGear, openable, range, roundNozzle, scoop, sideDecals, strips, tube, vectorNozzle, wheel, wingDecal, wingRoot,
+  EYE, GEAR_BOTTOM, NOZZLE, WING_UP, bay, blade, canopy, cockpitInterior, crew, finDecals, foilTop, fuselage, hingeOf, hudGlass, louvers, mergeDecals, missile, move, nacelle,
+  noseGear, openable, range, roundNozzle, scoop, sideDecals, strips, topBrake, tube, vectorNozzle, wheel, wingDecal, wingRoot,
 } from './kit';
 
 /** オオワシ: 双胴の大型機。全長20m、幅16.4m。操縦席の胴体の左右に、エンジンを収めた長い胴が並び、後ろで水平尾翼が2枚の垂直尾翼をつなぐ */
@@ -81,7 +81,7 @@ const HINGES = {
   stab: hingeOf(tailAt(0), tailAt(2), ELEV_F),
   rudder: hingeOf(finAt(1.5), finAt(2.75), 0.7),
   canard: { pivot: V(0.85, 0.2, -5.8), axis: V(1, 0, 0) } as Hinge,
-  brake: { pivot: V(0, 1.12, 0.5), axis: V(1, 0, 0) } as Hinge,
+  brake: { pivot: V(0, 0.83, 2.5), axis: V(1, 0, 0) } as Hinge,
   nozzle: { pivot: V(0, 0, 7.2 * NOZ.k + NOZ.dz), axis: V(1, 0, 0) } as Hinge,
   noseGear: { pivot: V(0, -0.5, -5.4), axis: V(1, 0, 0) } as Hinge,
   mainGear: { pivot: V(BOOM_X, -0.5, 1.2), axis: V(1, 0, 0) } as Hinge,
@@ -175,8 +175,8 @@ function build(): JetParts {
     ...strips(POD, -7.05, -6.45, 0.12), ...strips(BOOM, 5.0, 5.7, -0.3),
     // 胴体の後端の丸い覆い
     lathe([[0.24, 4.18], [0.225, 4.34], [0.16, 4.5], [0.01, 4.57]], 20, K.visor, 0, 0.19),
-    ...both(merge(louvers((x, z) => BOOM.top(z, x), BOOM_X, 2.5, 0.72, 7, 0.2))),
-    ...both(blade(BOOM_X, 0.76, 1.3, 0.3, 0.5)), blade(0, -0.86, -3.2, -0.3, 0.5),
+    ...both(merge(louvers((x, z) => BOOM.top(z, x), BOOM_X, 1.55, 0.72, 4, 0.2))),
+    ...both(blade(3.05, 0.7, 0.9, 0.3, 0.5)), blade(0, -0.86, -3.2, -0.3, 0.5),
     ball(V(0, 1.12, 0.25), 0.07, 0.06, 0.11, 8, K.strobe), ball(V(0, -0.86, -1.6), 0.07, 0.06, 0.11, 8, K.strobe),
     ...both(ball(V(BOOM_X, 0.98, 9.26), 0.05, 0.05, 0.04, 8, K.lamp)),
     // 着艦フック
@@ -217,7 +217,8 @@ function build(): JetParts {
     flap: pair(smooth([w.flap])),
     aileron: pair(smooth([w.aileron])),
     rudder: pair(smooth([t.rudder])),
-    brake: dorsalBrake(POD, 0.5, 0.5, 2.7, 8, 7),
+    // 左右の胴の上に1枚ずつ
+    brake: merge(both(topBrake(BOOM.top, BOOM_X - 0.4, BOOM_X + 0.4, 2.5, 4.4))),
     nozzleRound: openable(jet(nz[0]), jet(nz[1])),
     nozzleBase: smooth(jet(vn.base), 30),
     nozzleFlaps: [smooth(jet(vn.flaps), 20)],

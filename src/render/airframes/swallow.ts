@@ -3,8 +3,8 @@ import type { Airframe, Hinge, JetParts } from '../airframe';
 import { V, ball, both, box, finish, foilAt, foilPiece, lathe, loft, merge, mirror, profile, rod, superRing, type Foil } from '../geo';
 import { K } from '../jet-materials';
 import {
-  EYE, GEAR_BOTTOM, NOZZLE, WING_UP, bay, blade, canopy, cockpitInterior, crew, dorsalBrake, finDecals, fuselage, hingeOf, hudGlass, louvers, mergeDecals, missile, move, nacelle, noseGear,
-  openable, range, roundNozzle, scoop, sideDecals, strips, tube, vectorNozzle, wheel, wingDecal, wingRoot,
+  EYE, GEAR_BOTTOM, NOZZLE, WING_UP, bay, blade, canopy, cockpitInterior, crew, finDecals, fuselage, hingeOf, hudGlass, louvers, mergeDecals, missile, move, nacelle, noseGear,
+  openable, range, roundNozzle, scoop, sideDecals, strips, topBrake, tube, vectorNozzle, wheel, wingDecal, wingRoot,
 } from './kit';
 
 /** ツバメ: 前進翼の小型機。単発・単尾翼。全長14.6m、幅10.4m。尾翼は、燕の尾のように二つに割れて後ろへ伸びる */
@@ -77,7 +77,7 @@ const HINGES = {
   stab: { pivot: V(0.86, 0.02, 5.4), axis: V(1, 0, 0) } as Hinge,
   rudder: hingeOf(finAt(1), finAt(2.4), 0.7),
   canard: { pivot: V(0.5, 0.1, -3.55), axis: V(1, 0, 0) } as Hinge,
-  brake: { pivot: V(0, 0.83, -0.25), axis: V(1, 0, 0) } as Hinge,
+  brake: { pivot: V(0, 0.6, 2.75), axis: V(1, 0, 0) } as Hinge,
   nozzle: { pivot: V(0, NOZ.y, 7.2 * NOZ.k + NOZ.dz), axis: V(1, 0, 0) } as Hinge,
   // 機首が細いので、前輪は後ろへ畳む。主輪は内側へひねりながら、吸気路の中へ収める
   noseGear: { pivot: V(0, -0.3, -4.7), axis: V(-1, 0, 0) } as Hinge,
@@ -162,7 +162,7 @@ function build(): JetParts {
   const duct = nacelle(DUCT, { z0: -1.85, z1: 4.9, rake: 0.5, square: 0.4, duct: { len: 2.6, dx: -0.2, dy: 0.05 }, fan: { at: V(0.67, -0.03, 0.7), r: 0.17, wall: true } }, 40, 20);
   const nz = roundNozzle(0, 14).map(jet), vn = vectorNozzle(0);
 
-  const shoulder = (x: number, z: number) => Math.max(BODY.top(z, x), DUCT.top(z, x));
+  const shoulder = (z: number, x: number) => Math.max(BODY.top(z, x), DUCT.top(z, x));
   const small = [
     // 機首の先の計測管、機関砲の口、側面の小さな棒
     rod(V(0, -0.27, -7.3), V(0, -0.29, -7.95), 0.022, 8, K.dark, 0.009),
@@ -171,7 +171,7 @@ function build(): JetParts {
     ...strips(BODY, -5.15, -4.75, 0.06),
     // 胴体と吸気口を隔てる板
     ...both(foilPiece([{ le: V(0.632, -0.46, -2.0), chord: 0.6, th: 0.03 }, { le: V(0.632, 0.3, -2.42), chord: 1.0, th: 0.02 }], 0, 1, 4, K.paint, V(1, 0, 0))),
-    ...both(merge(louvers(shoulder, 0.44, 1.65, 0.3, 5))),
+    ...both(merge(louvers((x, z) => shoulder(z, x), 0.44, 1.65, 0.3, 5))),
     blade(0, -0.56, -1.7, -0.26, 0.42),
     ball(V(0, BODY.top(1.5, 0), 1.5), 0.06, 0.05, 0.1, 8, K.strobe), ball(V(0, -0.6, -0.9), 0.06, 0.05, 0.1, 8, K.strobe),
     ball(V(0, 0.74, 6.36), 0.05, 0.05, 0.04, 8, K.lamp), ball(V(0, 2.42, 6.37), 0.03, 0.03, 0.03, 8, K.lamp),
@@ -179,8 +179,8 @@ function build(): JetParts {
     rod(V(0, -0.5, 3.4), V(0, -0.64, 5.5), 0.042, 8, K.white), box(0, -0.66, 5.56, 0.14, 0.09, 0.14, K.dark),
   ];
 
-  const tank = profile([[-1.3, 0.6, 0.02, 0.02, 2], [-0.9, 0.62, 0.15, 0.12, 2.2], [0.2, 0.64, 0.26, 0.22, 2.4], [1.6, 0.62, 0.27, 0.22, 2.4], [2.8, 0.58, 0.2, 0.15, 2.3], [3.7, 0.5, 0.03, 0.03, 2]]);
-  const conformal = loft(range(-1.3, 3.7, 18).map((z) => { const [, y, hw, h, e] = tank(z); return superRing(z, 0.62, y, hw, h, h, e, 26); }), { kind: K.paint, capA: true, capB: true });
+  const tank = profile([[-1.3, 0.6, 0.02, 0.02, 2], [-0.9, 0.62, 0.15, 0.12, 2.2], [0.2, 0.64, 0.26, 0.22, 2.4], [1.2, 0.63, 0.27, 0.22, 2.4], [2.1, 0.59, 0.2, 0.15, 2.3], [2.85, 0.53, 0.03, 0.03, 2]]);
+  const conformal = loft(range(-1.3, 2.85, 18).map((z) => { const [, y, hw, h, e] = tank(z); return superRing(z, 0.62, y, hw, h, h, e, 26); }), { kind: K.paint, capA: true, capB: true });
 
   const list = [
     ...sideDecals(BODY, 'modex', -5.5, -0.24, 0.53, 0.36),
@@ -212,7 +212,8 @@ function build(): JetParts {
     flap: pair(smooth([w.flap])),
     aileron: pair(smooth([w.aileron])),
     rudder: [smooth([t.rudder])],
-    brake: dorsalBrake(BODY, 0.26, -0.25, 1.25),
+    // 垂直尾翼の両脇に1枚ずつ
+    brake: merge(both(topBrake(shoulder, 0.16, 0.58, 2.75, 4.2))),
     nozzleRound: openable([nz[0]], [nz[1]]),
     nozzleBase: smooth([jet(vn.base)], 30),
     nozzleFlaps: [smooth([jet(vn.flaps)], 20)],

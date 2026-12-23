@@ -3,8 +3,8 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { V, ball, both, box, finish, foilAt, foilPiece, foilPoint, lathe, loft, merge, mirror, profile, rod, superRing, type Foil } from './geo';
 import type { Airframe, Hinge, JetParts } from './airframe';
 import {
-  EYE, GEAR_BOTTOM, LIFT, NOZZLE, WING_UP, bay, canopy, cockpitInterior, crew, decal, dorsalBrake, fuselage, hingeOf, hudGlass, mergeDecals, missile, nacelle, noseGear, openable, range,
-  roundNozzle, scoop, sideDecals, strips, tube, vectorNozzle, wheel, wingDecal,
+  EYE, GEAR_BOTTOM, LIFT, NOZZLE, WING_UP, bay, canopy, cockpitInterior, crew, decal, fuselage, hingeOf, hudGlass, mergeDecals, missile, nacelle, noseGear, openable, range,
+  roundNozzle, scoop, sideDecals, strips, topBrake, tube, vectorNozzle, wheel, wingDecal,
 } from './airframes/kit';
 import { K, type DecalId } from './jet-materials';
 
@@ -268,7 +268,7 @@ function build(full: boolean): JetParts {
     flap: pair(smooth([w.flap])),
     aileron: pair(smooth([w.aileron])),
     rudder: pair(smooth([f.rudder])),
-    brake: dorsalBrake(HULL, 0.34, 1.95, 3.9, full ? 8 : 2, full ? 6 : 3),
+    brake: topBrake(HULL.top, -0.34, 0.34, 1.95, 3.9, full ? 8 : 2, full ? 6 : 3),
     nozzleRound: openable(nz.map((x) => x[0]), nz.map((x) => x[1])),
     nozzleBase: smooth(vn.map((v) => v.base), 30),
     nozzleFlaps: [smooth(vn.map((v) => v.flaps), 20)],

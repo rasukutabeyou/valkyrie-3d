@@ -106,9 +106,9 @@ export function nacelle(t: Tube, o: Intake, n: number, m: number) {
   return merge([shell, inner, blades, hub]);
 }
 
-/** 背中に沿う減速板。後ろへ持ち上がって開く */
-export function dorsalBrake(h: Tube, half: number, z0: number, z1: number, n = 8, m = 6) {
-  const ring = (z: number, up: number) => range(-half, half, n).map((x) => V(x, h.top(z, x) + up, z));
+/** 上面 top(z, x) に沿う減速板。後ろへ持ち上がって開く */
+export function topBrake(top: (z: number, x: number) => number, x0: number, x1: number, z0: number, z1: number, n = 8, m = 6) {
+  const ring = (z: number, up: number) => range(x0, x1, n).map((x) => V(x, top(z, x) + up, z));
   return finish(outward(loft(range(z0, z1, m).map((z) => [...ring(z, 0.03).reverse(), ...ring(z, -0.02)]), { kind: (_, j) => (j < n ? K.paint : K.dark), capA: true, capB: true })), 30);
 }
 /** 上に張り出した空気の取り入れ口 */
