@@ -1,10 +1,10 @@
 import { type BufferGeometry, Matrix4, Quaternion } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { V, ball, both, box, finish, foilAt, foilPiece, foilPoint, lathe, loft, merge, mirror, outward, profile, rod, superRing, type Foil } from './geo';
+import { V, ball, both, box, finish, foilAt, foilPiece, foilPoint, lathe, loft, merge, mirror, profile, rod, superRing, type Foil } from './geo';
 import type { Airframe, Hinge, JetParts } from './airframe';
 import {
-  EYE, GEAR_BOTTOM, LIFT, NOZZLE, WING_UP, bay, canopy, cockpitInterior, crew, decal, fuselage, hingeOf, hudGlass, mergeDecals, missile, nacelle, noseGear, openable, range,
-  roundNozzle, sideDecals, tube, vectorNozzle, wheel, wingDecal,
+  EYE, GEAR_BOTTOM, LIFT, NOZZLE, WING_UP, bay, canopy, cockpitInterior, crew, decal, dorsalBrake, fuselage, hingeOf, hudGlass, mergeDecals, missile, nacelle, noseGear, openable, range,
+  roundNozzle, scoop, sideDecals, strips, tube, vectorNozzle, wheel, wingDecal,
 } from './airframes/kit';
 import { K, type DecalId } from './jet-materials';
 
@@ -172,15 +172,7 @@ function conformal(n: number) {
   const g = loft(zs.map((z) => { const [, y, w, h, e] = p(z); return superRing(z, 0.92, y, w, h, h, e, n); }), { kind: K.paint, capA: true, capB: true });
   return finish(merge(both(g)), 45);
 }
-function scoops(n: number) {
-  const one = (cx: number, cy: number, z: number, w: number, h: number, len: number) => {
-    const ring = (zz: number, k: number, hh: number) => superRing(zz, cx, cy, w * k, hh, 0.1, 4, n, 0.35);
-    const shell = loft([ring(z + 0.03, 0.84, h * 0.84), ring(z, 0.93, h * 0.94), ring(z + 0.03, 1, h), ...range(z + 0.2, z + len, 7).map((zz) => { const t = (zz - z) / len; return ring(zz, 1 - 0.45 * t * t, h * (1 - t * t) + 0.01); })], { kind: (i) => (i < 2 ? K.dark : K.paint) });
-    const inside = loft([ring(z + 0.35, 0.7, h * 0.5), ring(z + 0.03, 0.84, h * 0.84)], { kind: K.black, capA: K.black });
-    return merge([shell, inside]);
-  };
-  return finish(merge([one(0, 0.94, 0.2, 0.2, 0.3, 2.2), ...both(one(1.35, 0.36, 0.7, 0.24, 0.3, 1.9))]), 40);
-}
+const scoops = (n: number) => finish(merge([scoop(0, 0.94, 0.2, 0.2, 0.3, 2.2, n), ...both(scoop(1.35, 0.36, 0.7, 0.24, 0.3, 1.9, n))]), 40);
 
 // ------------------------------------------------------------ 印
 
@@ -235,7 +227,7 @@ function build(full: boolean): JetParts {
     ball(V(0, 1.0, 0.6), 0.06, 0.05, 0.1, 8, K.strobe), ball(V(0, -0.76, -1.2), 0.06, 0.05, 0.1, 8, K.strobe),
     ...both(ball(V(2.34, 2.72, 6.62), 0.04, 0.04, 0.04, 8, K.lamp)),
     // 機首と胴体の編隊灯
-    ...both(loft([0.018, -0.018].map((dy) => range(-6.35, -5.85, 5).map((z) => V(HULL.side(z, 0.2 + dy) + 0.006, 0.2 + dy, z))), { closed: false, kind: K.strip })),
+    ...strips(HULL, -6.35, -5.85, 0.2),
   ];
   const probes = full ? [
     ...both(rod(V(0.36, -0.5, -7.75), V(0.45, -0.58, -8.05), 0.018, 6, K.dark)),
@@ -253,12 +245,6 @@ function build(full: boolean): JetParts {
 
   const stab = smooth([foilPiece([SR, ST], 0, 1, full ? 10 : 4, K.paint)]);
   const canard = smooth([foilPiece([CR, CT], 0, 1, full ? 10 : 4, K.paint, WING_UP)]);
-  const bn = full ? 8 : 2;
-  const brakeRing = (z: number, up: number) => range(-0.34, 0.34, bn).map((x) => V(x, HULL.top(z, x) + up, z));
-  const brakeZ = range(1.95, 3.9, full ? 6 : 3);
-  const brake = smooth([
-    outward(loft(brakeZ.map((z) => [...brakeRing(z, 0.03).reverse(), ...brakeRing(z, -0.02)]), { kind: (_, j) => (j < bn ? K.paint : K.dark), capA: true, capB: true })),
-  ], 30);
   const d = decals(full);
   const pair = (x: BufferGeometry) => [x, mirror(x)];
   const wl = smooth(w.outer);
@@ -282,7 +268,7 @@ function build(full: boolean): JetParts {
     flap: pair(smooth([w.flap])),
     aileron: pair(smooth([w.aileron])),
     rudder: pair(smooth([f.rudder])),
-    brake,
+    brake: dorsalBrake(HULL, 0.34, 1.95, 3.9, full ? 8 : 2, full ? 6 : 3),
     nozzleRound: openable(nz.map((x) => x[0]), nz.map((x) => x[1])),
     nozzleBase: smooth(vn.map((v) => v.base), 30),
     nozzleFlaps: [smooth(vn.map((v) => v.flaps), 20)],

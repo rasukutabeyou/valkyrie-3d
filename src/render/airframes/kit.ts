@@ -106,6 +106,26 @@ export function nacelle(t: Tube, o: Intake, n: number, m: number) {
   return merge([shell, inner, blades, hub]);
 }
 
+/** 背中に沿う減速板。後ろへ持ち上がって開く */
+export function dorsalBrake(h: Tube, half: number, z0: number, z1: number, n = 8, m = 6) {
+  const ring = (z: number, up: number) => range(-half, half, n).map((x) => V(x, h.top(z, x) + up, z));
+  return finish(outward(loft(range(z0, z1, m).map((z) => [...ring(z, 0.03).reverse(), ...ring(z, -0.02)]), { kind: (_, j) => (j < n ? K.paint : K.dark), capA: true, capB: true })), 30);
+}
+/** 上に張り出した空気の取り入れ口 */
+export function scoop(cx: number, cy: number, z: number, w: number, h: number, len: number, n: number) {
+  const ring = (zz: number, k: number, hh: number) => superRing(zz, cx, cy, w * k, hh, 0.1, 4, n, 0.35);
+  const shell = loft([ring(z + 0.03, 0.84, h * 0.84), ring(z, 0.93, h * 0.94), ring(z + 0.03, 1, h), ...range(z + 0.2, z + len, 7).map((zz) => { const t = (zz - z) / len; return ring(zz, 1 - 0.45 * t * t, h * (1 - t * t) + 0.01); })], { kind: (i) => (i < 2 ? K.dark : K.paint) });
+  const inside = loft([ring(z + 0.35, 0.7, h * 0.5), ring(z + 0.03, 0.84, h * 0.84)], { kind: K.black, capA: K.black });
+  return merge([shell, inside]);
+}
+/** 上面 y(x, z) に沿う、細い通気口の列 */
+export const louvers = (y: (x: number, z: number) => number, cx: number, z: number, w: number, count: number, pitch = 0.17) => Array.from({ length: count }, (_, i) =>
+  loft([0, 0.075].map((d) => range(cx + w / 2, cx - w / 2, 4).map((x) => V(x, y(x, z + i * pitch + d) + 0.006, z + i * pitch + d))), { closed: false, kind: K.black }));
+/** 筒の両側面に沿う編隊灯 */
+export const strips = (t: Tube, z0: number, z1: number, y: number) => both(loft([0.018, -0.018].map((dy) => range(z0, z1, 5).map((z) => V(t.side(z, y + dy) + 0.006, y + dy, z))), { closed: false, kind: K.strip }));
+/** 薄い板のアンテナ。h が負なら下向き */
+export const blade = (x: number, y: number, z: number, h: number, chord: number) => foilPiece([{ le: V(x, y, z), chord, th: 0.08 }, { le: V(x, y + h, z + chord * 0.5), chord: chord * 0.5, th: 0.08 }], 0, 1, 4, K.dark);
+
 // ------------------------------------------------------------ 操縦席
 
 /** 風防。rows は [z, 半幅, 頂点y]、frames は枠の z(前から順。いちばん後ろより後ろは、胴体色の背中へつながる) */
@@ -244,6 +264,15 @@ export const hingeOf = (a: Foil, b: Foil, f: number): Hinge => {
   const p = V(a.le.x, a.le.y, a.le.z + a.chord * f), q = V(b.le.x, b.le.y, b.le.z + b.chord * f);
   return { pivot: p, axis: q.sub(p).normalize() };
 };
+/** 可変翼の外側の根元。内側の翼の中へ差し込んであり、動いたときのすき間を埋める。縁が軸を中心にした円弧なので、回ってもはみ出さない */
+export function wingRoot(at: (x: number) => Foil, h: Hinge, depth: number, f: number) {
+  const { x, z } = h.pivot, s = at(x), front = z - s.le.z - 0.03, rear = s.le.z + s.chord * f - 0.03 - z;
+  const arc = (r: number, d: number) => Math.sqrt(Math.max(0, r * r - d * d));
+  return foilPiece([1, 0.66, 0.33, 0].map((k) => {
+    const d = depth * k, a = arc(front, d);
+    return { le: V(x - d, at(x - d).le.y, z - a), chord: (a + arc(rear, d)) / f, th: s.th * 0.86 };
+  }), 0, f, 8, K.paint, WING_UP);
+}
 /** 断面 s の、前後位置 z での上面 */
 export const foilTop = (s: Foil, z: number) => foilPoint(s, Math.min(1, Math.max(0, (z - s.le.z) / s.chord)), 1, WING_UP).y;
 

@@ -1,6 +1,7 @@
 /**
  * モデル単体の確認用ページ(開発時のみ)。
- * viewer.html?model=jet&cam=x,y,z&at=x,y,z&fov=35&stage=archipelago&gear=1&burner=1&loadout=eng-vec,wing-canard
+ * viewer.html?model=jet&cam=x,y,z&at=x,y,z&fov=35&stage=archipelago&gear=1&burner=1&loadout=body-swallow,eng-vec,wing-canard
+ * 舵は pitch、roll、brake。speed(m/s)で可変翼、missiles で残りの弾数、heat で砲身の熱を指定する
  */
 import {
   ACESFilmicToneMapping, BackSide, DirectionalLight, HemisphereLight, Mesh, MeshStandardMaterial, PCFShadowMap, PMREMGenerator,
@@ -63,6 +64,7 @@ async function build(): Promise<Object3D | null> {
     j.setGear(num('gear', 1));
     j.setControls(num('pitch', 0), num('roll', 0), num('brake', 0));
     j.setBurner(num('burner', 0));
+    j.setState({ speed: num('speed', 0), heat: num('heat', 0), missiles: q.has('missiles') ? num('missiles', 0) : null });
     if (q.has('cockpit')) j.setCockpitView(true);
     tick = (dt) => j.update(dt);
     if (num('ground', 1)) {

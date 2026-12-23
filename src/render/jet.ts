@@ -76,6 +76,10 @@ export class Pivot {
   turn(a: number) {
     this.group.quaternion.setFromAxisAngle(this.axis, a);
   }
+  /** 中に置いた点 p が、回ったあとにある場所 */
+  carry(p: Vector3, out: Vector3) {
+    return out.copy(p).sub(this.group.position).applyQuaternion(this.group.quaternion).add(this.group.position);
+  }
 }
 
 type Moving = 'flap' | 'aileron' | 'stab' | 'rudder' | 'canard' | 'mainGear' | 'noseDoor' | 'mainDoor' | 'wing';
@@ -207,6 +211,8 @@ function glassMesh(g: BufferGeometry) {
  */
 export class JetModel {
   readonly object = new Group();
+  /** モデル座標での取り付け位置。翼端は、可変翼と一緒に動く */
+  readonly anchors = { wingtipL: new Vector3(), wingtipR: new Vector3(), eye: new Vector3() };
   readonly state: JetState = { pitch: 0, roll: 0, brake: 0, burner: 0, gear: 1, speed: 0, firing: false, heat: 0, missiles: null };
   private readonly rigs: Partial<Record<BodyId, Rig>> = {};
   private rig: Rig | null = null;
@@ -226,11 +232,6 @@ export class JetModel {
       this.object.add(this.parked.body, this.parked.decal, glassMesh(g.glass));
     }
     this.setLoadout(DEFAULT_LOADOUT);
-  }
-
-  /** モデル座標での取り付け位置 */
-  get anchors() {
-    return (this.rig?.frame ?? STD_FRAME).anchors;
   }
 
   setLoadout(part: Partial<Loadout>) {
@@ -316,7 +317,11 @@ export class JetModel {
 
   /** 速さや武器の状態で動く部品 */
   private pose(dt: number) {
-    for (const p of this.rig!.pivots.wing!) p.turn(this.swing ? -sweepAngle(this.state.speed) : 0);
+    const { pivots, frame } = this.rig!, a = this.swing ? -sweepAngle(this.state.speed) : 0;
+    for (const p of pivots.wing!) p.turn(a);
+    pivots.wing![0].carry(frame.anchors.wingtipR, this.anchors.wingtipR);
+    pivots.wing![1].carry(frame.anchors.wingtipL, this.anchors.wingtipL);
+    this.anchors.eye.copy(frame.anchors.eye);
     for (const { box, addon } of this.extras) addon.move?.(box, this.state, dt);
   }
 
