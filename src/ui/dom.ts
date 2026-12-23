@@ -78,7 +78,7 @@ export function segmented<T extends string>(items: { id: T; name: string }[], va
 export function tabGrid<T extends string>(items: { id: T; name: string }[], value: T, onChange: (v: T) => void, label: string) {
   const btns = items.map(({ id, name }) => {
     const note = h('span');
-    return { id, note, el: h('button', { onclick: () => { set(id); onChange(id); } }, h('b', { text: name }), note) };
+    return { id, note, el: h('button', { onclick: () => { set(id); onChange(id); }, attrs: id === value ? { 'data-autofocus': '' } : {} }, h('b', { text: name }), note) };
   });
   const set = (v: T) => btns.forEach((b) => b.el.setAttribute('aria-pressed', String(b.id === v)));
   set(value);
@@ -94,18 +94,18 @@ export function arrowFocus(root: HTMLElement) {
   root.addEventListener('keydown', (e) => {
     const dir = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.code];
     if (!dir) return;
-    const cur = document.activeElement!, r = cur.getBoundingClientRect(), box = cur.closest('.body');
+    const [x, y] = dir, cur = document.activeElement!, r = cur.getBoundingClientRect(), box = cur.closest('.body');
     let best: HTMLElement | null = null, least = Infinity;
     for (const b of root.querySelectorAll<HTMLElement>('button:not(:disabled)')) {
       const q = b.getBoundingClientRect(), list = b.closest('.body'), v = list?.getBoundingClientRect();
-      // 一覧の外からは、いま見えているものにだけ移る
-      if (b === cur || !q.width || (list !== box && v && (q.top < v.top - 1 || q.bottom > v.bottom + 1))) continue;
-      // 隙間 = 押した向きの間隔と、横へのずれ(重なっていれば 0)
-      const dx = Math.max(q.left - r.right, r.left - q.right, 0), dy = Math.max(q.top - r.bottom, r.top - q.bottom, 0);
-      const ahead = dir[0] ? (dir[0] > 0 ? q.left - r.right : r.left - q.right) : dir[1] > 0 ? q.top - r.bottom : r.top - q.bottom;
-      if (ahead < -1) continue;
-      const score = (dir[0] ? dx + dy * 3 : dy + dx * 3) + (dir[0] ? Math.abs(q.top - r.top) : Math.abs(q.left - r.left)) * 0.01;
-      if (score < least) [best, least] = [b, score];
+      const ahead = x ? (x > 0 ? q.left - r.right : r.left - q.right) : y > 0 ? q.top - r.bottom : r.top - q.bottom;
+      // 一覧の外からは、スクロールで隠れているものへは移らない
+      if (b === cur || !q.width || ahead < -1 || (v && list !== box && (q.top < v.top - 1 || q.bottom > v.bottom + 1))) continue;
+      const dx = Math.abs(q.left + q.right - r.left - r.right) / 2, dy = Math.abs(q.top + q.bottom - r.top - r.bottom) / 2;
+      const off = x ? Math.max(q.top - r.bottom, r.top - q.bottom, 0) : Math.max(q.left - r.right, r.left - q.right, 0);
+      // 一覧の中にいるときは、一覧を出る前に、その続きをたどる
+      const cost = (x ? dx : dy) + off / 2 + Math.abs(x ? q.top - r.top : q.left - r.left) / 100 + (box && list !== box ? 1e4 : 0);
+      if (cost < least) [best, least] = [b, cost];
     }
     if (!best) return;
     e.preventDefault();

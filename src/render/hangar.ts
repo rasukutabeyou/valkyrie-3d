@@ -26,11 +26,11 @@ const WALL = 0xc3c8c6, WALL_LOW = 0x64727a, STEEL = 0x9aa3a6, BEAM = 0xaeb5b4, D
  */
 interface Shot { on?: (m: Mounts) => Vector3; at: [number, number, number]; az: number; el: number; dist: number; w: number; h: number }
 const SHOTS: Record<HangarFocus, Shot> = {
-  overview: { at: [0, 0.2, 0], az: 0.66, el: 0.075, dist: 20.5, w: 17, h: 7.2 },
+  overview: { at: [0, 0.2, 0], az: 0.66, el: 0.075, dist: 20.5, w: 18.5, h: 7.2 },
   body: { at: [0, 0.2, 0], az: 0.66, el: 0.2, dist: 21, w: 17, h: 7.4 },
   engine: { on: (m) => m.nozzle.at, at: [-1, 0.6, -2], az: 2.35, el: 0.16, dist: 13, w: 10.5, h: 5.2 },
   wing: { on: (m) => m.wing.root, at: [0, 0, -1.4], az: 0.86, el: 0.36, dist: 16, w: 14, h: 6 },
-  tank: { on: (m) => new Vector3(0, m.spine.y(0), 0), at: [0, -0.4, 0.4], az: 0.8, el: 0.5, dist: 14, w: 10.5, h: 5 },
+  tank: { on: (m) => new Vector3(0, m.spine.y(0), 0), at: [0, -0.4, 0.4], az: 0.8, el: 0.5, dist: 14, w: 11, h: 5.8 },
   gun: { on: (m) => m.gun.at, at: [0, 0, 1.9], az: 0.62, el: 0.08, dist: 11, w: 6.6, h: 3.6 },
   missile: { on: (m) => m.pylons[0], at: [0.6, 0, -0.4], az: 0.8, el: 0.02, dist: 11.5, w: 7.2, h: 3.8 },
   ult: { at: [0, 0, 0], az: 0.3, el: 0.12, dist: 19, w: 14, h: 6.8 },

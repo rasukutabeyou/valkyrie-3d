@@ -167,7 +167,6 @@ export class CustomScreen extends HangarBacked {
     // ULT は種類ごとに数値の意味が違うので、同じ ULT の標準と比べる
     const base = mod ? modsOf(l.ult)[0] : partById(this.before[slot]);
     const stats = mod ? ultStats(l.ult, l.mod) : slot === 'livery' ? null : statsFor(slot, computeBuild(l));
-    this.detail.classList.toggle('ult', !!mod);
     this.detail.replaceChildren(
       h('div', { class: 'name' }, h('b', { text: p.name }), stats && base !== (mod ?? p) ? h('span', { text: `${base.name}との差` }) : ''),
       h('p', { text: p.desc }),

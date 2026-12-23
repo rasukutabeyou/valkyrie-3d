@@ -33,10 +33,11 @@ export abstract class HangarBacked implements Screen {
     el.addEventListener('pointercancel', end);
   }
 
-  /** 機体を見せる枠を伝える。板のほかに、機体の下へ重ねた説明の欄(横向きのスマホ)も除く */
+  /** 機体を見せる枠を伝える。板のほかに、機体の下へ重ねた説明の欄と、右端の切り欠き(横向きのスマホ)も除く */
   update(_dt: number) {
-    const p = this.el.querySelector('.panel')!.getBoundingClientRect(), d = this.el.querySelector('.detail')?.getBoundingClientRect();
-    if (p.width > innerWidth * 0.8) this.app.hangar.setRoom(0, 0, innerWidth, p.top);
-    else this.app.hangar.setRoom(p.right, 0, innerWidth - p.right, d && d.left >= p.right - 1 ? d.top : innerHeight);
+    const { el } = this, { hangar } = this.app;
+    const p = el.querySelector('.panel')!.getBoundingClientRect(), d = el.querySelector('.detail')?.getBoundingClientRect();
+    if (p.width > innerWidth * 0.8) hangar.setRoom(0, 0, innerWidth, p.top);
+    else hangar.setRoom(p.right, 0, innerWidth - p.right - parseFloat(getComputedStyle(el).paddingRight), d && d.left >= p.right - 1 ? d.top : innerHeight);
   }
 }

@@ -8,11 +8,11 @@ const time = (name: string): Row => [name, (u) => u.time, '秒'];
 /** 種類ごとの見どころ。数値の意味は data/ults.ts の説明のとおり */
 const ROWS: Record<UltKind, Row[]> = {
   laser: [['総威力', (u) => u.power * u.time, ''], time('照射'), ['溜め', (u) => u.charge, '秒', true]],
-  stealth: [time('消える'), ['与える損害', (u) => u.power, '倍'], ['修復', (u) => u.extra, '/秒']],
+  stealth: [time('消える'), ['攻撃力', (u) => u.power, '倍'], ['修復', (u) => u.extra, '/秒']],
   bird: [['威力', (u) => u.power, ''], ['突進', (u) => u.count, '回'], ['当たる幅', (u) => u.size, 'm']],
   emp: [time('しびれ'), ['届く距離', (u) => u.reach, 'm'], ['損害', (u) => u.power, '/秒']],
   bits: [time('持続'), ['機数', (u) => u.count, '機'], ['総威力', (u) => u.power * u.count * (u.extra === 2 ? 1 : u.time), '']],
-  blink: [['跳べる', (u) => u.count, '回'], ['与える損害', (u) => u.power, '倍'], ['ひるみ', (u) => u.extra, '秒']],
+  blink: [['跳べる', (u) => u.count, '回'], ['攻撃力', (u) => u.power, '倍'], ['ひるみ', (u) => u.extra, '秒']],
   barrage: [['総威力', (u) => u.power * u.count, ''], ['発数', (u) => u.count, '発'], ['1発', (u) => u.power, '']],
   frenzy: [time('持続'), ['連射', (u) => u.size, '倍'], ['威力', (u) => u.power, '倍']],
   chrono: [time('持続'), ['敵の速さ', (u) => u.extra * 100, '%', true]],

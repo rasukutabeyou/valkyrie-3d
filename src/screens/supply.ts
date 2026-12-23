@@ -32,7 +32,7 @@ export class SupplyScreen extends HangarBacked {
     }, '品目');
     this.tabs.el.classList.add('ten');
     const p = panelScreen(app, 'hangar/supply', {
-      lead: '名前を押すと、カスタムで試着できます。', body: [this.list],
+      body: [this.list],
       footer: [h('button', { class: 'btn', text: 'カスタムへ', onclick: () => { app.audio.confirm(); void app.go('hangar/custom'); } })],
     });
     p.panel.classList.add('picker');
@@ -64,6 +64,7 @@ export class SupplyScreen extends HangarBacked {
 
   private paint(refocus?: string) {
     const { tab, stock } = this, rows: Node[] = [];
+    if (stock.length) rows.push(h('p', { class: 'lead', text: '名前を押すと、カスタムで試着できます。' }));
     if (tab === 'all' || tab === 'consumable') rows.push(h('h2', { text: '消耗品' }), ...SUPPLIES.map((s) => this.supply(s)));
     for (const s of SLOTS) {
       const list = stock.filter((p) => slotOf(p) === s.id);
