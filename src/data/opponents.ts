@@ -79,9 +79,9 @@ export const OPPONENTS: OpponentDef[] = [
   },
   {
     id: 'kestrel', name: 'ケストレル', rank: '飛行隊長', level: 2,
-    desc: '左右の切り返しと急降下で追跡を外す。いったん離れ、向き直って正面からミサイルを撃ってくる。',
+    desc: '双胴の大型機オオワシに乗る。左右の切り返しと急降下で追跡を外し、いったん離れてから、正面でミサイルを撃ってくる。',
     hp: 290, power: 1.35, agility: 1.03,
-    loadout: { engine: 'eng-std', wing: 'wing-canard', tank: 'tank-std', livery: 'liv-crimson' },
+    loadout: { body: 'body-eagle', engine: 'eng-high', livery: 'liv-crimson' },
     react: 0.5, stamina: 4.6, rest: 2.0, aim: 1.95, track: 0.86, burst: 0.85, pause: 1.6, missiles: 2, flares: 3,
     lockTime: 0.65, missileGap: 6, reload: 16, opening: 0.6, saveAb: 0.6, evasion: 0.78, press: 5, patience: 5, reset: 0.7, standoff: 2900,
     tricks: { break: 3, dive: 3, climb: 2, scissors: 3, overshoot: 1 },
@@ -89,9 +89,9 @@ export const OPPONENTS: OpponentDef[] = [
   },
   {
     id: 'raven', name: 'レイヴン', rank: 'エース', level: 3,
-    desc: 'わざと減速して追い越させる。速度と高度を無駄にせず、隙は短い。',
+    desc: '前進翼のツバメに乗る。わざと減速して追い越させる。速度と高度を無駄にせず、隙は短い。',
     hp: 340, power: 1.2, agility: 1.16,
-    loadout: { engine: 'eng-vec', wing: 'wing-canard', tank: 'tank-std', livery: 'liv-night' },
+    loadout: { body: 'body-swallow', engine: 'eng-vec', wing: 'wing-canard', livery: 'liv-night' },
     react: 0.34, stamina: 6, rest: 1.5, aim: 1.8, track: 0.93, burst: 1.1, pause: 1.25, missiles: 3, flares: 4,
     lockTime: 0.55, missileGap: 4.5, reload: 14, opening: 0.7, saveAb: 0.45, evasion: 0.87, press: 6.5, patience: 4, reset: 0.45, standoff: 2700,
     tricks: { break: 2, dive: 2, climb: 3, scissors: 3, overshoot: 4 },
