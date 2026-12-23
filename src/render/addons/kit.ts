@@ -111,11 +111,11 @@ export function hoop(c: Vector3, R: number, r: number, kind: LoftOpts['kind'], s
   return outward(loft(rings, { kind, capA: !full, capB: !full }));
 }
 
-/** 羽根車。Z軸を向き、中心 c のまわりに回せる */
-export function wheel(c: Vector3, r0: number, r1: number, blades: number, kind: number, other: number) {
+/** 羽根車。face が 1 なら後ろ、-1 なら前から見える向き */
+export function wheel(c: Vector3, r0: number, r1: number, blades: number, kind: number, other: number, face: number) {
   const n = blades * 2;
   return merge([
-    loft([r0, r1].map((r) => Array.from({ length: n }, (_, j) => {
+    loft((face > 0 ? [r1, r0] : [r0, r1]).map((r) => Array.from({ length: n }, (_, j) => {
       const a = (j / n) * Math.PI * 2 + (r === r0 ? 0.3 : 0);
       return V(c.x + Math.sin(a) * r, c.y - Math.cos(a) * r, c.z + (j % 2 ? 0.03 : -0.03));
     })), { kind: (_, j) => (j % 2 ? kind : other) }),

@@ -1,12 +1,12 @@
 import { Box3, BufferGeometry, Group, Mesh, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
-import { computeBuild, DEFAULT_LOADOUT, PARTS, type PartDef } from '../src/data/parts';
+import { computeBuild, DEFAULT_LOADOUT, PARTS, type BodyId, type PartDef } from '../src/data/parts';
 import type { Airframe, JetState } from '../src/render/airframe';
-import { addonsFor, type Addon } from '../src/render/jet-addons';
-import { STD_FRAME } from '../src/render/jet-parts';
-import { LARGE, SMALL } from './fake-frames';
+import { AIRFRAMES, Pivot } from '../src/render/jet';
+import { addonsFor, sweepAngle, type Addon } from '../src/render/jet-addons';
 
-const FRAMES: [string, Airframe][] = [['標準機', STD_FRAME], ['小型・単発', SMALL], ['大型・幅16m', LARGE]];
+/** 標準機のほかに、小型で単発のツバメと、大型で双胴のオオワシでも調べる */
+const FRAMES = PARTS.filter((p) => p.slot === 'body').map((p): [string, PartDef, Airframe] => [p.name, p, AIRFRAMES[p.look!.body as BodyId]]);
 const STATE: JetState = { pitch: 0, roll: 0, brake: 0, burner: 0, gear: 0, speed: 0, firing: false, heat: 0, missiles: null };
 /** 外付けの部品で見た目が変わる装備 */
 const DRESSED = PARTS.filter((p) => ['engine', 'wing', 'tank', 'gun', 'missile'].includes(p.slot));
@@ -90,7 +90,7 @@ function floating(list: Vector3[][], f: Airframe) {
 }
 const middle = (p: Vector3[]) => p.reduce((s, v) => s.add(v), new Vector3()).divideScalar(p.length).toArray().map((x) => +x.toFixed(2)).join(', ');
 
-describe.each(FRAMES)('外付けの部品(%s)', (_, f) => {
+describe.each(FRAMES)('外付けの部品(%s)', (_, body, f) => {
   it.each(DRESSED.map((p) => [p.name, p] as const))('%s: 形が正しく、機体から浮いていない', (_name, p) => {
     const list = added(p, f);
     for (const { geo } of list) {
@@ -109,18 +109,30 @@ describe.each(FRAMES)('外付けの部品(%s)', (_, f) => {
   });
 
   it.each(DRESSED.filter((p) => p.slot === 'missile').map((p) => [p.name, p] as const))('%s: 積める数だけ並び、撃つたびに左右交互に減る', (_name, p) => {
-    // 機体によって、積める数が1発ずつ変わる
-    for (const body of PARTS.filter((x) => x.slot === 'body')) {
-      const l = { ...DEFAULT_LOADOUT, body: body.id, missile: p.id }, b = computeBuild(l), n = Math.max(1, b.missile.count + b.stats.missiles);
-      const list = addonsFor(l, f).filter((a) => a.move && !place(a, { missiles: 0 }).visible && place(a, {}).visible);
-      expect(list.length).toBe(n);
-      const box = list.map((a) => new Box3().setFromObject(place(a, {})));
-      for (let left = n; left >= 0; left--) expect(list.filter((a) => place(a, { missiles: left }).visible).length).toBe(left);
-      for (let left = n; left > 0; left--) {
-        const gone = list.findIndex((a) => place(a, { missiles: left }).visible && !place(a, { missiles: left - 1 }).visible);
-        expect(Math.sign(box[gone].getCenter(new Vector3()).x)).toBe(left % 2 ? 1 : -1);
+    // 積める数は、機体によって1発ずつ変わる
+    const l = { ...DEFAULT_LOADOUT, body: body.id, missile: p.id }, b = computeBuild(l), n = Math.max(1, b.missile.count + b.stats.missiles);
+    const list = addonsFor(l, f).filter((a) => a.move && !place(a, { missiles: 0 }).visible && place(a, {}).visible);
+    expect(list.length).toBe(n);
+    const box = list.map((a) => new Box3().setFromObject(place(a, {})));
+    for (let left = n; left >= 0; left--) expect(list.filter((a) => place(a, { missiles: left }).visible).length).toBe(left);
+    for (let left = n; left > 0; left--) {
+      const gone = list.findIndex((a) => place(a, { missiles: left }).visible && !place(a, { missiles: left - 1 }).visible);
+      expect(Math.sign(box[gone].getCenter(new Vector3()).x)).toBe(left % 2 ? 1 : -1);
+    }
+    for (let i = 0; i < n; i++) for (let j = 0; j < i; j++) expect(box[i].clone().expandByScalar(-0.015).intersectsBox(box[j])).toBe(false);
+  });
+
+  it('可変翼が動いても、翼の下のミサイルは前を向いたまま', () => {
+    const sweep = f.hinges.sweep, l = { ...DEFAULT_LOADOUT, wing: 'wing-swing' };
+    for (const [i, on] of (['wingR', 'wingL'] as const).entries()) {
+      const list = addonsFor(l, f).filter((a) => a.on === on && !place(a, { missiles: 0 }).visible);
+      expect(list.length).toBeGreaterThan(0);
+      for (const speed of [0, 330, 600]) for (const a of list) {
+        const wing = new Pivot(sweep, i ? -1 : 1).add(place(a, { speed }));
+        wing.turn(-sweepAngle(speed));
+        wing.group.updateMatrixWorld(true);
+        expect(new Vector3(0, 0, -1).transformDirection(wing.group.children[0].children[0].matrixWorld).z).toBeCloseTo(-1, 5);
       }
-      for (let i = 0; i < n; i++) for (let j = 0; j < i; j++) expect(box[i].clone().expandByScalar(-0.015).intersectsBox(box[j])).toBe(false);
     }
   });
 

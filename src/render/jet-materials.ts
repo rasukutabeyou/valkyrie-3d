@@ -1,5 +1,5 @@
 import { AdditiveBlending, Color, DoubleSide, MeshPhysicalMaterial, MeshStandardMaterial, RepeatWrapping, ShaderMaterial, Vector3, Vector4, type Texture } from 'three';
-import { partById } from '../data/parts';
+import { partById, type BodyId } from '../data/parts';
 import { rng } from '../sim/noise';
 import type { Airframe } from './airframe';
 import { patchMaterial } from './atmosphere';
@@ -201,9 +201,12 @@ varying float vKind; varying float vPower;
 uniform sampler2D uPanel;
 uniform vec3 uTop; uniform vec3 uBottom; uniform vec3 uAccent; uniform vec3 uSecond; uniform int uStyle;
 // 機体の寸法。どの形の機体でも、同じ部位に同じ塗り分けが来るようにする
-uniform vec3 uFore; // 銃口の z(ここより前がレドーム)、機首の半径、操縦士の目の z
+uniform vec3 uFore; // 銃口の z、機首の半径、操縦士の目の z
 uniform vec3 uAft; // 排気口の x、z、半径
 uniform vec4 uRoot, uTip; // 主翼の付け根と翼端: 前縁の x、y、z と、翼弦
+uniform vec3 uNose; // レドームの後端の z、操縦席前のつや消しの始まりと終わりの z
+uniform vec4 uSoot; // すすの z の範囲と、|x| の範囲
+uniform vec3 uBurn; // ノズルの焼け色の z の範囲と、翼の帯の |x|
 vec3 gPanel; float gMetal; float gRough; float gGlow;
 vec3 triPanel(vec3 p, vec3 n) {
   vec3 w = pow(abs(n) + 1e-3, vec3(6.0)); w /= (w.x + w.y + w.z);
@@ -247,8 +250,8 @@ vec2 beam(float s, float w) {
 vec2 trace(vec3 P, vec3 N) {
   float x = abs(P.x);
   vec2 g = beam(x - uFore.y * 0.83, 0.03) * step(uFore.z + 2.5, P.z) * step(0.5, N.y);
-  g = max(g, beam(x - uFore.y, 0.022) * step(uFore.x, P.z) * step(P.z, uFore.z - 1.1) * step(0.2, N.y));
-  g = max(g, beam(P.z - uAft.y + 1.7, 0.035) * step(length(vec2(x - uAft.x, P.y)), uAft.z * 1.27));
+  g = max(g, beam(x - uFore.y, 0.022) * step(uNose.y, P.z) * step(P.z, uNose.z) * step(0.2, N.y));
+  g = max(g, beam(P.z - uBurn.x + 0.15, 0.035) * step(length(vec2(x - uAft.x, P.y)), uAft.z * 1.27));
   float t = (x - uRoot.x) / (uTip.x - uRoot.x), le = mix(uRoot.z, uTip.z, t) + 0.2, te = le + mix(uRoot.w, uTip.w, t) * 0.74 - 0.2, end = uTip.x - 0.24;
   if (t > 0.0 && t < 1.0 && abs(N.y) > 0.6 && abs(P.y - mix(uRoot.y, uTip.y, t)) < 0.3) {
     vec2 rim = max(beam(P.z - le, 0.03), beam(P.z - te, 0.03)) * step(x, end + 0.03);
@@ -279,7 +282,7 @@ const COLOR = /* glsl */ `
       float s = (1.0 - smoothstep(0.0, 0.02, abs(side - 0.30) - 0.055)) * step(uFore.z + 2.5, P.z) * step(0.55, N.y);
       c = mix(c, uAccent, s);
     } else if (uStyle == 3) {
-      float s = step(abs(side - uTip.x + 0.4), 0.17);
+      float s = step(abs(side - uBurn.z), 0.17);
       c = mix(c, uAccent, s * step(0.6, abs(N.y)));
     } else if (uStyle == 5) {
       // 橙から、桃色を通って紫へ
@@ -296,15 +299,15 @@ const COLOR = /* glsl */ `
       c = mix(c, mix(uSecond * 0.85, uTop * 1.05, 0.55 * f.y), f.x);
     }
     // 機首先端のレドームと、操縦席前のつや消し
-    c = mix(c, c * 0.8 + 0.012, (1.0 - smoothstep(uFore.x - 0.09, uFore.x - 0.07, P.z)));
-    float glare = step(side, uFore.y) * step(0.35, N.y) * step(uFore.x - 0.05, P.z) * step(P.z, uFore.z - 1.1);
+    c = mix(c, c * 0.8 + 0.012, (1.0 - smoothstep(uNose.x - 0.01, uNose.x + 0.01, P.z)));
+    float glare = step(side, uFore.y) * step(0.35, N.y) * step(uNose.y, P.z) * step(P.z, uNose.z);
     if (kd == 1) { c = uAccent; glare = 0.0; }
     c = mix(c, vec3(0.018), glare);
     c *= mix(0.88, 1.1, gPanel.g * 1.7 - 0.15);
     lines = gPanel.r;
     grime = 1.0 - 0.26 * gPanel.b * (0.6 + 0.6 * smoothstep(uAft.y - 10.05, uAft.y - 2.05, P.z));
     // 排気まわりのすす
-    grime *= 1.0 - 0.38 * smoothstep(uAft.y - 2.85, uAft.y - 1.35, P.z) * step(side, uAft.x + 0.94) * step(uAft.x - 1.06, side);
+    grime *= 1.0 - 0.38 * smoothstep(uSoot.x, uSoot.y, P.z) * step(uSoot.z, side) * step(side, uSoot.w);
     gRough = mix(0.44, 0.58, gPanel.b) + glare * 0.3;
     if (uStyle == 3) gRough += 0.12;
     if (uStyle == 4) gRough -= 0.14;
@@ -324,7 +327,7 @@ const COLOR = /* glsl */ `
   else if (kd == 4) { c = vec3(0.62, 0.63, 0.62); gRough = 0.38; grime = 1.0 - 0.3 * gPanel.b; }
   else if (kd == 5) { c = vec3(0.022); gRough = 0.88; }
   else if (kd == 6) {
-    float h = smoothstep(uAft.y - 1.55, uAft.y + 0.05, P.z);
+    float h = smoothstep(uBurn.x, uBurn.y, P.z);
     c = mix(vec3(0.33, 0.31, 0.29), vec3(0.23, 0.17, 0.135), h);
     c = mix(c, vec3(0.2, 0.22, 0.32), 0.45 * (1.0 - smoothstep(0.0, 0.35, abs(h - 0.55))));
     c *= 0.72 + gPanel.g * 0.7; gRough = 0.4; gMetal = 0.85; grime = 1.0 - 0.4 * gPanel.b;
@@ -387,6 +390,13 @@ if (vKind < 2.5) {
 /** 塗り分けの種類。シェーダーの uStyle */
 const STYLE: Record<string, number> = { 'liv-navy': 0, 'liv-aggressor': 1, 'liv-crimson': 2, 'liv-night': 3, 'liv-show': 4, fade: 5, camo: 6, petal: 7, line: 8 };
 
+/** 塗り分けの範囲(m)。取り付け位置からは決まらないものを、機体ごとに、描いた形に合わせて書く */
+const FIT: Record<BodyId, { nose: [number, number, number]; soot: [number, number, number, number]; burn: [number, number]; band: number }> = {
+  std: { nose: [-8.03, -8, -5.2], soot: [5.2, 6.7, 0, 2], burn: [6.5, 8.1], band: 5.6 },
+  swallow: { nose: [-6.7, -6.6, -5.3], soot: [4, 5.2, 0, 0.9], burn: [5.15, 6.58], band: 4.52 },
+  eagle: { nose: [-9.4, -9.4, -7.2], soot: [6.3, 7.9, 1.8, 3.5], burn: [7.85, 9.57], band: 7.7 },
+};
+
 export interface LiveryMaterials { body: MeshStandardMaterial; decal: MeshStandardMaterial }
 const liveries = new Map<string, LiveryMaterials>();
 
@@ -394,7 +404,7 @@ const liveries = new Map<string, LiveryMaterials>();
 export function liveryMaterials(id: string, frame: Airframe): LiveryMaterials {
   const key = `${frame.id}/${id}`, hit = liveries.get(key);
   if (hit) return hit;
-  const look = partById(id).look ?? {}, { gun, nozzle, wing } = frame.mounts;
+  const look = partById(id).look ?? {}, { gun, nozzle, wing } = frame.mounts, fit = FIT[frame.id];
   const u = {
     uPanel: { value: panelTexture() },
     uDecal: { value: decalTexture() },
@@ -407,6 +417,9 @@ export function liveryMaterials(id: string, frame: Airframe): LiveryMaterials {
     uAft: { value: new Vector3(nozzle.at.x, nozzle.at.z, nozzle.r) },
     uRoot: { value: new Vector4(...wing.root, wing.rootChord) },
     uTip: { value: new Vector4(...wing.tip, wing.tipChord) },
+    uNose: { value: new Vector3(...fit.nose) },
+    uSoot: { value: new Vector4(...fit.soot) },
+    uBurn: { value: new Vector3(...fit.burn, fit.band) },
   };
   const body = patchMaterial(new MeshStandardMaterial({ roughness: 0.5, metalness: 0.2 }), {
     key: 'jet-body',

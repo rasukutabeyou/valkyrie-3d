@@ -81,7 +81,7 @@ function turbo(f: Airframe): Addon[] {
       box(c.x - 0.3, c.y - 0.12, c.z + 0.15, 0.5, 0.1, 0.5, K.dark),
     ];
   };
-  const fans = () => [wheel(V(c.x, c.y, c.z - 0.62), 0.09, 0.27, 9, K.chrome, K.dark), wheel(V(c.x, c.y, c.z + 0.4), 0.1, 0.285, 11, K.chrome, K.dark)];
+  const fans = () => [wheel(V(c.x, c.y, c.z - 0.62), 0.09, 0.27, 9, K.chrome, K.dark, -1), wheel(V(c.x, c.y, c.z + 0.4), 0.1, 0.285, 11, K.chrome, K.dark, 1)];
   const axis: Hinge = { pivot: c, axis: V(0, 0, 1) };
   let a = 0;
   const spin = (side: number): Addon => ({
@@ -117,11 +117,9 @@ function recover(f: Airframe): Addon[] {
 function reverse(f: Airframe): Addon[] {
   const { at, r } = f.mounts.nozzle, R = r * 1.16, zp = at.z - 0.16, spread = 1.1;
   const shell = (up: number) => {
-    const row = (z: number, d: number) => range(-spread, spread, 14).map((a) => V(at.x + Math.sin(a) * d, at.y + up * Math.cos(a) * d, zp + z));
-    const skin = outward(loft([
-      ...[-1.12, -1.0, -0.62, -0.5, 0.1, 0.27].map((z, i) => row(z, i ? R : R - 0.05)),
-      ...[0.27, -0.4, -1.12].map((z) => row(z, R - 0.07)),
-    ].map((x) => (up > 0 ? x : x.reverse())), { closed: false, kind: (i) => (i === 2 ? K.accent : i === 4 ? K.steel : i < 5 ? K.paint : K.dark) }));
+    // 前から後ろへ外側をたどり、内側を通って戻る断面を、弧に沿って回す
+    const edge = [[-1.12, R - 0.05], [-1, R], [-0.62, R], [-0.5, R], [0.1, R], [0.27, R], [0.27, R - 0.07], [-0.4, R - 0.07], [-1.12, R - 0.07]];
+    const skin = outward(loft(range(-spread, spread, 14).map((a) => edge.map(([z, d]) => V(at.x + Math.sin(a) * d, at.y + up * Math.cos(a) * d, zp + z))), { kind: (_, j) => (j === 2 ? K.accent : j === 4 ? K.steel : j < 4 ? K.paint : K.dark), capA: K.steel, capB: K.steel }));
     // 左右の腕
     const arm = [1, -1].map((s) => outward(loft([0.02, -0.02].map((dx) => [[0.13, 0.1], [-0.13, 0.1], [-0.62, 0.42], [-0.1, 0.42]].map(([z, y]) => V(at.x + s * (R * Math.sin(spread) + 0.02) + dx, at.y + up * y, zp + z))), { kind: K.steel, capA: true, capB: true })));
     return perNozzle(f, merge([skin, ...arm]));

@@ -120,7 +120,7 @@ export function missileAddons(l: Loadout, f: Airframe): Addon[] {
     const top = p.y + 0.09 - (total > 1 ? 0.07 : 0), c = V(p.x + (total > 1 && layer < 2 ? (layer ? -half : half) : 0), top - r - (layer > 1 ? half * 1.7 : 0), p.z);
     const on = p.x > f.hinges.sweep.pivot.x ? (side > 0 ? 'wingR' : 'wingL') as 'wingR' | 'wingL' : undefined;
     const add = (key: string, geo: () => BufferGeometry[], at: Vector3, seen: (missiles: number | null) => boolean) => {
-      const hinge: Hinge = { pivot: at, axis: V(0, 1, 0) };
+      const hinge: Hinge = { pivot: at, axis: f.hinges.sweep.axis };
       out.push({
         geo: make(f, `${key}/${side}`, () => (side > 0 ? geo() : [mirror(merge(geo()))])), on,
         move(o, s) {

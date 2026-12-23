@@ -17,7 +17,7 @@ const sided = (f: Airframe, key: string, side: number, build: () => BufferGeomet
 /** 主翼の後縁に部品を付け始める x。エンジンの脇の部品とぶつからない所 */
 const clearX = ({ mounts: { wing: w, side } }: Airframe) => Math.max(w.root.x, side.x(clamp(w.root.z + w.rootChord, side.z0, side.z1))) + 0.65;
 
-/** 可変翼: 付け根の厚い覆いと、回る軸の丸いふた。外側の翼は、丸い付け根が覆いの中を滑る */
+/** 可変翼: 付け根の厚い覆いと、回る軸の丸いふた。外側の翼は、覆いの中を滑る */
 function swing(f: Airframe): Addon[] {
   const m = f.mounts, p = f.hinges.sweep.pivot, s = wingAt(m, p.x), front = p.z - s.le.z;
   /** 覆い。内側の翼に固定する。後ろほど浮かせ、下でフラップが動けるようにする */
@@ -35,7 +35,7 @@ function swing(f: Airframe): Addon[] {
       ...range(0, 7, 7).map((j) => { const a = (j / 8) * Math.PI * 2; return bolt(V(p.x + Math.cos(a) * 0.8 * k, y + dir * 0.085, p.z + Math.sin(a) * 0.8 * k), V(0, dir, 0), 0.035); }),
     ];
   };
-  /** 外側の翼の丸い付け根。畳むと前縁に開くすき間を埋める */
+  /** 外側の翼の丸い付け根。後ろへ畳むと前縁に開くすき間を埋める。前へ畳む機体(軸が下向き)では、すき間は後縁の舵の所に開くので要らない */
   const root = () => {
     const thick = (d: number) => s.chord * halfThick(clamp((front - d) / s.chord, 0, 1), s.th) * 0.94;
     const ring = (a: number) => {
@@ -47,7 +47,7 @@ function swing(f: Airframe): Addon[] {
   };
   return [
     { geo: make(f, 'swing', () => [glove(1), glove(-1), ...cap(1), ...cap(-1)].flatMap(both), 30) },
-    ...SIDES.map((side): Addon => ({ geo: sided(f, 'swing/root', side, root, 60), on: outer(side) })),
+    ...(f.hinges.sweep.axis.y > 0 ? SIDES : []).map((side): Addon => ({ geo: sided(f, 'swing/root', side, root, 60), on: outer(side) })),
   ];
 }
 
