@@ -293,9 +293,10 @@ export class App {
       this.hangar.update(dt);
       this.pipeline.render(this.hangar.scene, this.hangar.camera, dt);
     } else {
+      // 画面の大きさを変えると絵が消えるので、描く前に決める。後だと、1コマ黒くなる
+      if (this.path === 'sortie/flight') this.pipeline.keepUp(took);
       this.world.prepass(this.pipeline.width * this.renderer.getPixelRatio(), this.pipeline.height * this.renderer.getPixelRatio());
       this.pipeline.render(this.world.scene, this.world.camera, dt);
-      if (this.path === 'sortie/flight') this.pipeline.keepUp(took);
     }
   }
 }
