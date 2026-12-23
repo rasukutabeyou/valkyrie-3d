@@ -45,6 +45,8 @@ export class FlightScreen implements Screen {
   private t = 0;
   private warnT = 0;
   private msgT = 0;
+  /** 使い方を教えている間。ほかの知らせで消さない(残り秒) */
+  private lessonT = 0;
   /** 撃墜の瞬間だけ時間をゆっくりにする(残り秒) */
   private slow = 0;
   /** 撃墜してから自動で帰投するまで */
@@ -71,7 +73,7 @@ export class FlightScreen implements Screen {
       // 感度は、飛びながら試して決めるものなので、ここでも変えられるようにする
       h('div', {}, h('h2', { text: '感度と照準' }), ...aimRows(app, save.data.lastMission === 'duel'))));
     const { loadout } = save.data, arms = { gun: partById(loadout.gun).name, missile: partById(loadout.missile).name, ult: partById(loadout.ult).name };
-    this.hud = new Hud(arms);
+    this.hud = new Hud(arms, () => this.pad?.rects() ?? []);
     this.pad = this.touch ? touchControls(app.input, save.data.lastMission === 'duel' ? arms : null) : null;
     this.el = h('div', { class: `screen flight${this.touch ? ' touching' : ''}` }, this.hud.el, this.msg, this.pad?.el, this.pause);
     // マウスで撃つ。メニューの上では反応させない。
@@ -146,6 +148,7 @@ export class FlightScreen implements Screen {
   }
 
   private say(text: string, secs = 2.5) {
+    if (this.lessonT > 0) return;
     this.msg.textContent = text;
     this.msg.classList.add('on');
     this.msgT = secs;
@@ -156,6 +159,7 @@ export class FlightScreen implements Screen {
     if (told.has(id)) return;
     told.add(id);
     this.say(text, secs);
+    this.lessonT = 3;
   }
 
   /** 押しても出なかった理由 */
@@ -313,6 +317,7 @@ export class FlightScreen implements Screen {
           break;
         }
         a.complete();
+        this.lessonT = 0;
         this.say(`${d.def.name}を撃墜。${this.touch ? '右上のメニューから帰投' : 'Enter で帰投'}`, 60);
         this.homeT = 9;
         break;
@@ -347,6 +352,7 @@ export class FlightScreen implements Screen {
         app.audio.quiet();
         app.audio.crash();
         w.explode(s.craft.pos, e.what === 'sea');
+        this.lessonT = 0;
         this.say({ sea: '海面に接触', land: '地形に接触', ship: '空母に接触', shot: '機体を撃墜された' }[e.what], 5);
         this.ended = 0.001;
         this.el.classList.add('over');
@@ -397,6 +403,7 @@ export class FlightScreen implements Screen {
     app.pipeline.swing = this.ended || this.paused ? 0 : w.swing;
     app.pipeline.screen = this.ended ? null : w.screen;
 
+    this.lessonT -= dt;
     if (this.msgT > 0 && (this.msgT -= dt) <= 0) this.msg.classList.remove('on');
     const c = s.craft;
     const ahead = Math.max(0, w.terrain!.heightAt(c.pos.x + c.vel.x * 1.6, c.pos.z + c.vel.z * 1.6));

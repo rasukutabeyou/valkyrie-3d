@@ -16,9 +16,13 @@ export class Hud {
   private readonly v = new Vector3();
   private w = 0;
   private h = 0;
+  /** 切り欠きで隠れる左右の幅(px)と、操作ボタンが占めるところ */
+  private left = 0;
+  private right = 0;
+  private pads: DOMRect[] = [];
 
-  /** arms は、選んだ機関銃とミサイルの名前 */
-  constructor(private readonly arms: { gun: string; missile: string }) {
+  /** arms は、選んだ機関銃とミサイルの名前。buttons は、操作ボタンの位置を返す(スマホだけ) */
+  constructor(private readonly arms: { gun: string; missile: string }, private readonly buttons: () => DOMRect[]) {
     this.el.className = 'hud';
   }
 
@@ -29,6 +33,7 @@ export class Hud {
       this.h = innerHeight;
       this.el.width = Math.round(this.w * d);
       this.el.height = Math.round(this.h * d);
+      this.checkT = 0;
     }
     this.g.setTransform(d, 0, 0, d, 0, 0);
     this.g.clearRect(0, 0, this.w, this.h);
@@ -153,9 +158,11 @@ export class Hud {
     // --- 速度と高度 ---
     // 空中戦を横向きのスマホで遊ぶときは、左右の端を操作に使うので、照準の両脇に寄せる
     const wide = small && w > h && !!s.duel;
-    const cy = wide ? Math.max(h * 0.38, 124) : small ? h * 0.36 : h * 0.5, sx = wide ? w * 0.5 - 210 : small ? 14 : Math.max(30, w * 0.5 - 440 * u);
+    /** 左右の端。切り欠きを避ける */
+    const tx = Math.max(small ? 14 : 30, this.left), rx = w - Math.max(small ? 14 : 30, this.right);
+    const cy = wide ? Math.max(h * 0.38, 124) : small ? h * 0.36 : h * 0.5, sx = wide ? w * 0.5 - 210 : small ? tx : Math.max(tx, w * 0.5 - 440 * u);
     // ブラウザの枠で高さが足りないときは、右のボタンが照準の脇まで来るので、高度は右上のボタンの下に出す
-    const low = wide && h < 350, ax = low ? w - 14 : w - sx, ay = low ? 76 : cy;
+    const low = wide && h < 350, ax = low || (small && !wide) ? rx : w - sx, ay = low ? 76 : cy;
     this.text(String(kt), sx, cy, 46 * u, 'left', MAIN, 700);
     this.text('kt', sx + (String(kt).length * 20 + 6) * u, cy + 8 * u, 16 * u, 'left', DIM);
     this.text(ft.toLocaleString('en-US'), low ? ax - 18 : ax, ay, (low ? 36 : 46) * u, 'right', info.warn ? WARN : MAIN, 700);
@@ -189,8 +196,7 @@ export class Hud {
     }
 
     const co = s.course;
-    const tx = small ? 14 : 30, ty = small ? 24 : 36;
-    this.pads = info.touch && w < h ? { top: 290, left: 122, right: 194 } : null;
+    const ty = small ? 24 : 36;
     if (s.duel) this.drawDuel(s, s.duel, cam, { ...info, u, small, wide, tx, ty, nose });
     // --- コース ---
     if (co.gates.length) {
@@ -202,7 +208,6 @@ export class Hud {
 
     // --- 消耗品 ---
     if (!info.touch) {
-      const rx = w - tx;
       this.text(`発煙剤 ×${s.supplies.smoke}   [1]`, rx, h - 58 * u, 17 * u, 'right', s.smokeTime > 0 ? MARK : s.supplies.smoke ? MAIN : DIM);
       this.text(`ブースター ×${s.supplies.booster}   [2]`, rx, h - 32 * u, 17 * u, 'right', s.supplies.booster ? MAIN : DIM);
     }
@@ -229,15 +234,15 @@ export class Hud {
     if (info.warn && Math.floor(info.time * 5) % 2 === 0) this.tag('引き起こせ', w / 2, h * 0.68, 32 * u, WARN);
   }
 
-  /** 縦向きのスマホで、操作ボタンが占める下の高さと、その左右の幅(px)。矢印を重ねないために使う */
-  private pads: { top: number; left: number; right: number } | null = null;
-
   /** 画面の外にあるものの方向を矢印で示す */
   private arrow(p: { vx: number; vy: number }, label: string, color: string, u: number, k = 0.36, lock?: { k: number; tag: string }) {
     const g = this.g, { w, h } = this;
     const a = Math.atan2(-p.vy, p.vx);
-    const R = Math.min(w, h) * k, y = h / 2 + Math.sin(a) * R, pad = this.pads && y > h - this.pads.top ? this.pads : null;
-    const x = clamp(w / 2 + Math.cos(a) * R, pad?.left ?? 0, w - (pad?.right ?? 0));
+    // 横向きのスマホでは、下のお知らせに隠れないよう、上下を少しつぶした円に沿わせる
+    const R = Math.min(w, h) * k, y = h / 2 + Math.sin(a) * R * (h < 520 && w > h ? 0.74 : 1), gap = 20 * u;
+    let x = w / 2 + Math.cos(a) * R;
+    // 操作ボタンに隠れるところなら、画面の中央側へ寄せる
+    for (const b of this.pads) if (y > b.top - gap && y < b.bottom + gap && x > b.left - gap && x < b.right + gap) x = b.left + b.right < w ? b.right + gap : b.left - gap;
     g.save();
     g.translate(x, y);
     g.rotate(a);
@@ -332,7 +337,16 @@ export class Hud {
     this.hurts.push({ from, t: 1.1 });
     if (this.hurts.length > 6) this.hurts.shift();
   }
+  /** 画面の余白を測り直すまで(秒)。スマホの向きを変えた直後は、値が遅れて決まることがある */
+  private checkT = 0;
   tick(dt: number) {
+    if ((this.checkT -= dt) <= 0) {
+      const css = getComputedStyle(this.el);
+      this.checkT = 1;
+      this.left = parseFloat(css.getPropertyValue('--left')) || 0;
+      this.right = parseFloat(css.getPropertyValue('--right')) || 0;
+      this.pads = this.buttons();
+    }
     this.hitT -= dt;
     for (const x of this.hurts) x.t -= dt;
     while (this.hurts.length && this.hurts[0].t <= 0) this.hurts.shift();
@@ -517,13 +531,14 @@ export class Hud {
       // 曲がり始めると左右の見え方が変わるので、避けどきに入ったら向きを固定する
       if (this.dodge.ref !== inc.ref || inc.time > DODGE.from) this.dodge = { ref: inc.ref, turn: inc.turn };
       const right = this.dodge.turn > 0, way = right ? '右' : '左', now = inc.time < DODGE.from && inc.time > DODGE.to;
-      const pw = Math.min((s.pointer.active ? 440 : 330) * u, w - 20);
+      // 縦向きのスマホでは、左右の速度と高度に重ならない幅にする
+      const pw = Math.min((s.pointer.active ? 440 : 330) * u, w - (small && !o.wide ? 190 : 20));
       g.fillStyle = PLATE;
       g.fillRect(w / 2 - pw / 2, top - 20 * u, pw, (now && me.flares ? 114 : 92) * u);
       if (blink || now) this.text('ミサイル接近', w / 2, top, 26 * u, 'center', WARN, 700);
 
       // 届くまでの時間の帯。印が右へ進み、黄色のところが避けどき
-      const gw = Math.min(260 * u, w * 0.56), gx = w / 2 - gw / 2, gy = top + 21 * u, gh = 9 * u;
+      const gw = Math.min(260 * u, pw - 24), gx = w / 2 - gw / 2, gy = top + 21 * u, gh = 9 * u;
       const at = (t: number) => gx + gw * (1 - clamp(t / 3, 0, 1));
       this.bar(gx, gy, gw, gh, 1, 'rgba(236,255,244,.3)');
       g.fillStyle = now ? MARK : 'rgba(255,210,31,.62)';

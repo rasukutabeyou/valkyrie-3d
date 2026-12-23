@@ -12,6 +12,8 @@ const watch = <T>(write: (v: T) => void) => {
   };
 };
 
+const rects = (...list: HTMLElement[]) => list.map((e) => e.getBoundingClientRect());
+
 /** スマホ用の操縦桿とボタン。空中戦なら、装備の名前を渡す */
 export function touchControls(input: Input, arms: { gun: string; missile: string; ult: string } | null) {
   const knob = h('i');
@@ -66,7 +68,7 @@ export function touchControls(input: Input, arms: { gun: string; missile: string
   if (!arms) {
     const pads = h('div', { class: 'pads' }, tap('左ロール', () => input.roll(-1)), tap('右ロール', () => input.roll(1)), hold('減速', 'brake'), hold('加速', 'boost'),
       tap('発煙', () => input.press('smoke')), tap('全回復', () => input.press('booster')));
-    return { el: h('div', { class: 'touch' }, stick, pads, top), sync: null };
+    return { el: h('div', { class: 'touch' }, stick, pads, top), sync: null, rects: () => rects(stick, pads) };
   }
 
   const flare = stock('フレア', () => input.dropFlare()), missile = stock(arms.missile, () => input.fireMissile());
@@ -91,5 +93,5 @@ export function touchControls(input: Input, arms: { gun: string; missile: string
     flare.show(d.player.flares);
     hot(missileCue(d) === 'ok');
   };
-  return { el: h('div', { class: 'touch' }, stick, ult, pads, top), sync };
+  return { el: h('div', { class: 'touch' }, stick, ult, pads, top), sync, rects: () => rects(stick, ult, pads) };
 }

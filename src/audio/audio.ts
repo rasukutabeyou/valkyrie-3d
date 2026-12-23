@@ -25,10 +25,10 @@ export class GameAudio implements Synth {
   constructor() {
     const unlock = () => {
       this.start();
-      if (this.ctx?.state === 'suspended') void this.ctx.resume();
+      if (this.ctx?.state !== 'running') void this.ctx?.resume();
     };
-    addEventListener('pointerdown', unlock);
-    addEventListener('keydown', unlock);
+    // iPhone の Safari は、指を触れたときではなく、離したときに音を許可する
+    for (const type of ['pointerdown', 'pointerup', 'touchend', 'keydown']) addEventListener(type, unlock);
     document.addEventListener('visibilitychange', () => {
       if (!this.ctx) return;
       void (document.hidden ? this.ctx.suspend() : this.ctx.resume());
