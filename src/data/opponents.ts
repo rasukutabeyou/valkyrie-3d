@@ -67,7 +67,7 @@ export const OPPONENTS: OpponentDef[] = [
   {
     id: 'lark', name: 'ラーク', rank: '訓練生', level: 1,
     desc: '真っすぐ逃げがちで、息切れも早い。背後を取る練習に向く相手。',
-    hp: 180, power: 1, agility: 0.82,
+    hp: 220, power: 1, agility: 0.82,
     loadout: { engine: 'eng-std', wing: 'wing-std', tank: 'tank-std', livery: 'liv-aggressor' },
     react: 1.0, stamina: 3.4, rest: 2.6, aim: 3, track: 0.5, burst: 0.7, pause: 2.2, missiles: 1, flares: 2,
     lockTime: 1.1, missileGap: 9, reload: 16, opening: 0.55, saveAb: 0.4, evasion: 0.5, press: 3.5, patience: 6, reset: 0.3, standoff: 2300,
@@ -77,7 +77,7 @@ export const OPPONENTS: OpponentDef[] = [
   {
     id: 'kestrel', name: 'ケストレル', rank: '飛行隊長', level: 2,
     desc: '左右の切り返しと急降下で追跡を外す。いったん離れ、向き直って正面からミサイルを撃ってくる。',
-    hp: 205, power: 1.35, agility: 1.03,
+    hp: 290, power: 1.35, agility: 1.03,
     loadout: { engine: 'eng-std', wing: 'wing-canard', tank: 'tank-std', livery: 'liv-crimson' },
     react: 0.5, stamina: 4.6, rest: 2.0, aim: 1.95, track: 0.86, burst: 0.85, pause: 1.6, missiles: 2, flares: 3,
     lockTime: 0.65, missileGap: 6, reload: 16, opening: 0.6, saveAb: 0.6, evasion: 0.78, press: 5, patience: 5, reset: 0.7, standoff: 2900,
@@ -87,7 +87,7 @@ export const OPPONENTS: OpponentDef[] = [
   {
     id: 'raven', name: 'レイヴン', rank: 'エース', level: 3,
     desc: 'わざと減速して追い越させる。速度と高度を無駄にせず、隙は短い。',
-    hp: 225, power: 1.2, agility: 1.16,
+    hp: 340, power: 1.2, agility: 1.16,
     loadout: { engine: 'eng-vec', wing: 'wing-canard', tank: 'tank-std', livery: 'liv-night' },
     react: 0.34, stamina: 6, rest: 1.5, aim: 1.8, track: 0.93, burst: 1.1, pause: 1.25, missiles: 3, flares: 4,
     lockTime: 0.55, missileGap: 4.5, reload: 14, opening: 0.7, saveAb: 0.45, evasion: 0.87, press: 6.5, patience: 4, reset: 0.45, standoff: 2700,

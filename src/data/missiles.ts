@@ -22,7 +22,7 @@ export const MISSILES: Record<string, MissileSpec> = {
   // 燕: 近距離で食いつく
   'msl-swallow': { ...STD_MISSILE, count: 3, reload: 18, damage: 44, turn: 3.2, gain: 4.6, lag: 0.07, seeker: 1.6, life: 2.6, range: 1700, cone: 0.6, window: [0.35, 1.7], look: { color: 0x9fe8ff, length: 9, width: 0.9, scale: 0.85 } },
   // 花火: 手前で6つに分かれる
-  'msl-flower': { ...STD_MISSILE, count: 3, reload: 26, damage: 16, split: 6, look: { color: 0xff8ad0, length: 11, width: 1.2, scale: 1.15 } },
+  'msl-flower': { ...STD_MISSILE, count: 3, reload: 25, damage: 17, split: 6, look: { color: 0xff8ad0, length: 11, width: 1.2, scale: 1.15 } },
   // 見切り弾: フレアが効かない
   'msl-keen': { ...STD_MISSILE, count: 3, reload: 26, damage: 40, turn: 1.6, decoy: 0, look: { color: 0xc2ff8a, length: 11, width: 1, scale: 1 } },
   // 手綱: 捕捉せずに撃ち、機首で操る

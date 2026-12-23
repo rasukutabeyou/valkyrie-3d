@@ -38,8 +38,9 @@ export interface Missile {
   chase: 'jet' | Flare | null;
   /** すでに騙されなかったフレア */
   ignored: Set<Flare>;
-  /** 相手のすぐ近くまで届いた(外れたら「かわした」ことになる) */
+  /** 相手のすぐ近くまで届いた / そのまま通り過ぎた */
   close: boolean;
+  passed: boolean;
   /** 迎撃されて消える / 護衛の子機が狙いを付けた */
   gone: boolean;
   marked: boolean;
@@ -52,6 +53,8 @@ export interface Flare {
   pos: Vector3;
   vel: Vector3;
   life: number;
+  /** もう1発を引きつけた。1つのフレアで、何発もは騙せない */
+  taken: boolean;
 }
 
 /** とどめを刺したもの */
@@ -107,7 +110,7 @@ const SPLIT = 0.55;
 const shards = new Map<MissileSpec, MissileSpec>();
 const shardOf = (m: MissileSpec) => {
   let c = shards.get(m);
-  if (!c) shards.set(m, (c = { ...m, split: undefined, burn: 0.15, life: 1.5, turn: 3.4, gain: 4.4, lag: 0.07, settle: 0, seeker: 1.5, fuse: 11, decoy: 0.6, look: { ...m.look, length: 5, width: 0.7, scale: 0.4 } }));
+  if (!c) shards.set(m, (c = { ...m, split: undefined, burn: 0.15, life: 1.5, turn: 3.4, gain: 4.4, lag: 0.07, settle: 0, seeker: 1.5, fuse: 11, decoy: 0.4, look: { ...m.look, length: 5, width: 0.7, scale: 0.4 } }));
   return c;
 };
 
@@ -304,8 +307,8 @@ export class Duel {
       this.lockOn(me, foe, dt, out);
       this.arm(me, foe, input, dt, out);
       this.restock(me, me.missile.reload * me.kit.reload, dt);
-      const beaming = this.ult.phase === 'active' && this.ult.spec.kind === 'laser';
-      me.craft.turnMul = (beaming ? this.ult.spec.extra : 1) * (1 + (me.kit.gripTurn - 1) * this.aim.grip);
+      const { phase, spec } = this.ult, special = phase === 'active' && (spec.kind === 'laser' || spec.kind === 'frenzy');
+      me.craft.turnMul = (special ? spec.extra : 1) * (1 + (me.kit.gripTurn - 1) * this.aim.grip);
       me.craft.abFree = me.hp <= me.maxHp * me.kit.lastStand;
       if (me.firing && me.gun.flak) this.flak(me, dt, out);
     } else me.firing = false;
@@ -455,6 +458,7 @@ export class Duel {
             pos: c.pos.clone().addScaledVector(c.fwd, -7),
             vel: c.vel.clone().multiplyScalar(0.55).addScaledVector(c.right, (i - 2) * 16 + (this.rand() - 0.5) * 8).addScaledVector(c.up, -14 - this.rand() * 12),
             life: 2 + this.rand() * 0.6,
+            taken: false,
           });
         }
         out.push({ type: 'flare', side: a.side });
@@ -469,7 +473,7 @@ export class Duel {
   }
 
   launch(side: Side, pos: Vector3, dir: Vector3, speed: number, spec = this.of(side).missile) {
-    const m: Missile = { side, spec, pos, dir: dir.clone().normalize(), speed, spin: new Vector3(), age: 0, chase: 'jet', ignored: new Set(), close: false, gone: false, marked: false, burnt: 0 };
+    const m: Missile = { side, spec, pos, dir: dir.clone().normalize(), speed, spin: new Vector3(), age: 0, chase: 'jet', ignored: new Set(), close: false, passed: false, gone: false, marked: false, burnt: 0 };
     this.missiles.push(m);
     return m;
   }
@@ -557,9 +561,10 @@ export class Duel {
       const chance = (this.arrival(m, target.craft) < DECOY.time ? DECOY.near : DECOY.far) * s.decoy;
       const line = this.w.subVectors(target.craft.pos, m.pos);
       for (const f of this.flares) {
-        if (f.side === m.side || m.ignored.has(f)) continue;
+        if (f.side === m.side || f.taken || m.ignored.has(f)) continue;
         if (this.v.subVectors(f.pos, m.pos).angleTo(line) > DECOY.view) continue;
         if (this.rand() < chance) {
+          f.taken = true;
           m.chase = f;
           out.push({ type: 'decoyed', side: m.side });
           break;
@@ -573,13 +578,10 @@ export class Duel {
     }
 
     const lost = () => {
-      // 自機のすぐ近くまで来たミサイルが消えたら、かわしたことになる
-      if (m.side === 'enemy' && m.close && me.alive && !this.outcome) {
-        this.ult.gain(GAIN.dodge, this, out);
-        out.push({ type: 'dodged' });
-      }
+      this.dodged(m, out);
       return false;
     };
+    if (m.close && this.v.subVectors(target.craft.pos, m.pos).dot(m.dir) < 0) this.dodged(m, out);
     let steered = false;
     if (m.chase) {
       const jet = m.chase === 'jet', goal = jet ? target.craft.pos : (m.chase as Flare).pos;
@@ -634,6 +636,14 @@ export class Duel {
       return lost();
     }
     return true;
+  }
+
+  /** 自機のすぐ近くまで来たミサイルが、通り過ぎるか消えた */
+  private dodged(m: Missile, out: DuelEvent[]) {
+    if (m.side !== 'enemy' || !m.close || m.passed || !this.player.alive || this.outcome) return;
+    m.passed = true;
+    this.ult.gain(GAIN.dodge, this, out);
+    out.push({ type: 'dodged' });
   }
 
   /** 花火: 敵の手前で、円く開くように子弾へ分かれる */

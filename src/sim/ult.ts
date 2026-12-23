@@ -12,7 +12,7 @@ import { clamp, damp, lerp, smoothstep } from './noise';
  * idle: 何もしなくても1秒に  chase: 敵の後ろに付いている間1秒に
  * dealt / hurt: 与えた・受けた損害1につき  dodge: 近くまで来たミサイルを外すたびに
  */
-export const GAIN = { start: 0.25, idle: 1 / 60, chase: 1 / 32, dealt: 0.0032, hurt: 0.004, dodge: 0.09, opening: 1.5 };
+export const GAIN = { start: 0.35, idle: 1 / 45, chase: 1 / 32, dealt: 0.0032, hurt: 0.004, dodge: 0.09, opening: 1.5 };
 /** 麻痺網の輪が広がる速さ(m/s) */
 const WAVE_SPEED = 2600;
 /** 神鳥に当たった敵が、操縦できなくなる秒数 */
@@ -124,7 +124,7 @@ export class Ult {
 
   gain(x: number, d: Duel, out: DuelEvent[]) {
     if (this.phase || this.gauge >= 1) return;
-    this.gauge = Math.min(1, this.gauge + x * this.rate * (d.pilot.mode === 'rest' ? GAIN.opening : 1));
+    this.gauge = Math.min(1, this.gauge + x * this.rate * this.spec.fill * (d.pilot.mode === 'rest' ? GAIN.opening : 1));
     if (this.gauge >= 1) out.push({ type: 'ready' });
   }
 
@@ -178,7 +178,7 @@ export class Ult {
     this.t = this.left = this.uses = 0;
     if (active) POWERS[this.spec.kind].end?.(this, d);
     me.hidden = me.immune = me.cold = this.flying = false;
-    me.power = me.rapid = d.enemy.pace = 1;
+    me.power = me.rapid = me.craft.drift = d.enemy.pace = 1;
     me.sight = me.gun;
     d.aim.over = null;
     this.beam = this.wave = null;
@@ -490,10 +490,13 @@ const POWERS: Record<UltKind, Power> = {
     },
   },
 
-  // 刻止め: 敵と、敵の撃ったものだけが遅くなる
+  // 刻止め: 敵と、敵の撃ったものが遅くなる。自機も進む速さは落ちるが、向き・射撃・捕捉の速さは変わらない
+  // (敵だけを遅くすると、あっという間に追い越してしまう)
   chrono: {
     step(u, d) {
-      d.enemy.pace = 1 - (1 - u.spec.extra) * clamp(Math.min(u.t / 0.25, u.left / 0.35), 0, 1);
+      const k = clamp(Math.min(u.t / 0.25, u.left / 0.35), 0, 1);
+      d.enemy.pace = 1 - (1 - u.spec.extra) * k;
+      d.player.craft.drift = 1 - (1 - u.spec.extra) * 0.8 * k;
       u.hit = true;
     },
   },

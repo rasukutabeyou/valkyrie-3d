@@ -82,6 +82,8 @@ export class Human {
   /** マウス: いま動かしているひと振りの、残り時間と速さ(rad/s) */
   private swipe = 0;
   private planAt = 0;
+  /** ULT が使えると気づいてからの秒数 */
+  private readyFor = 0;
   private handX = 0;
   private handY = 0;
 
@@ -137,6 +139,8 @@ export class Human {
       this.missileAt = this.t + 1.5;
     }
 
+    input.ult = this.special(s, now, yaw, pitch, dt);
+
     // ミサイルが来たら: 一度だけ、どうするかを決める
     if (!d.incoming('player')) this.plan = null;
     else if (now.dodge && this.plan === null) {
@@ -190,6 +194,21 @@ export class Human {
     input.boost = this.boost && !dodging;
     input.brake = this.brake && !dodging;
     return input;
+  }
+
+  /** ULT の使いどころ。腕がよいほど間合いを見て使い、慣れない人は、たまったらしばらくして使う */
+  private special(s: FlightSession, now: Seen, yaw: number, pitch: number, dt: number) {
+    const d = s.duel!, u = d.ult, k = this.skill;
+    this.readyFor = u.ready ? this.readyFor + dt : 0;
+    if (this.readyFor < k.react + 0.4) return false;
+    // 1秒に1回ほど、使うかどうかを考える
+    if (this.rand() > dt * 1.6) return false;
+    const off = Math.hypot(yaw, pitch), chased = d.enemy.craft.fwd.dot(now.dir) < -0.8 && now.dist < 1300;
+    const good = {
+      laser: off < 14, bird: off < 40 && now.dist > 250, emp: true, bits: true, barrage: off < 60, frenzy: off < 16 && now.dist < d.player.gun.range * 0.9, chrono: off < 60 && now.dist < 1100,
+      stealth: chased || d.player.hp < 60, blink: chased || off > 70 || now.dist > 900,
+    }[u.spec.kind];
+    return (good && u.reaches(now.dist)) || (this.readyFor > 9 && this.rand() > k.craft);
   }
 
   /** 小さなずれは短く叩き、大きなずれは押し続ける */

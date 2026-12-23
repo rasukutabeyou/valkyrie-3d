@@ -1,5 +1,5 @@
 import type { OpponentDef } from '../src/data/opponents';
-import { baseBuild } from '../src/data/parts';
+import { computeBuild, DEFAULT_LOADOUT, type Loadout } from '../src/data/parts';
 import { STAGES } from '../src/data/stages';
 import { neutralInput } from '../src/sim/aircraft';
 import { FlightSession } from '../src/sim/session';
@@ -14,6 +14,8 @@ export interface Bout {
   cause: string;
   time: number;
   hp: number;
+  /** 敵に残った耐久 0..1 */
+  foeHp: number;
   modes: Record<string, number>;
   /** 相手の後ろにいた時間の割合 */
   mine: number;
@@ -27,22 +29,35 @@ export interface Bout {
   struck: number;
   gunDamage: number;
   accuracy: number;
+  /** ULT を使った回数、敵に効いた回数、それで与えた損害 */
+  ults: number;
+  ultHits: number;
+  ultDamage: number;
 }
 
-export function bout(opp: OpponentDef, skill: Skill, seed: number, device: Device = 'keys', stage = STAGES[seed % 3]): Bout {
-  const s = new FlightSession(stage, baseBuild(), { assist: true, sensitivity: 1, aimAssist: 1 }, { smoke: 0, booster: 0 }, opp, seed);
+export function bout(opp: OpponentDef, skill: Skill, seed: number, device: Device = 'keys', stage = STAGES[seed % 3], loadout: Partial<Loadout> = {}): Bout {
+  const s = new FlightSession(stage, computeBuild({ ...DEFAULT_LOADOUT, ...loadout }), { assist: true, sensitivity: 1, aimAssist: 1 }, { smoke: 0, booster: 0 }, opp, seed);
   // 本番と同じく、カタパルトから始める
   s.launch();
   while (s.phase !== 'flight') s.update(neutralInput(), DT);
   const human = new Human(skill, seed * 13 + 5, device);
   const d = s.duel!;
-  const b: Bout = { outcome: 'none', cause: '', time: LIMIT, hp: 0, modes: {}, mine: 0, theirs: 0, swings: 0, fired: 0, incoming: 0, later: 0, struck: 0, gunDamage: 0, accuracy: 0 };
+  const b: Bout = { outcome: 'none', cause: '', time: LIMIT, hp: 0, foeHp: 1, modes: {}, mine: 0, theirs: 0, swings: 0, fired: 0, incoming: 0, later: 0, struck: 0, gunDamage: 0, accuracy: 0, ults: 0, ultHits: 0, ultDamage: 0 };
+  // ULT で与えた損害だけを数える
+  const hurt = d.damage.bind(d);
+  d.damage = (f, amount, from, by, out) => {
+    const before = f.hp;
+    hurt(f, amount, from, by, out);
+    if (by === 'ult' || (by === 'missile' && amount === d.ult.swarm.damage)) b.ultDamage += before - f.hp;
+  };
   let n = 0, last = 0;
   for (let t = 0; t < LIMIT; t += DT) {
     for (const e of s.update(human.drive(s, DT), DT)) {
       if (e.type === 'crash') b.cause = e.what;
       if (e.type !== 'duel') continue;
-      if (e.e.type === 'missile') {
+      if (e.e.type === 'ult' && e.e.phase === 'start') b.ults++;
+      if (e.e.type === 'ult' && e.e.phase === 'end' && e.e.hit) b.ultHits++;
+      if (e.e.type === 'missile' && !e.e.small) {
         if (e.e.side === 'player') b.fired++;
         else {
           b.incoming++;
@@ -74,6 +89,7 @@ export function bout(opp: OpponentDef, skill: Skill, seed: number, device: Devic
   }
   b.time = d.time;
   b.hp = d.player.hp;
+  b.foeHp = d.enemy.hp / d.enemy.maxHp;
   b.mine /= n || 1;
   b.theirs /= n || 1;
   b.accuracy = d.shots ? d.hits / d.shots : 0;
@@ -91,7 +107,7 @@ export function summary(bs: Bout[]) {
     win: count('win') / N, lose: count('lose') / N, none: count('none') / N, median: times[times.length >> 1] ?? LIMIT,
     text: `勝${pct(count('win'))} 負${pct(count('lose'))} 決着なし${pct(count('none'))}  ${(times[times.length >> 1] ?? 0).toFixed(0).padStart(3)}秒  勝ったときの残り${(wins.reduce((a, b) => a + b.hp, 0) / (wins.length || 1)).toFixed(0).padStart(4)}`
       + `  背後 自${(mean((b) => b.mine) * 100).toFixed(0).padStart(3)}% 敵${(mean((b) => b.theirs) * 100).toFixed(0).padStart(3)}%  入れ替わり${mean((b) => b.swings).toFixed(1).padStart(5)}`
-      + `  ミサイル 自${mean((b) => b.fired).toFixed(1)} 敵${mean((b) => b.incoming).toFixed(1)}(被弾${mean((b) => b.struck).toFixed(1)})  機銃の被害${mean((b) => b.gunDamage).toFixed(0).padStart(3)}  命中率${(mean((b) => b.accuracy) * 100).toFixed(0)}%`,
+      + `  ミサイル 自${mean((b) => b.fired).toFixed(1)} 敵${mean((b) => b.incoming).toFixed(1)}(被弾${mean((b) => b.struck).toFixed(1)})  機銃の被害${mean((b) => b.gunDamage).toFixed(0).padStart(3)}  命中率${(mean((b) => b.accuracy) * 100).toFixed(0)}%  ULT ${mean((b) => b.ults).toFixed(1)}回(効いた${mean((b) => b.ultHits).toFixed(1)}) 損害${mean((b) => b.ultDamage).toFixed(0)}`,
   };
 }
 

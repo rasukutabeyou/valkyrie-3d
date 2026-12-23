@@ -85,6 +85,8 @@ export interface UltSpec {
   /** 改造の id(例: laser-sweep) */
   mod: string;
   name: string;
+  /** ゲージのたまりやすさの倍率 */
+  fill: number;
   /** 発動するまでの溜め(秒)と、効果が続く時間(秒) */
   charge: number;
   time: number;

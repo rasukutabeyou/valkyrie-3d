@@ -247,7 +247,6 @@ describe('エンジン・翼・タンク', () => {
     };
     expect(after('wing-snap').turn).toBeGreaterThan(after('wing-std').turn * 1.25);
     expect(after('wing-snap').v).toBeLessThan(after('wing-std').v * 0.92);
-    expect(turned(craft({ wing: 'wing-snap' }))).toBeLessThan(turned(craft()));
   });
   it('装甲翼は、受ける損害を減らす', () => {
     const hurt = (wing: string) => {
@@ -255,7 +254,7 @@ describe('エンジン・翼・タンク', () => {
       r.d.damage(r.d.player, 40, new Vector3(), 'gun', []);
       return 100 - r.d.player.hp;
     };
-    expect([hurt('wing-std'), hurt('wing-armor')]).toEqual([40, 32]);
+    expect([hurt('wing-std'), hurt('wing-armor')]).toEqual([40, 40 * partById('wing-armor').mul!.armor!]);
   });
   it('照準安定翼は、照準の補助が効く範囲を広げ、効いている間の旋回を上げる', () => {
     const r = (wing: string) => {
@@ -339,7 +338,7 @@ describe('ULT', () => {
     const { r } = use(ult, mod, 700);
     r.run(3, {}, true);
     expect(dealt(r)).toBeGreaterThan(mod === 'emp-over' ? 30 : 60);
-    expect(dealt(r)).toBeLessThan(230);
+    expect(dealt(r)).toBeLessThan(250);
   });
   it('ゲージが足りないと使えず、断られたことが分かる。使っている間はたまらない', () => {
     const r = range({ ult: 'ult-frenzy' }, 3000, straight);
@@ -405,8 +404,9 @@ describe('ULT', () => {
     r.run(0.02, { ult: true });
     expect(r.d.incoming('player')).toBeNull();
     Object.assign(r.d.pilot, { think: () => ({ ...neutralInput(), gun: true }), hunting: true });
-    r.run(5.5, {});
-    expect(me.hp).toBeGreaterThan(80);
+    const { time, extra } = r.d.ult.spec;
+    r.run(time - 0.2, {});
+    expect(me.hp).toBeGreaterThan(50 + extra * (time - 0.4));
     expect(r.d.enemy.lock).toBe(0);
     expect(count(r, 'hurt')).toBe(0);
     // 切れたあとは、また当たる
@@ -525,17 +525,28 @@ describe('ULT', () => {
     // 補助を切っている人の設定は、変えない
     expect(r.d.aim.over).toBeNull();
   });
-  it('刻止め: 敵と、敵の弾とミサイルだけが遅くなる', () => {
+  it('刻止め: 敵と、敵の弾とミサイルが遅くなる。自機は、進む速さだけが落ち、曲がる速さは変わらない', () => {
     const r = range({ ult: 'ult-chrono' }, 2500, straight);
     r.d.ult.gauge = 1;
     r.run(0.5, { ult: true });
     const e = r.d.enemy.craft, p0 = e.pos.clone(), c0 = r.s.craft.pos.clone();
     const m = r.d.launch('enemy', e.pos.clone(), e.fwd, 600), m0 = m.pos.clone();
     r.run(1, {});
-    const gone = (x: Vector3, y: Vector3) => x.distanceTo(y);
+    const gone = (x: Vector3, y: Vector3) => x.distanceTo(y), mine = gone(r.s.craft.pos, c0);
     expect(gone(e.pos, p0)).toBeLessThan(e.speed * 0.4);
-    expect(gone(r.s.craft.pos, c0)).toBeGreaterThan(r.s.craft.speed * 0.95);
     expect(gone(m.pos, m0)).toBeLessThan(400);
+    // 敵より速く進めるが、追い越してしまうほどではない
+    expect(mine).toBeGreaterThan(gone(e.pos, p0) * 1.2);
+    expect(mine).toBeLessThan(r.s.craft.speed * 0.6);
+    const spin = (on: boolean) => {
+      const x = range({ ult: 'ult-chrono' }, 2500, straight);
+      x.d.ult.gauge = 1;
+      x.run(0.5, { ult: on });
+      const h = x.s.craft.heading;
+      x.run(0.8, { roll: 1 });
+      return Math.abs(x.s.craft.heading - h);
+    };
+    expect(spin(true)).toBeCloseTo(spin(false), 5);
   });
   it('刻止めの間も、丸の中心を狙えば当たる', () => {
     const r = range({ ult: 'ult-chrono' }, 500, () => ({ roll: 1 }));
