@@ -10,7 +10,7 @@ const ROWS: Record<UltKind, Row[]> = {
   laser: [['総威力', (u) => u.power * u.time, ''], time('照射'), ['溜め', (u) => u.charge, '秒', true]],
   stealth: [time('消える'), ['攻撃力', (u) => u.power, '倍'], ['修復', (u) => u.extra, '/秒']],
   bird: [['威力', (u) => u.power, ''], ['突進', (u) => u.count, '回'], ['当たる幅', (u) => u.size, 'm']],
-  emp: [time('しびれ'), ['届く距離', (u) => u.reach, 'm'], ['損害', (u) => u.power, '/秒']],
+  emp: [time('しびれ'), ['半径', (u) => u.reach, 'm'], ['損害', (u) => u.power, '/秒']],
   bits: [time('持続'), ['機数', (u) => u.count, '機'], ['総威力', (u) => u.power * u.count * (u.extra === 2 ? 1 : u.time), '']],
   blink: [['跳べる', (u) => u.count, '回'], ['攻撃力', (u) => u.power, '倍'], ['ひるみ', (u) => u.extra, '秒']],
   barrage: [['総威力', (u) => u.power * u.count, ''], ['発数', (u) => u.count, '発'], ['1発', (u) => u.power, '']],

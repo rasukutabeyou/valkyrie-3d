@@ -273,9 +273,6 @@ kbd { display: inline-block; font: 600 15px/1 var(--num); padding: 4px 7px; marg
   .picker .stats i { margin-top: 2px; }
   .tile { min-height: 50px; }
 }
-@media (max-width: 370px) {
-  .detail p { font-size: 12.5px; }
-}
 /* 縦に短い表示(ブラウザの帯が出ているとき)では、少しずつ詰める */
 @media (max-width: 760px) and (max-height: 760px) and (orientation: portrait) {
   .tabs button { min-height: 43px; padding-block: 0; line-height: 1.12; }
@@ -283,6 +280,10 @@ kbd { display: inline-block; font: 600 15px/1 var(--num); padding: 4px 7px; marg
   .tile.slim { min-height: 38px; }
   .detail p { font-size: 12.5px; line-height: 1.5; }
   .picker footer .btn { min-height: 44px; }
+}
+@media (max-width: 370px) and (orientation: portrait) {
+  .picker { height: min(82%, 600px); }
+  .detail p { font-size: 12px; }
 }
 /* 横向きのスマホ: 左右の切り欠きと、下端の帯を避ける */
 @media (max-height: 500px) and (orientation: landscape) {
@@ -335,6 +336,7 @@ kbd { display: inline-block; font: 600 15px/1 var(--num); padding: 4px 7px; marg
   .tile { padding-inline: 4px; }
   .tile b { font-size: 12px; }
   .tile .num, .tile.slim .num { font-size: 13px; }
+  .tile.slim { display: grid; align-content: center; gap: 0; }
   .picker .stats { column-gap: 10px; font-size: 11px; }
   .picker .stats > div { column-gap: 3px; }
   .picker .stats b { font-size: 16px; }
