@@ -1,4 +1,4 @@
-import { Color, DirectionalLight, HemisphereLight, type Material, Mesh, PerspectiveCamera, Quaternion, Scene, Vector3, type Texture, type WebGLRenderer } from 'three';
+import { Color, DirectionalLight, HemisphereLight, type Material, Mesh, type Object3D, PerspectiveCamera, Quaternion, Scene, Vector3, type Texture, type WebGLRenderer, WebGLRenderTarget } from 'three';
 import type { Loadout } from '../data/parts';
 import type { Quality } from '../data/save';
 import type { StageDef } from '../data/stages';
@@ -10,12 +10,16 @@ import { atmo, setAtmosphere } from './atmosphere';
 import { CarrierModel } from './carrier';
 import { Clouds, OCCLUDER_LAYER } from './clouds';
 import { ChaseRig, type ChaseTarget } from './chase';
-import { AirStreaks, Beams, GateRings, MissileMeshes, Particles, Ribbon, VaporCone } from './effects';
+import { AirStreaks, GateRings, Particles, Ribbon, VaporCone } from './effects';
+import { ArmsFx, tint } from './fx/arms-fx';
+import { Kit, RING, uPx } from './fx/ink';
+import { StatusFx } from './fx/status';
 import { Islands } from './islands';
 import { JetModel } from './jet';
 import { Ocean } from './ocean';
 import { QUALITY } from './pipeline';
 import { bakeSkyEnv, createSky } from './sky';
+import { UltFx } from './ult-fx';
 
 export type ViewMode = 'chase' | 'cockpit';
 
@@ -59,8 +63,10 @@ export class World {
   private readonly particles = new Particles();
   private readonly ribbons = [new Ribbon(), new Ribbon()];
   private readonly foeRibbons = [new Ribbon(0.26), new Ribbon(0.26)];
-  private readonly beams = new Beams();
-  private readonly missiles = new MissileMeshes();
+  private readonly kit = new Kit(this.particles);
+  private readonly arms = new ArmsFx(this.kit);
+  private readonly status = new StatusFx(this.kit);
+  private readonly ult = new UltFx(this.kit, this.arms, this.jet, this.foe, this.camera, this.screen);
   private readonly streaks = new AirStreaks();
   private readonly cone = new VaporCone();
   private readonly rig = new ChaseRig();
@@ -86,7 +92,7 @@ export class World {
     this.sun.shadow.normalBias = 0.06;
     this.sun.shadow.bias = -0.0002;
     this.ocean = new Ocean(QUALITY[quality].detail);
-    this.scene.add(this.sky, this.ocean.mesh, this.sun, this.sun.target, this.hemi, this.carrier.object, this.jet.object, this.islands.group, this.particles.mesh, this.streaks.mesh, this.cone.mesh, this.clouds.composite, this.foe.object, this.beams.mesh, this.missiles.mesh);
+    this.scene.add(this.sky, this.ocean.mesh, this.sun, this.sun.target, this.hemi, this.carrier.object, this.jet.object, this.islands.group, this.particles.mesh, this.streaks.mesh, this.cone.mesh, this.clouds.composite, this.foe.object, this.kit.group, this.arms.missiles.mesh, this.ult.group);
     for (const r of [...this.ribbons, ...this.foeRibbons]) this.scene.add(r.mesh);
     this.foe.object.visible = false;
     // 遠くでも形が分かるよう、敵機は少し大きく見せる
@@ -144,6 +150,9 @@ export class World {
     for (const r of [...this.ribbons, ...this.foeRibbons]) r.clear();
     this.streaks.mesh.visible = this.cone.mesh.visible = false;
     this.smokeN = 0;
+    this.kit.clear();
+    this.arms.clear();
+    this.ult.clear();
   }
 
   setSession(s: FlightSession | null) {
@@ -159,17 +168,25 @@ export class World {
     }
     this.foe.object.visible = false;
     this.focusFoe = false;
-    this.missiles.sync(null);
-    this.beams.begin();
-    this.beams.end();
     if (s?.duel) this.foe.setLoadout(s.duel.def.loadout);
     if (!s) this.jet.setState({ speed: 0, firing: false, heat: 0, missiles: null });
-    Object.assign(this.screen, { amount: 0, mono: 0 });
     this.jet.object.visible = true;
     this.view = 'chase';
     this.lookBack = false;
     this.jet.setCockpitView(false);
+    this.ult.setup(s, (o) => this.warm(o));
+    if (s?.duel) for (const o of [this.kit.group, this.arms.missiles.mesh, this.particles.mesh, this.cone.mesh, this.streaks.mesh, this.ribbons[0].mesh]) this.warm(o);
   }
+
+  /** 材質を先に組み立てる。初めて画面に出た瞬間に、動きが止まるのを防ぐ */
+  private warm(o: Object3D) {
+    const rt = this.renderer.getRenderTarget();
+    // 本番と同じ、画面ではない描き先へ向けておかないと、別の材質として組み立て直しになる
+    this.renderer.setRenderTarget(this.warmTarget);
+    this.renderer.compile(o, this.camera, this.scene);
+    this.renderer.setRenderTarget(rt);
+  }
+  private readonly warmTarget = new WebGLRenderTarget(1, 1);
 
   setLoadout(l: Partial<Loadout>) {
     this.jet.setLoadout(l);
@@ -190,18 +207,27 @@ export class World {
     this.blast(at, 1, sea);
   }
 
-  /** 火花。命中の手ごたえ */
+  /** 火花。命中の手ごたえ。色は、当たった弾に合わせる */
   spark(at: Vector3) {
-    for (let i = 0; i < 3; i++) {
-      this.v2.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(60);
-      this.particles.add({ pos: at, vel: this.v2, size: 2.4 + Math.random() * 2, grow: 10, life: 0.26, color: SPARK, alpha: 1, glow: 1, drag: 3 });
-    }
+    const { color, vel } = this.hit;
+    this.kit.flashes.add(at, vel, 1.4, 5, color, 0.16);
+    this.kit.sparks.burst(at, vel, 5, 75, color, { life: 0.38, width: 1.2 });
     this.particles.add({ pos: at, size: 2, grow: 7, life: 0.7, color: SOOT, alpha: 0.5 });
   }
 
-  /** 空中の小さな爆発(ミサイル) */
+  /** 空中の小さな爆発(ミサイル)。小型のものは、火の玉と火花だけにする */
   pop(at: Vector3, hit: boolean) {
-    this.blast(at, hit ? 0.55 : 0.32, false);
+    const k = this.boom, { flashes, sparks } = this.kit;
+    this.boom = 1;
+    flashes.add(at, null, 4 * k, (hit ? 26 : 15) * k, FIRE, 0.32);
+    if (k < 0.7) {
+      sparks.burst(at, null, 8, 70, FIRE, { life: 0.5, fall: 30, width: 1.3 });
+      this.blast(at, 0.12, false);
+      return;
+    }
+    flashes.add(at, null, 6 * k, 40 * k, SPARK, 0.4, 0.5, RING);
+    sparks.burst(at, null, Math.round(14 * k), 110, SPARK, { life: 0.8, fall: 40, width: 1.6 });
+    this.blast(at, (hit ? 0.55 : 0.32) * Math.min(1.5, k), false);
     if (at.distanceTo(this.camera.position) < 120) this.shake = Math.max(this.shake, 0.5);
   }
 
@@ -237,7 +263,8 @@ export class World {
       this.jet.setGear(s.phase === 'climb' ? 1 - smoothstep(0.4, 1.8, s.phaseTime) : 0);
     }
     const burner = c.boosting ? 1 : 0;
-    this.jet.setBurner(s.phase === 'ready' ? 0 : burner * 1.3);
+    // 幻影の間は、噴射の炎も弱く見せる
+    this.jet.setBurner(s.phase === 'ready' ? 0 : burner * (s.duel?.player.hidden ? 0.45 : 1.3));
     this.jet.setControls(c.surf.pitch, c.surf.roll, c.surf.brake);
     const me = s.duel?.player;
     this.jet.setState({ speed: c.speed, firing: me?.firing ?? false, heat: me?.heat ?? 0, missiles: me ? me.missiles : null });
@@ -282,16 +309,56 @@ export class World {
     this.rush = (flying ? fast * 0.062 + (c.boosting ? 0.02 : 0) : s.phase === 'stroke' ? 0.03 : 0) * this.speedFx * steady;
   }
 
-  /** 空中戦の出来事のうち、見た目に関わるもの */
+  /** 空中戦の出来事のうち、見た目に関わるもの。火花(spark)と爆発(pop)は、このあとに呼ばれる */
   onDuel(e: DuelEvent, s: FlightSession) {
-    // 跳んだ先へ、カメラも一緒に移す
-    if (e.type === 'blink') this.snapChase(s);
+    const d = s.duel!;
+    switch (e.type) {
+      case 'hit':
+        this.hit.color = e.by === 'ult' ? tint(d.ult.spec.color) : this.arms.blaze ?? tint(d.player.gun.look.color);
+        this.hit.vel.copy(d.enemy.craft.vel);
+        break;
+      case 'boom':
+        this.boom = this.arms.boomSize(e.pos) ?? (d.ult.bits.length ? 0.65 : 1);
+        break;
+      case 'split':
+        this.arms.split(e.pos);
+        break;
+      case 'intercept':
+        this.arms.intercept(e.pos, d.ult.phase ? tint(d.ult.spec.color) : tint(d.player.gun.look.color));
+        break;
+      case 'dying':
+      case 'down': {
+        // とどめの光。爆発の煙(blast)は、このあとに呼ばれる
+        const end = e.type === 'down', at = end ? e.pos : d.enemy.viewPos, vel = end ? null : d.enemy.craft.vel, c = e.by === 'ult' ? tint(d.ult.spec.color) : SPARK;
+        this.kit.flashes.add(at, vel, 8, end ? 52 : 26, c, end ? 0.5 : 0.35, 0.9);
+        this.kit.flashes.add(at, vel, 10, end ? 110 : 60, c, end ? 0.8 : 0.5, 0.8, RING);
+        this.kit.sparks.burst(at, vel, end ? 46 : 22, end ? 190 : 130, c, { life: end ? 1.5 : 0.8, fall: 60, width: 2 });
+        break;
+      }
+      case 'ram':
+        // 当たる半径が広いほど、手前で当たるので、すれ違うまでに時間がかかる
+        this.pierced = (d.ult.spec.size + 36) / 480;
+        break;
+      case 'blink':
+        // 跳んだ先へ、カメラも一緒に移す。翼端の雲は、前の場所とつながらないよう切る
+        for (const r of this.ribbons) r.clear();
+        this.snapChase(s);
+        break;
+    }
+    this.ult.on(e);
   }
+  /** 次に出す火花の色と、当たった相手の速さ。次の爆発の大きさ */
+  private readonly hit = { color: SPARK, vel: new Vector3() };
+  private boom = 1;
+  /** 神鳥が貫いた敵機を、描かずにおく残り秒数 */
+  private pierced = 0;
 
   /** 敵機、弾、ミサイル、フレア、煙を、戦闘の状態に合わせる */
   syncDuel(d: Duel, dt: number) {
     const e = d.enemy, c = e.craft, obj = this.foe.object;
-    obj.visible = d.active && !d.down;
+    // カメラが敵機の中を通り抜ける一瞬は描かない(画面が機体の色で埋まってしまう)
+    this.pierced -= dt;
+    obj.visible = d.active && !d.down && this.pierced <= 0 && e.viewPos.distanceTo(this.camera.position) > 14;
     this.foeEmit += dt * 60;
     const steps = Math.min(4, Math.floor(this.foeEmit));
     this.foeEmit -= Math.floor(this.foeEmit);
@@ -311,34 +378,20 @@ export class World {
     } else for (const r of this.foeRibbons) r.mesh.visible = false;
     if (d.player.alive) this.damageSmoke(d.player.craft.pos, d.player.craft.fwd, d.player.hp / d.player.maxHp, steps, false);
 
-    this.beams.begin();
-    for (const b of d.bullets) {
-      const mine = b.side === 'player';
-      this.v.copy(b.vel).normalize();
-      this.beams.add(b.pos, this.v, mine ? 42 : 20, mine ? 9 : 10, mine ? 5.4 : 1.7, mine ? 1.6 : 1);
-    }
-    for (const f of [d.player, d.enemy]) {
-      if (!f.firing) continue;
-      // 発射炎
-      const o = f.craft;
-      this.v.copy(o.pos).addScaledVector(o.fwd, 11 + Math.random() * 2);
-      this.beams.add(this.v, o.fwd, 3 + Math.random() * 3, 12, 7, 2.5);
-    }
-    for (const m of d.missiles) {
-      if (m.speed > 300) this.beams.add(this.v.copy(m.pos).addScaledVector(m.dir, -2.4), this.v2.copy(m.dir).negate(), m.age < 0.95 ? 11 : 4, 12, 6.5, 2.4);
-      for (let i = 0; i < steps * 3; i++) {
-        this.v.copy(m.pos).addScaledVector(m.dir, -3 - (i / (steps * 3 || 1)) * m.speed * dt);
-        this.particles.add({ pos: this.v, size: 2.6, grow: 2, life: 2.4, color: m.side === 'player' ? WHITE : HAZE, alpha: 0.5 });
-      }
-    }
+    this.kit.begin();
+    // 計算は一定の間隔で進むので、描く時刻とは少しずれる。そのぶんを戻さないと、弾が細かく震えて見える
+    const me = d.player.craft, lag = Math.min(1 / 60, me.pos.distanceTo(this.jet.object.position) / Math.max(1, me.speed));
+    const cockpit = this.view === 'cockpit';
+    this.arms.update(d, this.jet.object, obj, lag, cockpit, dt);
+    this.status.update(d, obj, this.camera.position, dt);
+    this.ult.update(dt, cockpit, lag);
     for (const f of d.flares) {
       for (let i = 0; i < Math.min(steps, 1); i++) {
         this.particles.add({ pos: f.pos, vel: f.vel, size: 3.2, grow: -4, life: 0.3, color: SPARK, alpha: 1, glow: 1 });
         this.particles.add({ pos: f.pos, size: 1.4, grow: 3, life: 1.6, color: WHITE, alpha: 0.4 });
       }
     }
-    this.beams.end();
-    this.missiles.sync(d);
+    this.kit.end(dt);
   }
   private foeEmit = 0;
 
@@ -505,6 +558,7 @@ export class World {
   /** 本描画の前に呼ぶ。雲を別の解像度で計算する */
   prepass(w: number, h: number) {
     this.camera.updateMatrixWorld();
+    uPx.value = 2 / (this.camera.projectionMatrix.elements[5] * h);
     this.clouds.render(this.renderer, this.scene, this.camera, w, h);
   }
 }

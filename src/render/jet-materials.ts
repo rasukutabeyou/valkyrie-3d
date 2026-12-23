@@ -1,6 +1,7 @@
-import { AdditiveBlending, Color, DoubleSide, MeshPhysicalMaterial, MeshStandardMaterial, RepeatWrapping, ShaderMaterial, type Texture } from 'three';
-import { partById } from '../data/parts';
+import { AdditiveBlending, Color, DoubleSide, MeshPhysicalMaterial, MeshStandardMaterial, RepeatWrapping, ShaderMaterial, Vector3, Vector4, type Texture } from 'three';
+import { partById, type BodyId } from '../data/parts';
 import { rng } from '../sim/noise';
+import type { Airframe } from './airframe';
 import { patchMaterial } from './atmosphere';
 import { canvasTexture } from './textures';
 
@@ -9,7 +10,14 @@ export const K = {
   paint: 0, accent: 1, dark: 2, black: 3, white: 4, tyre: 5, nozzle: 6, chrome: 7,
   screen: 8, red: 9, green: 10, lamp: 11, strip: 12, suit: 13, helmet: 14, visor: 15,
   band: 16, strobe: 17, seat: 18, missile: 19,
+  // 外付けの部品用。hot は砲身の熱、reso と copper はアフターバーナーの強さ(vPower)で光り方が変わる
+  steel: 20, copper: 21, coolant: 22, hot: 23, reso: 24,
 } as const;
+
+/** 色を15ビットに詰めた材質番号。tint はその色の塗料、glow はその色に光る面 */
+const pack = (c: number) => (((c >> 19) & 31) << 10) | (((c >> 11) & 31) << 5) | ((c >> 3) & 31);
+export const tint = (c: number) => 64 + pack(c);
+export const glow = (c: number) => 64 + 32768 + pack(c);
 
 /** パネルラインの敷き詰めテクスチャ。1枚 = 4m四方。R: 溝 G: パネルごとの濃淡 B: 汚れ */
 let panelTex: Texture | null = null;
@@ -189,9 +197,16 @@ function decalTexture() {
 }
 
 const HEAD = /* glsl */ `
-varying float vKind;
+varying float vKind; varying float vPower;
 uniform sampler2D uPanel;
-uniform vec3 uTop; uniform vec3 uBottom; uniform vec3 uAccent; uniform float uStyle;
+uniform vec3 uTop; uniform vec3 uBottom; uniform vec3 uAccent; uniform vec3 uSecond; uniform int uStyle;
+// 機体の寸法。どの形の機体でも、同じ部位に同じ塗り分けが来るようにする
+uniform vec3 uFore; // 銃口の z、機首の半径、操縦士の目の z
+uniform vec3 uAft; // 排気口の x、z、半径
+uniform vec4 uRoot, uTip; // 主翼の付け根と翼端: 前縁の x、y、z と、翼弦
+uniform vec3 uNose; // レドームの後端の z、操縦席前のつや消しの始まりと終わりの z
+uniform vec4 uSoot; // すすの z の範囲と、|x| の範囲
+uniform vec3 uBurn; // ノズルの焼け色の z の範囲と、翼の帯の |x|
 vec3 gPanel; float gMetal; float gRough; float gGlow;
 vec3 triPanel(vec3 p, vec3 n) {
   vec3 w = pow(abs(n) + 1e-3, vec3(6.0)); w /= (w.x + w.y + w.z);
@@ -208,6 +223,42 @@ float splinter(vec2 p) {
   a += step(0.35, sin(p.x * -0.8 + p.y * 1.25 + 2.1));
   return mod(a, 2.0);
 }
+/** 丸みのある二色迷彩。0..1 */
+float blotch(vec2 p) {
+  p += 0.7 * sin(p.yx * vec2(1.05, 1.25) + vec2(0.4, 2.1));
+  float a = sin(p.x * 1.2 + 0.7) + sin(p.y * 1.05 - 0.9) + 0.6 * sin(p.x * 1.9 - p.y * 1.6);
+  return smoothstep(-0.04, 0.04 + fwidth(a), a);
+}
+/** 1マスに1枚の花びら。x: 花びらの上か 0..1、y: 付け根 0 → 先 1 */
+vec2 petal(vec2 p, float seed, float many) {
+  vec2 id = floor(p), q = p - id - 0.5;
+  float r = hash21(id + seed), r2 = hash21(id * 1.7 + seed + 3.1), r3 = hash21(id * 2.3 + seed + 7.7);
+  float a = r2 * 6.283, size = mix(0.42, 0.72, r3);
+  q -= vec2(sin(a * 3.0), cos(a * 2.0)) * (0.5 - size * 0.5);
+  q = mat2(cos(a), sin(a), -sin(a), cos(a)) * q / size;
+  // 付け根から先までの形。先はくぼむ
+  q.y += 0.5;
+  float w = atan(q.x, q.y), len = pow(max(cos(w * 1.75), 0.0), 0.55) * (0.95 - 0.2 * exp(-w * w * 90.0)), d = length(q);
+  return vec2((1.0 - smoothstep(-0.03, 0.03 + fwidth(d), d - len)) * step(r, many) * step(abs(w), 0.88), d);
+}
+/** s は線の中心からの距離、w は太さの半分(m)。x: 芯、y: まわりへのにじみ。遠くでは1画素より細くせず、そのぶん薄くしてちらつきを防ぐ */
+vec2 beam(float s, float w) {
+  float px = fwidth(s), k = max(w, px * 0.75), d = abs(s);
+  return vec2((1.0 - smoothstep(k * 0.6, k * 1.3, d)) * w / k, exp(-d * 9.0));
+}
+/** 夜光の線。背中、機首、主翼のふち、排気口の手前 */
+vec2 trace(vec3 P, vec3 N) {
+  float x = abs(P.x);
+  vec2 g = beam(x - uFore.y * 0.83, 0.03) * step(uFore.z + 2.5, P.z) * step(0.5, N.y);
+  g = max(g, beam(x - uFore.y, 0.022) * step(uNose.y, P.z) * step(P.z, uNose.z) * step(0.2, N.y));
+  g = max(g, beam(P.z - uBurn.x + 0.15, 0.035) * step(length(vec2(x - uAft.x, P.y)), uAft.z * 1.27));
+  float t = (x - uRoot.x) / (uTip.x - uRoot.x), le = mix(uRoot.z, uTip.z, t) + 0.2, te = le + mix(uRoot.w, uTip.w, t) * 0.74 - 0.2, end = uTip.x - 0.24;
+  if (t > 0.0 && t < 1.0 && abs(N.y) > 0.6 && abs(P.y - mix(uRoot.y, uTip.y, t)) < 0.3) {
+    vec2 rim = max(beam(P.z - le, 0.03), beam(P.z - te, 0.03)) * step(x, end + 0.03);
+    g = max(g, max(rim, beam(x - end, 0.03) * step(le - 0.03, P.z) * step(P.z, te + 0.03)));
+  }
+  return g;
+}
 `;
 
 const COLOR = /* glsl */ `
@@ -219,40 +270,64 @@ const COLOR = /* glsl */ `
   vec3 c = vec3(0.5);
   float grime = 1.0, lines = 0.0;
   if (kd <= 1) {
-    float up = smoothstep(-0.34, 0.1, N.y + (P.y + 0.12) * 0.55);
-    if (uStyle > 3.5) up = smoothstep(-0.03, 0.03, P.y - 0.02 - 0.05 * (P.z + 2.0) * step(abs(P.x), 2.2) + (abs(N.y) > 0.75 ? sign(N.y) * 2.0 : 0.0));
+    float up = smoothstep(-0.34, 0.1, N.y + (P.y + 0.12) * 0.55), side = abs(P.x);
+    /** 機首 0 → 排気口 1 */
+    float along = (P.z - uFore.x) / (uAft.y - uFore.x);
+    if (uStyle == 4) up = smoothstep(-0.03, 0.03, P.y - 0.02 - 0.05 * (P.z + 2.0) * step(side, uAft.x + 1.14) + (abs(N.y) > 0.75 ? sign(N.y) * 2.0 : 0.0));
     c = mix(uBottom, uTop, up);
-    if (uStyle < 0.5) c = mix(c, c * 0.86, up * smoothstep(0.3, 0.9, N.y) * (1.0 - smoothstep(4.6, 5.6, abs(P.x))));
-    else if (uStyle < 1.5) c = mix(c, vec3(0.055, 0.095, 0.16), up * splinter(P.xz * vec2(0.9, 0.62) + P.y * 0.5));
-    else if (uStyle < 2.5) {
+    if (uStyle == 0) c = mix(c, c * 0.86, up * smoothstep(0.3, 0.9, N.y) * (1.0 - smoothstep(uTip.x - 1.4, uTip.x - 0.4, side)));
+    else if (uStyle == 1) c = mix(c, vec3(0.055, 0.095, 0.16), up * splinter(P.xz * vec2(0.9, 0.62) + P.y * 0.5));
+    else if (uStyle == 2) {
       // 背中を通る帯
-      float s = (1.0 - smoothstep(0.0, 0.02, abs(abs(P.x) - 0.30) - 0.055)) * step(-1.6, P.z) * step(0.55, N.y);
+      float s = (1.0 - smoothstep(0.0, 0.02, abs(side - 0.30) - 0.055)) * step(uFore.z + 2.5, P.z) * step(0.55, N.y);
       c = mix(c, uAccent, s);
-    } else if (uStyle < 3.5) {
-      float s = step(abs(abs(P.x) - 5.6), 0.17);
+    } else if (uStyle == 3) {
+      float s = step(abs(side - uBurn.z), 0.17);
       c = mix(c, uAccent, s * step(0.6, abs(N.y)));
+    } else if (uStyle == 5) {
+      // 橙から、桃色を通って紫へ
+      vec3 rose = mix(uTop, uSecond, 0.5) * 1.1 + vec3(0.1, 0.0, 0.09);
+      c = mix(mix(uTop, rose, smoothstep(0.36, 0.72, along)), uSecond, smoothstep(0.66, 1.0, along));
+      c = mix(uBottom, c, up);
+    } else if (uStyle == 6) c = mix(c, uSecond, up * blotch(vec2(P.x * 1.5 + P.y * 1.2, P.z * 1.15 + P.y * 0.8)));
+    else if (uStyle == 7) {
+      // 後ろへ行くほど、花びらが増える
+      vec2 q = abs(N.y) > 0.62 ? P.xz : vec2(P.y + sign(P.x) * 7.0, P.z);
+      float many = mix(0.2, 0.75, clamp(along * 1.1, 0.0, 1.0));
+      vec2 f = petal(q * vec2(1.35, 1.1), 1.0, many), h = petal(q * vec2(1.0, 0.82) + 0.43, 9.0, many * 0.8);
+      c = mix(c, mix(uAccent, uSecond, 0.55 + 0.45 * h.y), h.x);
+      c = mix(c, mix(uSecond * 0.85, uTop * 1.05, 0.55 * f.y), f.x);
     }
     // 機首先端のレドームと、操縦席前のつや消し
-    c = mix(c, c * 0.8 + 0.012, (1.0 - smoothstep(-8.04, -8.02, P.z)));
-    float glare = step(abs(P.x), 0.36) * step(0.35, N.y) * step(-8.0, P.z) * step(P.z, -5.2);
+    c = mix(c, c * 0.8 + 0.012, (1.0 - smoothstep(uNose.x - 0.01, uNose.x + 0.01, P.z)));
+    float glare = step(side, uFore.y) * step(0.35, N.y) * step(uNose.y, P.z) * step(P.z, uNose.z);
     if (kd == 1) { c = uAccent; glare = 0.0; }
     c = mix(c, vec3(0.018), glare);
     c *= mix(0.88, 1.1, gPanel.g * 1.7 - 0.15);
     lines = gPanel.r;
-    grime = 1.0 - 0.26 * gPanel.b * (0.6 + 0.6 * smoothstep(-2.0, 6.0, P.z));
+    grime = 1.0 - 0.26 * gPanel.b * (0.6 + 0.6 * smoothstep(uAft.y - 10.05, uAft.y - 2.05, P.z));
     // 排気まわりのすす
-    grime *= 1.0 - 0.38 * smoothstep(5.2, 6.7, P.z) * step(abs(P.x), 2.0);
+    grime *= 1.0 - 0.38 * smoothstep(uSoot.x, uSoot.y, P.z) * step(uSoot.z, side) * step(side, uSoot.w);
     gRough = mix(0.44, 0.58, gPanel.b) + glare * 0.3;
-    if (uStyle > 2.5 && uStyle < 3.5) gRough += 0.12;
-    if (uStyle > 3.5) gRough -= 0.14;
+    if (uStyle == 3) gRough += 0.12;
+    if (uStyle == 4) gRough -= 0.14;
     gMetal = 0.18;
+    if (uStyle == 8) {
+      // 光のにじみも一緒に塗り、bloom が無くても光って見せる
+      vec2 g = kd == 1 ? vec2(0.3, 0.8) : trace(P, N);
+      float k = clamp(g.x + g.y * 0.32, 0.0, 1.0);
+      c = mix(c, mix(uSecond, vec3(1.0), 0.45 * g.x), k);
+      gGlow = g.x * 0.9 + g.y * 0.12;
+      grime = mix(grime, 1.0, g.x);
+      lines *= 1.0 - g.x;
+    }
   }
   else if (kd == 2) { c = vec3(0.075, 0.08, 0.086); gRough = 0.55; gMetal = 0.5; lines = gPanel.r * 0.5; }
   else if (kd == 3) { c = vec3(0.008); gRough = 0.95; }
   else if (kd == 4) { c = vec3(0.62, 0.63, 0.62); gRough = 0.38; grime = 1.0 - 0.3 * gPanel.b; }
   else if (kd == 5) { c = vec3(0.022); gRough = 0.88; }
   else if (kd == 6) {
-    float h = smoothstep(6.5, 8.1, P.z);
+    float h = smoothstep(uBurn.x, uBurn.y, P.z);
     c = mix(vec3(0.33, 0.31, 0.29), vec3(0.23, 0.17, 0.135), h);
     c = mix(c, vec3(0.2, 0.22, 0.32), 0.45 * (1.0 - smoothstep(0.0, 0.35, abs(h - 0.55))));
     c *= 0.72 + gPanel.g * 0.7; gRough = 0.4; gMetal = 0.85; grime = 1.0 - 0.4 * gPanel.b;
@@ -269,6 +344,26 @@ const COLOR = /* glsl */ `
   else if (kd == 16) { c = vec3(0.55, 0.36, 0.02); gRough = 0.5; }
   else if (kd == 17) { c = vec3(0.4, 0.02, 0.01); gGlow = 9.0 * step(0.93, fract(uTime * 0.9)); }
   else if (kd == 18) { c = vec3(0.05, 0.055, 0.05); gRough = 0.8; }
+  else if (kd == 20) { c = vec3(0.27, 0.285, 0.3); gRough = 0.44; gMetal = 0.45; lines = gPanel.r * 0.3; grime = 1.0 - 0.3 * gPanel.b; }
+  else if (kd == 21) { c = vec3(0.56, 0.16, 0.05); gRough = 0.34; gMetal = 0.75; grime = 1.0 - 0.35 * gPanel.b; gGlow = 0.45 * vPower; }
+  else if (kd == 22) {
+    // 管の中を、明るい所がゆっくり流れる
+    c = vec3(0.015, 0.2, 0.8); gRough = 0.22;
+    gGlow = 0.22 + 0.5 * pow(0.5 + 0.5 * sin(P.z * 3.2 - uTime * 3.0), 6.0);
+  }
+  else if (kd == 23) {
+    // 焼けた砲身。番号の小数部が砲口への近さで、熱は砲口から根元へ広がる
+    float h = clamp(vPower * 1.25 - 0.3 * (1.0 - (vKind - 23.0) * 2.5), 0.0, 1.0);
+    c = mix(vec3(0.1, 0.1, 0.105), mix(vec3(0.75, 0.018, 0.004), vec3(1.0, 0.24, 0.02), smoothstep(0.5, 1.0, h)), smoothstep(0.1, 0.45, h));
+    gRough = 0.38; gMetal = 0.7 * (1.0 - h); gGlow = 1.3 * h * h;
+  }
+  else if (kd == 24) { c = mix(vec3(0.36, 0.13, 0.85), vec3(0.62, 0.34, 1.0), vPower); gGlow = 0.6 + 0.75 * vPower + 0.15 * sin(uTime * 2.2 + P.z * 3.0); }
+  else if (kd >= 64) {
+    int v = kd - 64;
+    c = vec3(float((v >> 10) & 31), float((v >> 5) & 31), float(v & 31)) / 31.0;
+    c *= c; gRough = 0.42;
+    if (v >= 32768) gGlow = 0.5 + vPower; else grime = 1.0 - 0.2 * gPanel.b;
+  }
   else { c = vec3(0.4, 0.42, 0.43); gRough = 0.45; gMetal = 0.1; grime = 1.0 - 0.25 * gPanel.b; }
   c *= grime * (1.0 - 0.5 * lines);
   diffuseColor.rgb = c;
@@ -292,29 +387,46 @@ if (vKind < 2.5) {
 }
 `;
 
-const STYLE: Record<string, number> = { 'liv-navy': 0, 'liv-aggressor': 1, 'liv-crimson': 2, 'liv-night': 3, 'liv-show': 4 };
+/** 塗り分けの種類。シェーダーの uStyle */
+const STYLE: Record<string, number> = { 'liv-navy': 0, 'liv-aggressor': 1, 'liv-crimson': 2, 'liv-night': 3, 'liv-show': 4, fade: 5, camo: 6, petal: 7, line: 8 };
+
+/** 塗り分けの範囲(m)。取り付け位置からは決まらないものを、機体ごとに、描いた形に合わせて書く */
+const FIT: Record<BodyId, { nose: [number, number, number]; soot: [number, number, number, number]; burn: [number, number]; band: number }> = {
+  std: { nose: [-8.03, -8, -5.2], soot: [5.2, 6.7, 0, 2], burn: [6.5, 8.1], band: 5.6 },
+  swallow: { nose: [-6.7, -6.6, -5.3], soot: [4, 5.2, 0, 0.9], burn: [5.15, 6.58], band: 4.52 },
+  eagle: { nose: [-9.4, -9.4, -7.2], soot: [6.3, 7.9, 1.8, 3.5], burn: [7.85, 9.57], band: 7.7 },
+};
 
 export interface LiveryMaterials { body: MeshStandardMaterial; decal: MeshStandardMaterial }
 const liveries = new Map<string, LiveryMaterials>();
 
-/** 塗装ごとに1組だけ作り、同じ塗装の機体で共有する */
-export function liveryMaterials(id: string): LiveryMaterials {
-  const hit = liveries.get(id);
+/** 塗装と機体の形の組み合わせごとに1組だけ作り、同じ組み合わせの機体で共有する */
+export function liveryMaterials(id: string, frame: Airframe): LiveryMaterials {
+  const key = `${frame.id}/${id}`, hit = liveries.get(key);
   if (hit) return hit;
-  const look = partById(id).look ?? {};
+  const look = partById(id).look ?? {}, { gun, nozzle, wing } = frame.mounts, fit = FIT[frame.id];
   const u = {
     uPanel: { value: panelTexture() },
     uDecal: { value: decalTexture() },
     uTop: { value: new Color(look.top as number) },
     uBottom: { value: new Color(look.bottom as number) },
     uAccent: { value: new Color(look.accent as number) },
-    uStyle: { value: STYLE[id] ?? 0 },
+    uSecond: { value: new Color((look.second ?? look.accent) as number) },
+    uStyle: { value: STYLE[look.pattern ?? id] ?? 0 },
+    uFore: { value: new Vector3(gun.at.z, gun.r, frame.anchors.eye.z) },
+    uAft: { value: new Vector3(nozzle.at.x, nozzle.at.z, nozzle.r) },
+    uRoot: { value: new Vector4(...wing.root, wing.rootChord) },
+    uTip: { value: new Vector4(...wing.tip, wing.tipChord) },
+    uNose: { value: new Vector3(...fit.nose) },
+    uSoot: { value: new Vector4(...fit.soot) },
+    uBurn: { value: new Vector3(...fit.burn, fit.band) },
   };
   const body = patchMaterial(new MeshStandardMaterial({ roughness: 0.5, metalness: 0.2 }), {
     key: 'jet-body',
     uniforms: u,
-    vertexHead: 'attribute float aKind; varying float vKind;',
-    vertex: 'vKind = aKind;',
+    vertexHead: 'attribute float aKind; varying float vKind; varying float vPower;',
+    // 部品ごとの強さは、モーフの値に載せて渡す(addons/kit.ts の powered)
+    vertex: 'vKind = aKind; vPower = 0.0;\n#ifdef USE_MORPHTARGETS\nvPower = morphTargetInfluences[0];\n#endif\n',
     fragmentHead: HEAD,
     color: COLOR,
     normal: NORMAL,
@@ -332,7 +444,7 @@ export function liveryMaterials(id: string): LiveryMaterials {
     color: 'diffuseColor.rgb = uAccent * 0.94; diffuseColor.a = smoothstep(0.3, 0.7, texture2D(uDecal, vDecal).r) * 0.95; if (diffuseColor.a < 0.01) discard;',
   });
   const set = { body, decal };
-  liveries.set(id, set);
+  liveries.set(key, set);
   return set;
 }
 

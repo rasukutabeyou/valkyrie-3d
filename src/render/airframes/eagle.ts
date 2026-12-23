@@ -236,6 +236,7 @@ let made: JetParts | null = null;
 export const EAGLE_FRAME: Airframe = {
   id: 'eagle',
   camera: 3,
+  wheels: { nose: -5.5, main: [2.65, 1.65] },
   parts: () => (made ??= build()),
   hinges: HINGES,
   nozzles: [BOOM_X, -BOOM_X].map((x) => ({ at: V(x, 0, NOZ_END), r: 0.5 * NOZ.k })),

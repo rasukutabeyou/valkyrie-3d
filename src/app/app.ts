@@ -252,6 +252,9 @@ export class App {
       const r = panel.getBoundingClientRect();
       if (r.width > w * 0.8) bottom = h - r.top;
       else left = r.right;
+    } else if (!HAS_MOUSE && h > w && (this.path === 'sortie/flight' || this.path === 'sortie/launch')) {
+      // 縦向きのスマホでは、自機と照準を、下のボタンに重ならない高さへ上げる。操縦に替わる瞬間に動かないよう、発艦から上げておく
+      bottom = Math.min(h * 0.2, 150);
     }
     insetCamera(this.camera, w, h, left, Math.min(bottom, h * 0.7));
   }
@@ -275,7 +278,7 @@ export class App {
   }
 
   private frame(t: number) {
-    const dt = Math.min(0.05, Math.max(0, (t - this.last) / 1000));
+    const took = Math.max(0, (t - this.last) / 1000), dt = Math.min(0.05, took);
     this.last = t;
     const s = this.screen;
     if (!s) return;
@@ -287,6 +290,7 @@ export class App {
     } else {
       this.world.prepass(this.pipeline.width * this.renderer.getPixelRatio(), this.pipeline.height * this.renderer.getPixelRatio());
       this.pipeline.render(this.world.scene, this.world.camera, dt);
+      if (this.path === 'sortie/flight') this.pipeline.keepUp(took);
     }
   }
 }

@@ -240,13 +240,13 @@ export class JetModel {
 
   setLoadout(part: Partial<Loadout>) {
     const l: Loadout = { ...DEFAULT_LOADOUT, ...part };
-    const mat = liveryMaterials(l.livery);
+    const body = (partById(l.body).look?.body as BodyId) ?? 'std';
+    const mat = liveryMaterials(l.livery, this.parked ? STD_FRAME : AIRFRAMES[body]);
     if (this.parked) {
       this.parked.body.material = mat.body;
       this.parked.decal.material = mat.decal;
       return;
     }
-    const body = (partById(l.body).look?.body as BodyId) ?? 'std';
     const rig = (this.rigs[body] ??= new Rig(AIRFRAMES[body], this.flameMat));
     if (rig !== this.rig) {
       this.rig?.group.removeFromParent();
@@ -269,7 +269,8 @@ export class JetModel {
     this.swing = !!wing.swing;
     rig.show('canard', !!wing.canard);
     rig.show('winglet', !!wing.winglet);
-    rig.show('rail', !wing.winglet);
+    // 可変翼では、畳んだときに翼端のミサイルが外を向いてしまうので付けない
+    rig.show('rail', !wing.winglet && !this.swing);
     rig.show('conformal', !!tank.conformal);
     rig.show('scoop', !!tank.scoop);
     rig.show('round', !this.vector);

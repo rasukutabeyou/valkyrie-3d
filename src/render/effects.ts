@@ -4,7 +4,6 @@ import {
 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Course } from '../sim/course';
-import type { Duel } from '../sim/duel';
 import { ATMO_GLSL, atmo, patchMaterial } from './atmosphere';
 
 const MAX = 4200;
@@ -22,13 +21,18 @@ export interface Puff {
   drag?: number;
 }
 
+type Live = Required<Puff> & { age: number; seed: number };
+
 /** 煙・水しぶき・火花をまとめて1回の描画で出す */
 export class Particles {
   readonly mesh: Mesh;
   private readonly center = new InstancedBufferAttribute(new Float32Array(MAX * 4), 4);
   private readonly tint = new InstancedBufferAttribute(new Float32Array(MAX * 4), 4);
   private readonly misc = new InstancedBufferAttribute(new Float32Array(MAX * 2), 2);
-  private readonly list: (Required<Omit<Puff, 'vel'>> & { vel: Vector3; age: number; seed: number })[] = [];
+  private readonly list: Live[] = [];
+  private readonly free: Live[] = [];
+  private readonly far = new Float32Array(MAX);
+  private readonly order = new Uint16Array(MAX);
   private readonly geo = new InstancedBufferGeometry();
 
   constructor() {
@@ -76,13 +80,26 @@ export class Particles {
     this.mesh.renderOrder = 12;
   }
 
+  /** 上限を超えたら、いちばん古いものから消す */
   add(p: Puff) {
-    if (this.list.length >= MAX) this.list.shift();
-    this.list.push({ glow: 0, drag: 0, ...p, pos: p.pos.clone(), vel: p.vel?.clone() ?? new Vector3(), color: p.color, age: 0, seed: Math.random() });
+    const q = this.free.pop() ?? (this.list.length >= MAX ? this.list.shift()! : { pos: new Vector3(), vel: new Vector3(), color: new Color() } as Live);
+    q.pos.copy(p.pos);
+    if (p.vel) q.vel.copy(p.vel);
+    else q.vel.set(0, 0, 0);
+    q.color.copy(p.color);
+    q.size = p.size;
+    q.grow = p.grow;
+    q.life = p.life;
+    q.alpha = p.alpha;
+    q.glow = p.glow ?? 0;
+    q.drag = p.drag ?? 0;
+    q.age = 0;
+    q.seed = Math.random();
+    this.list.push(q);
   }
 
   clear() {
-    this.list.length = 0;
+    this.free.push(...this.list.splice(0));
     this.geo.instanceCount = 0;
   }
 
@@ -90,22 +107,34 @@ export class Particles {
     let n = 0;
     for (const p of this.list) {
       p.age += dt;
-      if (p.age >= p.life) continue;
+      if (p.age >= p.life) {
+        this.free.push(p);
+        continue;
+      }
       p.vel.multiplyScalar(Math.exp(-p.drag * dt));
       p.pos.addScaledVector(p.vel, dt);
       p.size += p.grow * dt;
+      this.far[n] = p.pos.distanceToSquared(eye);
+      this.order[n] = n;
       this.list[n++] = p;
     }
     this.list.length = n;
-    const order = this.list.map((p, i) => [p.pos.distanceToSquared(eye), i] as const).sort((a, b) => b[0] - a[0]);
-    order.forEach(([, i], k) => {
-      const p = this.list[i], t = p.age / p.life;
+    this.geo.instanceCount = n;
+    this.mesh.visible = n > 0;
+    if (!n) return;
+    // 遠いものから順に描く
+    const far = this.far, order = this.order.subarray(0, n).sort((a, b) => far[b] - far[a]);
+    for (let k = 0; k < n; k++) {
+      const p = this.list[order[k]], t = p.age / p.life;
       this.center.setXYZW(k, p.pos.x, p.pos.y, p.pos.z, p.size);
       this.tint.setXYZW(k, p.color.r, p.color.g, p.color.b, p.alpha * Math.min(1, p.age * 14) * (1 - t) * (1 - t * 0.35));
       this.misc.setXY(k, p.seed, p.glow);
-    });
-    this.center.needsUpdate = this.tint.needsUpdate = this.misc.needsUpdate = true;
-    this.geo.instanceCount = n;
+    }
+    for (const a of [this.center, this.tint, this.misc]) {
+      a.clearUpdateRanges();
+      a.addUpdateRange(0, n * a.itemSize);
+      a.needsUpdate = true;
+    }
   }
 }
 
@@ -324,15 +353,15 @@ export class VaporCone {
   }
 }
 
-const BEAMS = 220;
+const BEAMS = 640;
 
-/** 曳光弾とミサイルの炎。光る線をまとめて描く */
+/** 曳光弾、火花、ミサイルの炎。先が明るく、後ろへ細く消える線をまとめて描く */
 export class Beams {
   readonly mesh: Mesh;
   private readonly geo = new InstancedBufferGeometry();
-  private readonly pos = new InstancedBufferAttribute(new Float32Array(BEAMS * 3), 3).setUsage(DynamicDrawUsage);
+  private readonly pos = new InstancedBufferAttribute(new Float32Array(BEAMS * 4), 4).setUsage(DynamicDrawUsage);
   private readonly dir = new InstancedBufferAttribute(new Float32Array(BEAMS * 4), 4).setUsage(DynamicDrawUsage);
-  private readonly col = new InstancedBufferAttribute(new Float32Array(BEAMS * 3), 3).setUsage(DynamicDrawUsage);
+  private readonly col = new InstancedBufferAttribute(new Float32Array(BEAMS * 4), 4).setUsage(DynamicDrawUsage);
   private n = 0;
   constructor() {
     const q = new PlaneGeometry(1, 1);
@@ -342,18 +371,26 @@ export class Beams {
     this.geo.setAttribute('aD', this.dir);
     this.geo.setAttribute('aC', this.col);
     this.mesh = new Mesh(this.geo, new ShaderMaterial({
-      transparent: true, depthWrite: false, side: DoubleSide, blending: AdditiveBlending,
+      transparent: true, depthWrite: false, premultipliedAlpha: true, side: DoubleSide,
       vertexShader: /* glsl */ `
-        attribute vec3 aP, aC; attribute vec4 aD; varying vec3 vC; varying vec2 vQ;
+        attribute vec4 aP, aD, aC; varying vec4 vC; varying vec2 vQ;
         void main() {
-          vec3 toC = aP - cameraPosition;
+          vec3 toC = aP.xyz - cameraPosition;
           float d = length(toC);
           vec3 side = normalize(cross(aD.xyz, toC) + 1e-6);
-          vec3 p = aP + aD.xyz * (position.y - 0.5) * aD.w + side * position.x * (0.16 + d * 0.0032);
+          vec3 p = aP.xyz + aD.xyz * (position.y - 0.5) * aD.w + side * position.x * (0.2 + d * 0.004) * aP.w;
           vC = aC; vQ = vec2(position.x * 2.0, position.y + 0.5);
+          vC.a *= smoothstep(2.0, 10.0, distance(p, cameraPosition)); // 目の前をかすめる線は消す
           gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
         }`,
-      fragmentShader: 'varying vec3 vC; varying vec2 vQ; void main(){ float a = 1.0 - abs(vQ.x); gl_FragColor = vec4(vC * a * a * vQ.y, 1.0); }',
+      // 縁は弾の色を濃く塗り、芯は白く飛ばす。加算だけで描くと、白い雲の上で見えなくなる
+      fragmentShader: /* glsl */ `
+        varying vec4 vC; varying vec2 vQ;
+        void main() {
+          // 輪郭をなめらかにする処理では、板の少し外側も計算される。負の数の pow は壊れた値になるので、先に収める
+          float t = max(0.0, 1.0 - abs(vQ.x)), k = clamp(vQ.y, 0.0, 1.0) * vC.a, a = smoothstep(0.0, 0.5, t);
+          gl_FragColor = vec4(vC.rgb * (a + 5.0 * t * t * t) + vec3(2.2 * pow(t, 4.0) * clamp(vQ.y, 0.0, 1.0)), a * 0.8) * k;
+        }`,
     }));
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = 13;
@@ -361,26 +398,34 @@ export class Beams {
   begin() {
     this.n = 0;
   }
-  add(p: Vector3, d: Vector3, len: number, r: number, g: number, b: number) {
+  /** p: 先端  d: 向き  len: 後ろへ伸びる長さ(m)  w: 太さの倍率  k: 明るさ */
+  add(p: Vector3, d: Vector3, len: number, c: { r: number; g: number; b: number }, w = 1, k = 1) {
     if (this.n >= BEAMS) return;
-    this.pos.setXYZ(this.n, p.x, p.y, p.z);
+    this.pos.setXYZW(this.n, p.x, p.y, p.z, w);
     this.dir.setXYZW(this.n, d.x, d.y, d.z, len);
-    this.col.setXYZ(this.n, r, g, b);
+    this.col.setXYZW(this.n, c.r, c.g, c.b, k);
     this.n++;
   }
   end() {
     this.geo.instanceCount = this.n;
     this.mesh.visible = this.n > 0;
-    this.pos.needsUpdate = this.dir.needsUpdate = this.col.needsUpdate = true;
+    if (!this.n) return;
+    for (const a of [this.pos, this.dir, this.col]) {
+      a.clearUpdateRanges();
+      a.addUpdateRange(0, this.n * 4);
+      a.needsUpdate = true;
+    }
   }
 }
 
+const MISSILES = 48;
 /** 飛んでいるミサイルの本体 */
 export class MissileMeshes {
   readonly mesh: InstancedMesh;
+  private n = 0;
   private readonly m = new Matrix4();
   private readonly q = new Quaternion();
-  private readonly one = new Vector3(1.5, 1.5, 1.5);
+  private readonly s = new Vector3();
   constructor() {
     const parts = [
       new CylinderGeometry(0.13, 0.13, 2.8, 10),
@@ -388,18 +433,26 @@ export class MissileMeshes {
       new PlaneGeometry(0.9, 0.5).translate(0, -1.1, 0),
       new PlaneGeometry(0.9, 0.5).rotateY(Math.PI / 2).translate(0, -1.1, 0),
     ];
-    this.mesh = new InstancedMesh(mergeGeometries(parts), patchMaterial(new MeshStandardMaterial({ color: 0xe4e6e4, roughness: 0.5, side: DoubleSide }), { key: 'missile' }), 12);
+    this.mesh = new InstancedMesh(mergeGeometries(parts), patchMaterial(new MeshStandardMaterial({ color: 0xe4e6e4, roughness: 0.5, side: DoubleSide }), { key: 'missile' }), MISSILES);
+    this.mesh.instanceColor = new InstancedBufferAttribute(new Float32Array(MISSILES * 3).fill(1), 3);
     this.mesh.frustumCulled = false;
-    this.mesh.count = 0;
+    this.begin();
+    this.end();
   }
-  sync(d: Duel | null) {
-    const list = d?.missiles ?? [];
-    this.mesh.count = Math.min(12, list.length);
-    for (let i = 0; i < this.mesh.count; i++) {
-      this.q.setFromUnitVectors(UP, list[i].dir);
-      this.mesh.setMatrixAt(i, this.m.compose(list[i].pos, this.q, this.one));
-    }
-    this.mesh.instanceMatrix.needsUpdate = true;
+  begin() {
+    this.n = 0;
+  }
+  add(p: Vector3, dir: Vector3, scale: number, c: { r: number; g: number; b: number }) {
+    if (this.n >= MISSILES) return;
+    this.q.setFromUnitVectors(UP, dir);
+    this.mesh.setMatrixAt(this.n, this.m.compose(p, this.q, this.s.setScalar(1.5 * scale)));
+    this.mesh.instanceColor!.setXYZ(this.n, c.r, c.g, c.b);
+    this.n++;
+  }
+  end() {
+    this.mesh.count = this.n;
+    this.mesh.visible = this.n > 0;
+    this.mesh.instanceMatrix.needsUpdate = this.mesh.instanceColor!.needsUpdate = true;
   }
 }
 const UP = new Vector3(0, 1, 0);

@@ -75,6 +75,8 @@ export interface Airframe {
   mounts: Mounts;
   /** カメラを、標準機より何 m 引くか */
   camera: number;
+  /** 車輪が床に着く所。nose は前輪の z、main は右の主輪の x と z */
+  wheels: { nose: number; main: [number, number] };
 }
 
 /** 見た目を動かすための、いまの状態。World と格納庫が毎フレーム渡す */

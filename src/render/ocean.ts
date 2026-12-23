@@ -101,7 +101,8 @@ export class Ocean {
           vec3 N = normalize(vec3(-slope.x, 1.0, -slope.y));
 
           float sigma = mix(0.1, 0.24, farK) * mix(0.8, 1.1, uChop);
-          float ndv = max(dot(N, V), 0.02);
+          // 丸め誤差で1を超えると、このあとの累乗が壊れて、画面に白い円が出る
+          float ndv = clamp(dot(N, V), 0.02, 1.0);
           float F = 0.02 + 0.98 * pow(1.0 - ndv, 5.0 * exp(-2.69 * sigma)) / (1.0 + 22.7 * pow(sigma, 1.5));
 
           float shade = cloudShadow(vP);
@@ -116,11 +117,12 @@ export class Ocean {
 
           // 太陽のきらめき(傾きの分布から求める)
           vec3 H = normalize(V + uSunDir);
+          H.y = max(H.y, 0.05);
           vec2 hs = -H.xz / H.y - slope;
           float s2 = mix(0.0032, 0.017, farK) * mix(0.7, 1.2, uChop);
           float pdf = exp(-dot(hs, hs) / (2.0 * s2)) / (6.2832 * s2);
-          float Fh = 0.02 + 0.98 * pow(1.0 - max(dot(H, V), 0.0), 5.0);
-          float glint = pdf * Fh / (4.0 * pow(H.y, 4.0) * max(V.y, 0.06));
+          float Fh = 0.02 + 0.98 * pow(1.0 - clamp(dot(H, V), 0.0, 1.0), 5.0);
+          float glint = min(pdf * Fh / (4.0 * pow(H.y, 4.0) * max(V.y, 0.06)), 1e4);
           // 低い太陽では光の帯が太くなりすぎるので、高さに応じて弱める
           vec3 sun = uSunColor * (0.42 * glint / (1.0 + glint * mix(0.2, 0.95, farK))) * shade * mix(0.42, 1.0, smoothstep(0.05, 0.5, uSunDir.y));
 
