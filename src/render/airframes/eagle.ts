@@ -241,8 +241,8 @@ export const EAGLE_FRAME: Airframe = {
   anchors: { wingtipL: V(-8.2, 0.12, 3.4), wingtipR: V(8.2, 0.12, 3.4), eye: EYE.clone().add(SEAT) },
   mounts: {
     wing: { root: WR.le, rootChord: WR.chord, tip: WT.le, tipChord: WT.chord, th: WR.th },
-    spine: { z0: 0, z1: 3.8, half: 0.5, y: (z) => POD.top(z, 0) },
-    belly: { z0: -6, z1: 3.6, half: 0.5, y: (z) => POD.bottom(z, 0) },
+    spine: { z0: 0.1, z1: 2.7, half: 0.5, y: (z) => POD.top(z, 0) },
+    belly: { z0: -6, z1: 2.4, half: 0.5, y: (z) => POD.bottom(z, 0) },
     side: { z0: -2.8, z1: 7.5, y: -0.15, x: (z) => BOOM.side(z, -0.15) },
     nozzle: { at: V(BOOM_X, 0, NOZ_END), r: 0.62 * NOZ.k },
     gun: { at: V(0, POD.top(-8.6, 0) + 0.02, -8.85), r: POD.at(-8.85)[3] },

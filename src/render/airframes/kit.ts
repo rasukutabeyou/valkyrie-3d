@@ -266,11 +266,12 @@ export const hingeOf = (a: Foil, b: Foil, f: number): Hinge => {
 };
 /** 可変翼の外側の根元。内側の翼の中へ差し込んであり、動いたときのすき間を埋める。縁が軸を中心にした円弧なので、回ってもはみ出さない */
 export function wingRoot(at: (x: number) => Foil, h: Hinge, depth: number, f: number) {
-  const { x, z } = h.pivot, s = at(x), front = z - s.le.z - 0.03, rear = s.le.z + s.chord * f - 0.03 - z;
-  const arc = (r: number, d: number) => Math.sqrt(Math.max(0, r * r - d * d));
+  const { x, z } = h.pivot, s = at(x);
+  /** 軸から縁までの前後の距離。円弧の半径 r と、内側の翼の縁までの、短いほう */
+  const reach = (r: number, d: number, edge: number) => Math.min(Math.sqrt(Math.max(0, r * r - d * d)), edge - 0.03);
   return foilPiece([1, 0.66, 0.33, 0].map((k) => {
-    const d = depth * k, a = arc(front, d);
-    return { le: V(x - d, at(x - d).le.y, z - a), chord: (a + arc(rear, d)) / f, th: s.th * 0.86 };
+    const d = depth * k, q = at(x - d), front = reach(z - s.le.z, d, z - q.le.z), rear = reach(s.le.z + s.chord * f - z, d, q.le.z + q.chord * f - z);
+    return { le: V(x - d, q.le.y, z - front), chord: (front + rear) / f, th: s.th * 0.86 };
   }), 0, f, 8, K.paint, WING_UP);
 }
 /** 断面 s の、前後位置 z での上面 */
