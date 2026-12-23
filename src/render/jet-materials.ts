@@ -10,7 +10,14 @@ export const K = {
   paint: 0, accent: 1, dark: 2, black: 3, white: 4, tyre: 5, nozzle: 6, chrome: 7,
   screen: 8, red: 9, green: 10, lamp: 11, strip: 12, suit: 13, helmet: 14, visor: 15,
   band: 16, strobe: 17, seat: 18, missile: 19,
+  // 外付けの部品用。hot は砲身の熱、reso と copper はアフターバーナーの強さ(vPower)で光り方が変わる
+  steel: 20, copper: 21, coolant: 22, hot: 23, reso: 24,
 } as const;
+
+/** 色を15ビットに詰めた材質番号。tint はその色の塗料、glow はその色に光る面 */
+const pack = (c: number) => (((c >> 19) & 31) << 10) | (((c >> 11) & 31) << 5) | ((c >> 3) & 31);
+export const tint = (c: number) => 64 + pack(c);
+export const glow = (c: number) => 64 + 32768 + pack(c);
 
 /** パネルラインの敷き詰めテクスチャ。1枚 = 4m四方。R: 溝 G: パネルごとの濃淡 B: 汚れ */
 let panelTex: Texture | null = null;
@@ -190,7 +197,7 @@ function decalTexture() {
 }
 
 const HEAD = /* glsl */ `
-varying float vKind;
+varying float vKind; varying float vPower;
 uniform sampler2D uPanel;
 uniform vec3 uTop; uniform vec3 uBottom; uniform vec3 uAccent; uniform vec3 uSecond; uniform int uStyle;
 // 機体の寸法。どの形の機体でも、同じ部位に同じ塗り分けが来るようにする
@@ -334,6 +341,26 @@ const COLOR = /* glsl */ `
   else if (kd == 16) { c = vec3(0.55, 0.36, 0.02); gRough = 0.5; }
   else if (kd == 17) { c = vec3(0.4, 0.02, 0.01); gGlow = 9.0 * step(0.93, fract(uTime * 0.9)); }
   else if (kd == 18) { c = vec3(0.05, 0.055, 0.05); gRough = 0.8; }
+  else if (kd == 20) { c = vec3(0.27, 0.285, 0.3); gRough = 0.44; gMetal = 0.45; lines = gPanel.r * 0.3; grime = 1.0 - 0.3 * gPanel.b; }
+  else if (kd == 21) { c = vec3(0.56, 0.16, 0.05); gRough = 0.34; gMetal = 0.75; grime = 1.0 - 0.35 * gPanel.b; gGlow = 0.45 * vPower; }
+  else if (kd == 22) {
+    // 管の中を、明るい所がゆっくり流れる
+    c = vec3(0.015, 0.2, 0.8); gRough = 0.22;
+    gGlow = 0.22 + 0.5 * pow(0.5 + 0.5 * sin(P.z * 3.2 - uTime * 3.0), 6.0);
+  }
+  else if (kd == 23) {
+    // 焼けた砲身。番号の小数部が砲口への近さで、熱は砲口から根元へ広がる
+    float h = clamp(vPower * 1.7 - 0.7 * (1.0 - (vKind - 23.0) * 2.5), 0.0, 1.0);
+    c = mix(vec3(0.1, 0.1, 0.105), mix(vec3(0.9, 0.06, 0.01), vec3(1.0, 0.42, 0.1), h * h), smoothstep(0.05, 0.5, h));
+    gRough = 0.38; gMetal = 0.7 * (1.0 - h); gGlow = 3.2 * h * h;
+  }
+  else if (kd == 24) { c = mix(vec3(0.42, 0.2, 0.9), vec3(0.8, 0.62, 1.0), vPower); gGlow = 0.75 + 1.5 * vPower + 0.2 * sin(uTime * 2.2 + P.z * 3.0); }
+  else if (kd >= 64) {
+    int v = kd - 64;
+    c = vec3(float((v >> 10) & 31), float((v >> 5) & 31), float(v & 31)) / 31.0;
+    c *= c; gRough = 0.42;
+    if (v >= 32768) gGlow = 1.6; else grime = 1.0 - 0.2 * gPanel.b;
+  }
   else { c = vec3(0.4, 0.42, 0.43); gRough = 0.45; gMetal = 0.1; grime = 1.0 - 0.25 * gPanel.b; }
   c *= grime * (1.0 - 0.5 * lines);
   diffuseColor.rgb = c;
@@ -384,8 +411,9 @@ export function liveryMaterials(id: string, frame: Airframe): LiveryMaterials {
   const body = patchMaterial(new MeshStandardMaterial({ roughness: 0.5, metalness: 0.2 }), {
     key: 'jet-body',
     uniforms: u,
-    vertexHead: 'attribute float aKind; varying float vKind;',
-    vertex: 'vKind = aKind;',
+    vertexHead: 'attribute float aKind; varying float vKind; varying float vPower;',
+    // 部品ごとの強さは、モーフの値に載せて渡す(addons/kit.ts の powered)
+    vertex: 'vKind = aKind; vPower = 0.0;\n#ifdef USE_MORPHTARGETS\nvPower = morphTargetInfluences[0];\n#endif\n',
     fragmentHead: HEAD,
     color: COLOR,
     normal: NORMAL,
