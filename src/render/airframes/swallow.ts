@@ -108,13 +108,15 @@ function wings() {
 
 function tail() {
   const f = 0.7;
-  const tip: Foil[] = [FB, { le: V(0, 2.75, 5.05), chord: 1.2, th: 0.05 }, { le: V(0, 2.98, 5.5), chord: 0.82, th: 0.05 }, { le: V(0, 3.12, 6.0), chord: 0.36, th: 0.05 }];
+  // 先へ行くほど後ろへ反る、とがった輪郭。[高さ, 前縁z, 翼弦] と [横, 高さ, 前縁z, 翼弦]
+  const tip = profile([[2.45, 4.65, 1.5], [2.72, 4.98, 1.24], [2.95, 5.38, 0.9], [3.08, 5.74, 0.58], [3.14, 6.06, 0.28]]);
+  const fork = profile([[0.86, 0.02, 4.3, 1.75], [1.35, -0.05, 4.8, 1.52], [1.85, -0.13, 5.45, 1.18], [2.3, -0.21, 6.15, 0.77], [2.65, -0.27, 6.8, 0.38], [2.88, -0.31, 7.3, 0.05]]);
   return {
     fin: [
       foilPiece([{ le: V(0, 0.6, 1.6), chord: 4.2, th: 0.045 }, { le: V(0, 0.78, 2.4), chord: 3.5, th: 0.045 }, FA, finAt(1)], 0, 1, 12, K.paint),
       foilPiece([finAt(1), finAt(2.4)], 0, f - 0.006, 10, K.paint),
       foilPiece([finAt(2.4), FB], 0, 1, 10, K.paint),
-      foilPiece(tip, 0, 1, 10, (i) => (i ? K.accent : K.paint)),
+      foilPiece(range(2.45, 3.14, 8).map((y): Foil => { const [, z, chord] = tip(y); return { le: V(0, y, z), chord, th: 0.05 }; }), 0, 1, 10, (i) => (i > 1 ? K.accent : K.paint)),
       // 根元の後ろへ伸びる減速傘の筒と、後縁の電子装備
       lathe([[0.02, 4.4], [0.09, 4.8], [0.115, 5.3], [0.115, 6.1], [0.095, 6.35]], 12, K.paint, 0, 0.74, { capB: K.dark }),
       lathe([[0.01, 5.3], [0.045, 5.5], [0.05, 6.15], [0.03, 6.36]], 10, K.dark, 0, 2.42, { capB: true }),
@@ -122,8 +124,7 @@ function tail() {
     ventral: foilPiece([{ le: V(0.36, -0.4, 3.9), chord: 1.5, th: 0.05 }, { le: V(0.62, -1.02, 4.55), chord: 0.75, th: 0.05 }], 0, 1, 6, K.paint),
     rudder: foilPiece([finAt(1.01), finAt(2.39)], f + 0.006, 1, 3, K.paint),
     // 燕の尾
-    stab: foilPiece([[0.86, 0.02, 4.3, 1.75], [1.35, -0.05, 4.8, 1.52], [1.85, -0.13, 5.45, 1.18], [2.3, -0.21, 6.15, 0.77], [2.65, -0.27, 6.8, 0.38], [2.88, -0.31, 7.3, 0.05]]
-      .map(([x, y, z, chord]): Foil => ({ le: V(x, y, z), chord, th: 0.05 })), 0, 1, 10, (i) => (i > 2 ? K.accent : K.paint), WING_UP),
+    stab: foilPiece(range(0.86, 2.88, 14).map((x): Foil => { const [, y, z, chord] = fork(x); return { le: V(x, y, z), chord, th: 0.05 }; }), 0, 1, 10, (i) => (i > 9 ? K.accent : K.paint), WING_UP),
   };
 }
 
@@ -182,7 +183,7 @@ function build(): JetParts {
   const conformal = loft(range(-1.3, 3.7, 18).map((z) => { const [, y, hw, h, e] = tank(z); return superRing(z, 0.62, y, hw, h, h, e, 26); }), { kind: K.paint, capA: true, capB: true });
 
   const list = [
-    ...sideDecals(BODY, 'modex', -5.55, -0.17, 0.62, 0.42),
+    ...sideDecals(BODY, 'modex', -5.5, -0.24, 0.53, 0.36),
     ...sideDecals(BODY, 'unit', -2.95, 0.08, 1.25, 0.14),
     ...sideDecals(BODY, 'rescue', -4.35, 0.12, 0.4, 0.15),
     ...sideDecals(DUCT, 'danger', -1.25, -0.02, 0.5, 0.19),
