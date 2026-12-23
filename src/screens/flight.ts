@@ -3,6 +3,7 @@ import type { Action } from '../app/input';
 import type { Screen } from '../app/screen';
 import { partById } from '../data/parts';
 import { save } from '../data/save';
+import type { UltKind } from '../sim/arms';
 import type { Duel, DuelEvent } from '../sim/duel';
 import { DODGE } from '../sim/fighter';
 import { clamp } from '../sim/noise';
@@ -12,6 +13,23 @@ import { fmt, h } from '../ui/dom';
 import { Hud } from '../ui/hud';
 import { touchControls } from '../ui/touch';
 import { newSession } from './launch';
+
+/** 初めてたまったときに教える、ULT の使いどころ。key は押すところ */
+const USAGE: Record<UltKind, (name: string, key: string) => string> = {
+  laser: (n, k) => `${n}が使える。敵に機首を向けて、${k}`,
+  stealth: (n, k) => `${n}が使える。追われたら、${k}で姿を消す`,
+  bird: (n, k) => `${n}が使える。敵が前にいるときに、${k}で突っ込む`,
+  emp: (n, k) => `${n}が使える。敵に近づいて、${k}`,
+  bits: (n, k) => `${n}が使える。${k}で放つと、勝手に戦う`,
+  blink: (n, k) => `${n}が使える。${k}で敵の後ろへ跳ぶ`,
+  barrage: (n, k) => `${n}が使える。捕捉していなくても、${k}で撃てる`,
+  frenzy: (n, k) => `${n}が使える。敵を照準に入れてから、${k}`,
+  chrono: (n, k) => `${n}が使える。${k}で、まわりが遅くなる`,
+};
+/** 効果がなかったときに伝えるもの。ほかの ULT は、使えば必ず効くか、当たり方が見て分かる */
+const MISS: Partial<Record<UltKind, string>> = { laser: 'は外れた', bird: 'は外れた。速さが落ちている', emp: 'は敵に届かなかった' };
+/** もう教えた使い方。出撃し直しても繰り返さない */
+const told = new Set<string>();
 
 export class FlightScreen implements Screen {
   readonly view = 'world' as const;
@@ -32,6 +50,8 @@ export class FlightScreen implements Screen {
   /** 撃墜してから自動で帰投するまで */
   private homeT = 0;
   private threatT = 0;
+  /** 音を鳴らし終えた射撃の数 */
+  private shots = 0;
   private openings = 0;
   private readonly onMouse: (e: PointerEvent) => void;
   private readonly onMenu = (e: Event) => e.preventDefault();
@@ -91,8 +111,7 @@ export class FlightScreen implements Screen {
     document.removeEventListener('pointermove', this.onMouse);
     document.removeEventListener('contextmenu', this.onMenu);
     this.app.releaseMouse();
-    this.app.audio.engine(null);
-    this.app.audio.gun(false);
+    this.app.audio.quiet();
     // 「進む」でこの画面に戻ったとき、途中の出撃を別の空域で再開させない
     this.app.session = null;
     save.commit();
@@ -117,8 +136,7 @@ export class FlightScreen implements Screen {
     this.pause.toggleAttribute('hidden', !on);
     this.app.input.reset();
     if (on) {
-      this.app.audio.engine(null);
-      this.app.audio.gun(false);
+      this.app.audio.quiet();
       this.app.releaseMouse();
       this.pause.querySelector('button')!.focus();
     } else {
@@ -131,6 +149,22 @@ export class FlightScreen implements Screen {
     this.msg.textContent = text;
     this.msg.classList.add('on');
     this.msgT = secs;
+  }
+
+  /** 使い方を、初めてのときだけ伝える */
+  private teach(id: string, text: string, secs: number) {
+    if (told.has(id)) return;
+    told.add(id);
+    this.say(text, secs);
+  }
+
+  /** 押しても出なかった理由 */
+  private whyNot(d: Duel, what: 'missile' | 'flare' | 'ult') {
+    const me = d.player, m = me.missile;
+    if (what === 'flare') return 'フレアは使い切った';
+    if (what === 'ult') return `${d.ult.spec.name}はまだ使えない。あと${Math.ceil((1 - d.ult.gauge) * 100)}%`;
+    if (!me.missiles) return `ミサイルは補充中。あと${Math.ceil((1 - d.reloading) * m.reload * me.kit.reload)}秒`;
+    return m.guide === 'rear' ? '後ろの敵を捕捉すると撃てる' : m.guide === 'nose' ? '敵が遠すぎる' : 'まだ捕捉していない';
   }
 
   /** 結果をまとめ、報酬と記録を保存して結果画面へ */
@@ -193,8 +227,9 @@ export class FlightScreen implements Screen {
         break;
       case 'hit':
         w.spark(e.pos);
-        a.hitTick();
-        this.hud.hit();
+        a.hitTick(e.by === 'ult');
+        // 子機が当てたぶんは、照準に印を出さない
+        if (e.by === 'gun' || d.ult.beam) this.hud.hit();
         break;
       case 'hurt':
         a.hurt(e.amount > 20);
@@ -202,8 +237,47 @@ export class FlightScreen implements Screen {
         if (e.amount > 20) w.shake = Math.max(w.shake, 0.7);
         break;
       case 'missile':
-        if (e.side === 'player') e.small || a.missileAway();
-        else this.say('敵がミサイルを発射', 1.6);
+        if (e.side === 'enemy') this.say('敵がミサイルを発射', 1.6);
+        else if (e.small) a.swarm();
+        else {
+          a.missileAway(d.player.missile);
+          if (d.player.missile.guide === 'nose') this.teach('nose', '撃ったミサイルは、機首を向けた先へ飛んでいく', 3.5);
+        }
+        break;
+      case 'split':
+        a.split(far(e.pos));
+        break;
+      case 'intercept':
+        a.intercept(far(e.pos));
+        this.say('ミサイルを撃ち落とした', 1.6);
+        break;
+      case 'dodged':
+        a.dodged();
+        // ほかの知らせが出ている間は、音だけにする
+        if (this.msgT <= 0) this.say('ミサイルをかわした', 1.4);
+        break;
+      case 'deny':
+        if (d.outcome) break;
+        a.deny();
+        this.say(this.whyNot(d, e.what), 1.4);
+        break;
+      case 'ready':
+        a.ultReady();
+        this.teach(d.ult.spec.kind, USAGE[d.ult.spec.kind](d.ult.spec.name, this.touch ? '左の丸いボタン' : 'X'), 5);
+        break;
+      case 'ult':
+        a.ult(d.ult.spec, e.phase);
+        if (e.phase === 'start' && d.ult.spec.kind === 'blink' && d.ult.spec.count > 1) this.say(`${d.ult.spec.time}秒以内なら、もう一度跳べる`, 2.2);
+        if (e.phase === 'end' && !e.hit && !d.outcome && MISS[e.kind]) this.say(d.ult.spec.name + MISS[e.kind], 2);
+        break;
+      case 'blink':
+        a.blink();
+        break;
+      case 'shock':
+        a.shock();
+        break;
+      case 'ram':
+        a.ram();
         break;
       case 'flare':
         a.flareOut();
@@ -219,6 +293,7 @@ export class FlightScreen implements Screen {
         break;
       case 'locked':
         a.lockedOn();
+        if (d.player.missile.guide === 'rear') this.teach('rear', `後ろの敵を捕捉した。${this.touch ? 'ミサイルのボタン' : 'K'}で撃ち返せる`, 3);
         break;
       case 'opening':
         // 何度も起きるので、文字で知らせるのは初めの2回だけ。あとは敵の枠の「好機」で分かる
@@ -269,8 +344,7 @@ export class FlightScreen implements Screen {
         this.handleDuel(e.e);
         break;
       case 'crash':
-        app.audio.gun(false);
-        app.audio.engine(null);
+        app.audio.quiet();
         app.audio.crash();
         w.explode(s.craft.pos, e.what === 'sea');
         this.say({ sea: '海面に接触', land: '地形に接触', ship: '空母に接触', shot: '機体を撃墜された' }[e.what], 5);
@@ -336,10 +410,14 @@ export class FlightScreen implements Screen {
   }
 
   private duelSound(dt: number) {
-    const d = this.s.duel!, a = this.app.audio;
-    a.gun(d.player.firing && !this.ended);
+    const d = this.s.duel!, a = this.app.audio, me = d.player, u = d.ult;
+    const fired = (d.shots - this.shots) / me.gun.pellets;
+    this.shots = d.shots;
+    a.shots(me.gun, fired, me.gun.rate * me.rapid, me.heat);
     if (this.ended || d.down) return;
-    if (d.player.missiles > 0) a.seeker(d.player.lock, dt);
+    a.ultHum(u.spec, u.phase, u.t / (u.spec.charge || 1), dt);
+    // 手綱は捕捉がいらないので、捕捉音を鳴らし続けない
+    if (me.missiles > 0 && me.missile.guide !== 'nose') a.seeker(me.lock, dt);
     const m = d.incoming('player');
     this.threatT -= dt;
     if (m && this.threatT <= 0) {
