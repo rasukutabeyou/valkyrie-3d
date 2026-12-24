@@ -603,7 +603,7 @@ export class FlightScreen implements Screen {
     this.lessonT -= dt;
     if (this.msgT > 0 && (this.msgT -= dt) <= 0) this.msg.classList.remove('on');
     const c = s.craft;
-    const ahead = Math.max(0, w.terrain!.heightAt(c.pos.x + c.vel.x * 1.6, c.pos.z + c.vel.z * 1.6));
+    const ahead = Math.max(0, s.terrain.heightAt(c.pos.x + c.vel.x * 1.6, c.pos.z + c.vel.z * 1.6));
     const warn = !this.ended && s.phase === 'flight' && !outside && c.pos.y + Math.min(0, c.vel.y) * 1.6 < ahead + 8;
     if (warn && !still && (this.warnT -= dt) <= 0) {
       app.audio.warn();

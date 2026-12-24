@@ -16,10 +16,12 @@ import { Human, SKILLS, type Device, type Skill } from './human';
 const DT = 1 / 60;
 const SETS: Record<string, Partial<Loadout>[]> = {
   初期装備: [{}, {}, {}],
-  よい装備: [
-    { ...GOOD },
-    { body: 'body-eagle', engine: 'eng-high', wing: 'wing-wide', tank: 'tank-conformal', gun: 'gun-rapid', missile: 'msl-bee', ult: 'ult-barrage', mod: 'barrage-std' },
-    { engine: 'eng-dash', wing: 'wing-steady', tank: 'tank-cool', gun: 'gun-heavy', missile: 'msl-flower', ult: 'ult-laser', mod: 'laser-sweep' },
+  // 1対1で強い装備のまま出る人と、母艦戦に向いたものを選んだ人
+  決闘の装備: [{ ...GOOD }, { ...GOOD, gun: 'gun-rapid', ult: 'ult-laser', mod: 'laser-std' }, { ...GOOD, missile: 'msl-flower' }],
+  向いた装備: [
+    { engine: 'eng-high', wing: 'wing-canard', tank: 'tank-cooler', gun: 'gun-long', missile: 'msl-bee', ult: 'ult-barrage', mod: 'barrage-std' },
+    { engine: 'eng-high', wing: 'wing-canard', tank: 'tank-cooler', gun: 'gun-long', ult: 'ult-bits', mod: 'bits-std' },
+    { engine: 'eng-high', wing: 'wing-canard', tank: 'tank-cooler', gun: 'gun-flak', missile: 'msl-bee', ult: 'ult-chrono', mod: 'chrono-std' },
   ],
 };
 

@@ -48,6 +48,8 @@ interface Seen {
 }
 
 const DEG = 180 / Math.PI;
+/** 行く手の地形を見るところ(何秒先か) */
+const AHEAD = Array.from({ length: 14 }, (_, i) => 0.5 + i * 0.2);
 
 /** 何で操縦するか。thumb はスマホの操縦桿 */
 export type Device = 'keys' | 'thumb' | 'mouse';
@@ -259,7 +261,11 @@ export class Human {
 
   /** 母艦戦では、低く飛んで船を狙うので、行く手の島や船を見て上へ避ける */
   private clear(s: FlightSession, input: ControlInput) {
-    const c = s.craft, rise = Math.max(...[1, 1.8, 2.8].map((t) => s.terrain.heightAt(c.pos.x + c.vel.x * t, c.pos.z + c.vel.z * t) + 70 - c.pos.y - c.vel.y * t * 0.6));
+    // 細い岩の柱も見落とさないよう、細かく見る。船は攻める相手なので、ぶつかる間際だけ避ける
+    const c = s.craft, g = s.terrain, rise = Math.max(...AHEAD.map((t) => {
+      const x = c.pos.x + c.vel.x * t, z = c.pos.z + c.vel.z * t;
+      return (t < 1.2 ? g.heightAt(x, z) + 40 : g.land(x, z) + 70) - c.pos.y - c.vel.y * t * 0.6;
+    }));
     if (rise > 0) input.pitch = Math.max(input.pitch, clamp(0.4 + rise / 120, 0, 1));
     return input;
   }

@@ -153,9 +153,9 @@ export class Battle {
     d.terrain.decks.push(OWN_DECK);
     if (this.op !== 'raid') return;
     d.terrain.decks.push(FOE_DECK);
-    const { x, z, heading } = SEAT, c = Math.cos(heading), s = Math.sin(heading), { hp, gun } = this.grade;
+    const { x, z, heading } = SEAT, c = Math.cos(heading), s = Math.sin(heading), { hull, gun } = this.grade;
     const parts = ENEMY_SHIP.parts.map((p) => {
-      const [u, y, v] = p.at, x1 = d.join(partDef(p, hp, gun), V(x + u * c - v * s, y, z + u * s + v * c), heading, 0, []);
+      const [u, y, v] = p.at, x1 = d.join(partDef(p, hull, gun), V(x + u * c - v * s, y, z + u * s + v * c), heading, 0, []);
       x1.fighter.sealed = p.kind === 'bridge';
       return x1;
     });
@@ -373,9 +373,8 @@ export class Battle {
       out.push({ type: 'torpedo', big: true });
     }
 
-    const hunt = d.live.filter((x) => x.hunter).length;
-    if (hunt < g.guards && !d.away && (this.wait.hunt -= dt) <= 0) {
-      this.wait.hunt = 24 + d.random() * 8;
+    if (!d.live.some((x) => x.hunter) && !d.away && (this.wait.hunt -= dt) <= 0) {
+      this.wait.hunt = g.rest * (0.85 + d.random() * 0.3);
       const to = this.v.subVectors(me.pos, T.pos);
       // 敵艦の甲板から飛び立ってくる
       const x = d.join(this.hunter(d, false), V(T.pos.x, 130, T.pos.z), Math.atan2(to.x, -to.z), 230, events, 0.25);

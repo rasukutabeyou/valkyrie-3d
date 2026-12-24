@@ -119,8 +119,8 @@ const MEET = 5000;
 const DASH = 1.6;
 /** 撹乱弾で鈍る舵の上限と、消えるまでの秒数 */
 const JAM = { max: 0.35, fade: 3 };
-/** 防空砲が届く距離(m)と角度(rad)、落とすまでに当て続ける秒数 */
-const FLAK = { range: 750, cone: 0.4, time: 0.22 };
+/** 防空砲が届く距離(m)と角度(rad)、落とすまでに当て続ける秒数。ship は対艦ミサイル、big は敵艦の大型ミサイル */
+const FLAK = { range: 750, cone: 0.4, time: 0.22, ship: 0.4, big: 1.1 };
 /** 花火が分かれる、敵までの残り時間(秒) */
 const SPLIT = 0.55;
 /**
@@ -777,13 +777,19 @@ export class Duel {
     return m;
   }
 
-  /** 防空砲: 撃っている間、前から来るミサイルを落とす */
+  /** 防空砲: 撃っている間、前から来るミサイルを落とす。母艦へ向かう対艦ミサイルにも効く */
   private flak(me: Fighter, dt: number, out: DuelEvent[]) {
+    const reached = (p: Vector3) => {
+      const to = this.w.subVectors(p, me.craft.pos);
+      return to.length() < FLAK.range && to.angleTo(me.craft.fwd) < FLAK.cone;
+    };
     for (const m of this.missiles) {
       if (m.side !== 'enemy' || m.gone) continue;
-      const to = this.w.subVectors(m.pos, me.craft.pos);
-      if (to.length() < FLAK.range && to.angleTo(me.craft.fwd) < FLAK.cone) m.burnt += dt;
+      if (reached(m.pos)) m.burnt += dt;
       if (m.burnt >= FLAK.time) this.shootDown(m, out);
+    }
+    for (const { fighter: f, def } of this.foes) {
+      if (def.role === 'torpedo' && f.alive && reached(f.craft.pos)) this.damage(f, (f.maxHp * dt) / (def.torpedo!.big ? FLAK.big : FLAK.ship) / this.player.power, me.craft.pos, 'gun', out);
     }
   }
 
