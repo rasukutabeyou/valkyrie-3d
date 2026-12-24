@@ -19,6 +19,7 @@ npm run balance        # 自動対戦で、相手ごとの勝率と決着時間�
 npx vite-node tools/missile.ts guide  # 画面の指示どおりに動いたとき、ミサイルを避けられるかを測る
 npx vite-node tools/gun.ts [bout]     # 機銃の命中率を、照準の補助の強さごとに測る(bout は対戦での値)
 npx vite-node tools/arms.ts gun       # 武器を1つずつ測る(gun、missile、ult)
+npx vite-node tools/gauntlet.ts 20    # 連戦を自動で遊び、何機目まで進めるかを測る(boss を付けると、ボスの ULT の強さ)
 npx vite-node tools/parts.ts wing     # 装備を1つ替えたときの有利・不利を、自動対戦で測る(body、engine、wing、tank、gun、missile、ult)
 npm run build:single   # VALKYRIE.html を作り直す
 npm run build          # Web サーバーに置く公開用一式を dist/ に出力
@@ -33,7 +34,7 @@ npm run build          # Web サーバーに置く公開用一式を dist/ に�
 ├ 格納庫 hangar
 │  ├ カスタム hangar/custom
 │  └ 備品調達 hangar/supply
-├ 戦闘準備 sortie(空中戦 / コース飛行、空域、相手)
+├ 戦闘準備 sortie(空中戦 / 連戦 / コース飛行、空域、相手)
 │  └ 発艦 sortie/launch → 飛行 sortie/flight → 結果 sortie/result
 ├ ゲーム設定 settings
 └ その他 extras
@@ -66,6 +67,8 @@ npm run build          # Web サーバーに置く公開用一式を dist/ に�
 - 照準の補助(追従、減速、吸い付き)の強さを変える: `src/sim/aim.ts` の `AIM_LEVELS`。
 - 機体の当たり判定: `src/sim/hull.ts`。機体の形を変えたら合わせて直す(`tests/hull.test.ts` がずれを検出する)。
 - 相手を足す・強さを変える: `src/data/opponents.ts`。判断のしかたは `src/sim/pilot.ts`。敵の武器は `ENEMY_GUN`(`guns.ts`)と `ENEMY_MISSILE`(`missiles.ts`)。
+- 連戦: 進み方、得点、敵の強くなり方は `src/sim/gauntlet.ts`。出てくる敵は `opponents.ts` の `ROSTER`(`from` が何機目から出るか)と `BOSSES`、強化は `src/data/perks.ts`。
+- ボスの ULT: 性能と避け方の案内は `src/data/foe-ults.ts`、動きは `src/sim/foe-ult.ts`。見た目は自機の ULT と共通(`ult-fx.ts` が、使う側と相手を入れ替えて描く)。
 - 装備を足す: `src/data/parts.ts` に1件追加すると、カスタムと備品調達に並ぶ。
   - 機関銃とミサイルは、同じ id で `src/data/guns.ts` / `missiles.ts` に性能も書く。
   - ULT は `src/data/ults.ts` に書く(改造も同じ場所)。動きは `src/sim/ult.ts`。新しい種類なら `UltKind`(`src/sim/arms.ts`)と、見た目(`src/render/ult-fx.ts`)も足す。

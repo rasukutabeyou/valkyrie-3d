@@ -77,10 +77,13 @@ export class Ghost {
     });
   }
 
+  /** 元の材質ごとの写し。捨てると、次に使うときに組み立て直しで止まるので、取っておく(塗装の数だけなので増え続けない) */
+  private readonly cuts = new Map<Material, Material>();
+
   /** この機体の部品を調べて、差し替えの準備をする */
   attach(root: Object3D) {
     this.detach();
-    const cuts = new Map<Material, Material>(), found: Mesh[] = [];
+    const { cuts } = this, found: Mesh[] = [];
     root.traverse((o) => {
       // 噴射の炎(ShaderMaterial)は、そのまま残す
       if (o instanceof Mesh && !(o.material instanceof ShaderMaterial)) found.push(o);
@@ -145,7 +148,6 @@ export class Ghost {
     this.clear();
     for (const p of this.parts) {
       for (const s of p.skins) s.removeFromParent();
-      p.cut.dispose();
     }
     this.parts = [];
   }

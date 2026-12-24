@@ -156,7 +156,9 @@ export class Gauntlet {
     me.hp = Math.min(me.maxHp, me.hp + (this.boss ? REWARD.bossHp : REWARD.hp));
     me.missiles = Math.min(me.maxMissiles, me.missiles + REWARD.missiles);
     me.flares = Math.min(me.kit.flares, me.flares + REWARD.flares);
-    d.ult.gift(REWARD.ult, events);
+    // ULT の途中で倒したら、使い残しの半分も戻す
+    d.ult.gift(REWARD.ult + d.ult.spare * 0.5, events);
+    d.ult.spare = 0;
   }
 
   /** 強化を3つ配る。同じものは出さず、もう選べないものは除く */

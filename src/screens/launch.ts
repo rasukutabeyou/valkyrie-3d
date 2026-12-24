@@ -9,6 +9,7 @@ import { damp, smoothstep } from '../sim/noise';
 import { Gauntlet } from '../sim/gauntlet';
 import { FlightSession } from '../sim/session';
 import { h } from '../ui/dom';
+import { warmText } from '../ui/hud';
 
 const UP = new Vector3(0, 1, 0);
 
@@ -22,6 +23,7 @@ export function newSession(app: App) {
   const run = !app.training && save.data.lastMission === 'gauntlet' ? new Gauntlet() : null;
   app.session = new FlightSession(stage, computeBuild(save.data.loadout), app.handling(), save.data.supplies, run?.first ?? foeOf(app), undefined, run);
   app.world.setSession(app.session);
+  if (app.session.duel) warmText((run ? Gauntlet.cast : [app.session.duel.def]).flatMap((o) => [o.name, o.rank, ...(o.ults ?? []).flatMap((u) => [u.name, u.hint])]));
   app.pipeline.retry();
   if (app.session.run) app.world.rehearseCast(app.session);
   app.world.rehearse();

@@ -1,7 +1,7 @@
 import { Color, Vector3, type Object3D } from 'three';
 import type { Bullet, Duel, Missile } from '../../sim/duel';
 import type { Fighter } from '../../sim/fighter';
-import { clamp, lerp } from '../../sim/noise';
+import { clamp, lerp, smoothstep } from '../../sim/noise';
 import { MissileMeshes } from '../effects';
 import { AIRFRAMES } from '../jet';
 import { BALL, pale, STAR, type Kit } from './ink';
@@ -93,7 +93,8 @@ export class ArmsFx {
   }
 
   /** lag: 描いている時刻が、計算の時刻より遅れている秒数。弾とミサイルを、機体の補間した位置にそろえる */
-  update(d: Duel, jet: Object3D, foe: Object3D, lag: number, cockpit: boolean, dt: number) {
+  update(d: Duel, jet: Object3D, foe: Object3D, eye: Vector3, lag: number, cockpit: boolean, dt: number) {
+    this.eye.copy(eye);
     this.time += dt;
     this.bullets(d, lag);
     // 操縦席からは、発射炎が照準をふさぐので小さくする
@@ -156,6 +157,8 @@ export class ArmsFx {
     this.kit.beams.add(this.p, this.v, 4 * size, c, 3 * size, k * hot);
   }
 
+  private readonly eye = new Vector3();
+
   private missile(m: Missile, late: number, grand: boolean) {
     const L = m.spec.look, mine = m.side === 'player', burning = m.age < m.spec.burn, white = isWhite(L.color);
     this.p.copy(m.pos).addScaledVector(m.dir, -m.speed * late);
@@ -169,11 +172,12 @@ export class ArmsFx {
       lane?.push(this.p, this.time);
     } else if (this.time - lane.last > lane.life / (POINTS - 3)) lane.push(this.p, this.time);
     lane?.tip.copy(this.p);
-    const c = mine && !white ? tint(L.color) : FLAME;
-    if (m.speed > 300) this.kit.beams.add(this.p, m.dir, burning ? L.length : L.length * 0.4, c, L.width * (burning ? 3.4 : 2), burning ? 1.2 : 0.7);
+    // 自機をかすめた敵のミサイルが、カメラのすぐ前で光って画面を照らさないようにする
+    const c = mine && !white ? tint(L.color) : FLAME, k = mine ? 1 : smoothstep(12, 85, this.p.distanceTo(this.eye));
+    if (m.speed > 300 && k > 0.02) this.kit.beams.add(this.p, m.dir, burning ? L.length : L.length * 0.4, c, L.width * (burning ? 3.4 : 2), (burning ? 1.2 : 0.7) * k);
     // 防空砲の弾幕が、ミサイルのまわりではじける
     if (m.burnt > 0 && Math.random() < 0.4) this.kit.flashes.add(this.v.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(14).add(this.p), null, 1, 6, FLAME, 0.2, 0.9);
-    this.kit.glows.add(this.p, (burning ? 1.5 : 0.9) * L.width * (0.5 + 0.5 * L.scale), c, burning ? 1 : 0.7, 0, burning ? 2.6 : 1.8);
+    this.kit.glows.add(this.p, (burning ? 1.5 : 0.9) * L.width * (0.5 + 0.5 * L.scale), c, (burning ? 1 : 0.7) * k, 0, burning ? 2.6 : 1.8);
   }
 
   /** 手綱: 機首からミサイルへ伸びる、細い光の糸。機首で操っていることが分かる */

@@ -67,6 +67,22 @@ describe('連戦の進み方', () => {
     expect([d.enemy.alive, d.outcome, d.down, d.dying]).toEqual([true, null, false, -1]);
     expect(d.enemy.craft.pos.distanceTo(d.player.craft.pos)).toBeGreaterThan(2500);
   });
+  it('ULT の途中で倒すと、残りの半分がゲージに戻る', () => {
+    const { d, kill, go } = start();
+    d.ult.gauge = 1;
+    const s = d.ult.spec;
+    d.ult.step(d, true, DT, []);
+    go(s.charge + 0.1);
+    const { remain } = d.ult;
+    expect(remain).toBeGreaterThan(0.8);
+    kill();
+    expect(d.ult.phase).toBeNull();
+    expect(d.ult.gauge).toBeGreaterThan(0.15 + remain * 0.5 - 0.02);
+    // 戻るのは一度だけ。次に ULT を使わずに倒しても、いつもの分しか増えない
+    d.ult.gauge = 0;
+    kill();
+    expect(d.ult.gauge).toBeLessThan(0.3);
+  });
   it('傷つくと倍率が下がり、1倍より下にはならない', () => {
     const { run, d, kill } = start();
     kill();

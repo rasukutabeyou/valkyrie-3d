@@ -125,6 +125,8 @@ export class Ult implements UltState {
   get ready() {
     return this.phase ? this.phase === 'active' && this.spec.kind === 'blink' && this.uses > 0 && this.t > AGAIN : this.gauge >= 1;
   }
+  /** 途中で終わったときの使い残し 0..1。連戦では、次の相手が出る前に一部をゲージへ戻す */
+  spare = 0;
   /** 効果の残り 0..1 */
   get remain() {
     return this.phase === 'active' ? clamp(this.left / this.spec.time, 0, 1) : 0;
@@ -198,6 +200,7 @@ export class Ult implements UltState {
   /** 効果を終え、機体と敵を元の状態に戻す */
   stop(d: Duel, out: DuelEvent[]) {
     const me = d.player, active = this.phase === 'active';
+    this.spare = active ? this.remain : 1;
     this.phase = null;
     this.t = this.left = this.uses = 0;
     if (active) POWERS[this.spec.kind].end?.(this, d);

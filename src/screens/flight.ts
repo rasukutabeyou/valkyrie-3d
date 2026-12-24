@@ -270,7 +270,7 @@ export class FlightScreen implements Screen {
       case 'hurt':
         a.hurt(e.amount > 20);
         this.hud.hurt(e.from);
-        if (e.amount > 20) w.shake = Math.max(w.shake, 0.7);
+        if (e.amount > 20) w.shake = Math.max(w.shake, 0.5);
         break;
       case 'missile':
         if (e.side === 'enemy') {
@@ -321,7 +321,7 @@ export class FlightScreen implements Screen {
         break;
       case 'ram':
         a.ram();
-        if (e.side === 'enemy') w.shake = Math.max(w.shake, 0.8);
+        if (e.side === 'enemy') w.shake = Math.max(w.shake, 0.5);
         break;
       case 'flare':
         a.flareOut();

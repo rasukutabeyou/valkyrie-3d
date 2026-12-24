@@ -11,9 +11,32 @@ import { missileCue, ultView } from './status';
 const FONT = '"Barlow Condensed", "Hiragino Sans", "Noto Sans JP", "Yu Gothic UI", sans-serif';
 const MAIN = '#e6fff0', DIM = 'rgba(236,255,244,.82)', MARK = '#ffd21f', WARN = '#ff7a5c', PLATE = 'rgba(14,20,26,.62)', INK = '#12181d', HEAT = '#ffb648';
 
+/** 書体の指定。大きさごとに用意の時間がかかるので、整数にそろえて種類を減らす */
+const face = (weight: number, size: number) => `${weight} ${Math.round(size)}px ${FONT}`;
+
 interface Spot { x: number; y: number; r: number }
 /** 画面の大きさと置き場所。wide は横向きのスマホ */
 interface View { touch: boolean; time: number; u: number; small: boolean; wide: boolean; tx: number; ty: number; nose: { x: number; y: number; behind: boolean } }
+
+/** 計器に出る言葉。ここにない文字が出ても困らないが、初めて出る瞬間に少し止まることがある */
+const WORDS = 'ミサイル接近今左右へ急旋回またはフレア引きつけて捕捉されている後ろを取敵が姿消している見えない機首で操る遠い近好麻痺ひるみ鈍り撃冷却中溜め発動もう一度来るULT×.0123456789,機体';
+let warmed = '';
+/**
+ * 計器の文字を、出撃前の暗転の間に一度書いておく。
+ * 初めて使う漢字やカタカナは、書体を探すのに数十ミリ秒かかり、戦闘中に止まって見えることがある
+ */
+export function warmText(names: string[]) {
+  const text = [...new Set(WORDS + names.join(''))].join('');
+  if (text === warmed) return;
+  warmed = text;
+  const c = document.createElement('canvas'), g = c.getContext('2d')!, small = Math.min(innerWidth, innerHeight) < 520, u = small ? 0.8 : clamp(innerHeight / 860, 0.85, 1.25);
+  c.width = c.height = 64;
+  for (const [weight, size] of [[600, 14], [600, 15], [600, 17], [600, 18], [600, 19], [600, 20], [700, 17], [700, 21], [700, 23], [700, 25], [700, 26], [700, 40]]) {
+    g.font = face(weight, size * u);
+    g.fillText(text, 0, 40);
+    g.strokeText(text, 0, 40);
+  }
+}
 
 /** 飛行中の計器。Canvas 2D で画面に重ねる */
 export class Hud {
@@ -57,7 +80,7 @@ export class Hud {
 
   private text(s: string, x: number, y: number, size: number, align: CanvasTextAlign = 'left', color = MAIN, weight = 600) {
     const g = this.g;
-    g.font = `${weight} ${size}px ${FONT}`;
+    g.font = face(weight, size);
     g.textAlign = align;
     g.textBaseline = 'middle';
     g.lineJoin = 'round';
@@ -71,7 +94,7 @@ export class Hud {
   /** 数字と、小さな単位。side は、そろえる側 */
   private pair(value: string, unit: string, x: number, y: number, size: number, side: 'left' | 'right', color: string) {
     const g = this.g, small = Math.max(12, size * 0.35), left = side === 'left';
-    g.font = `700 ${left ? size : small}px ${FONT}`;
+    g.font = face(700, left ? size : small);
     const gap = g.measureText(left ? value : unit).width + size * 0.12, far = left ? x + gap : x - gap;
     this.text(value, left ? x : far, y, size, side, color, 700);
     this.text(unit, left ? far : x, y + size * 0.17, small, side, DIM);
@@ -80,7 +103,7 @@ export class Hud {
   /** 暗い板を敷いた文字。赤い警告は、夕焼けの空の上だと板がないと読めない */
   private tag(s: string, x: number, y: number, size: number, color: string) {
     const g = this.g;
-    g.font = `700 ${size}px ${FONT}`;
+    g.font = face(700, size);
     const w = g.measureText(s).width + size * 0.9, h = size * 1.45;
     g.fillStyle = PLATE;
     g.fillRect(x - w / 2, y - h / 2, w, h);
@@ -409,7 +432,7 @@ export class Hud {
       g.fillStyle = MARK;
       g.fillRect(x - W - 10 * u, y(216), W + 20 * u, 34 * u);
       g.fillStyle = INK;
-      g.font = `700 ${21 * u}px ${FONT}`;
+      g.font = face(700, 21 * u);
       g.textAlign = 'right';
       g.fillText(`${d.ult.phase ? v.note : name}   [X]`, x, y(199));
     } else {

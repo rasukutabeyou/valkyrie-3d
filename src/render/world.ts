@@ -282,15 +282,17 @@ export class World {
   pop(at: Vector3, hit: boolean) {
     const k = this.boom, { flashes, sparks } = this.kit;
     this.boom = 1;
-    flashes.add(at, null, 4 * k, (hit ? 26 : 15) * k, FIRE, 0.32);
+    // 自機のそばの爆発は、機体と一緒に動かして弱める。空中に残すと、カメラが中を通り抜けて、画面が一瞬光る
+    const mine = at.distanceTo(this.jet.object.position) < 70, base = mine ? this.vel : null, dim = mine ? 0.4 : 1;
+    flashes.add(at, base, 4 * k, (hit ? 26 : 15) * k * (mine ? 0.6 : 1), FIRE, 0.32, dim);
     if (k < 0.7) {
-      sparks.burst(at, null, 8, 70, FIRE, { life: 0.5, fall: 30, width: 1.3 });
-      this.blast(at, 0.12, false);
+      sparks.burst(at, base, 8, 70, FIRE, { life: 0.5, fall: 30, width: 1.3 });
+      if (!mine) this.blast(at, 0.12, false);
       return;
     }
-    flashes.add(at, null, 6 * k, 40 * k, SPARK, 0.4, 0.5, RING);
-    sparks.burst(at, null, Math.round(14 * k), 110, SPARK, { life: 0.8, fall: 40, width: 1.6 });
-    this.blast(at, (hit ? 0.55 : 0.32) * Math.min(1.5, k), false);
+    flashes.add(at, base, 6 * k, 40 * k, SPARK, 0.4, 0.5 * dim, RING);
+    sparks.burst(at, base, Math.round(14 * k), 110, SPARK, { life: 0.8, fall: 40, width: 1.6 });
+    this.blast(at, (hit ? 0.55 : 0.32) * Math.min(1.5, k) * (mine ? 0.4 : 1), false);
     if (at.distanceTo(this.camera.position) < 120) this.shake = Math.max(this.shake, 0.5);
   }
 
@@ -309,10 +311,14 @@ export class World {
     return this.view === 'chase' ? smoothstep(0.5, 1.6, this.rig.turn) : 0;
   }
 
+  /** 自機の速さ */
+  private readonly vel = new Vector3();
+
   /** 出撃中の機体と演出を、セッションの状態に合わせる */
   syncSession(s: FlightSession, dt: number) {
     const c = s.craft;
     const obj = this.jet.object;
+    this.vel.copy(c.vel);
     obj.position.copy(s.viewPos);
     obj.quaternion.copy(s.viewQuat);
     const flying = s.phase === 'flight' || s.phase === 'climb';
@@ -461,7 +467,7 @@ export class World {
     // 計算は一定の間隔で進むので、描く時刻とは少しずれる。そのぶんを戻さないと、弾が細かく震えて見える
     const me = d.player.craft, lag = Math.min(1 / 60, me.pos.distanceTo(this.jet.object.position) / Math.max(1, me.speed));
     const cockpit = this.view === 'cockpit';
-    this.arms.update(d, this.jet.object, obj, lag, cockpit, dt);
+    this.arms.update(d, this.jet.object, obj, this.camera.position, lag, cockpit, dt);
     this.status.update(d, obj, this.camera.position, dt);
     this.ult.update(dt, cockpit, lag);
     this.foeUlt.update(dt, false, lag);
