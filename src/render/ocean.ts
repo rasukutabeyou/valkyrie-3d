@@ -167,6 +167,7 @@ export class Ocean {
           foam += smoothstep(0.66, 0.8, cap * 0.55 + n2 * 0.35 + crest * 0.24 * uChop) * 0.75 * uChop * (1.0 - smoothstep(900.0, 4500.0, dist));
 
           // --- 空母の航跡 ---
+          float churn = 0.0;
           if (uShip > 0.5) {
             vec2 flow = vec2(0.0, -uTime * 13.0);
             float w1 = texture2D(uNoise, (vXZ + flow) / vec2(38.0, 74.0)).g;
@@ -183,7 +184,8 @@ export class Ocean {
             float kelvin = step(0.0, bow) * smoothstep(5.0 + bow * 0.03, 0.0, arm) * exp(-bow / 330.0);
             float wf = max(max(wake * 1.25, skirt), kelvin * 0.8);
             body = mix(body, uShallow * light * 0.5, clamp(wake * 1.3, 0.0, 0.75));
-            foam += wf * smoothstep(0.26, 0.62, w1 * 0.55 + w2 * 0.45 + wf * 0.16);
+            churn = wf * smoothstep(0.26, 0.62, w1 * 0.55 + w2 * 0.45 + wf * 0.16);
+            foam += churn;
           }
           foam = clamp(foam, 0.0, 1.0);
 
@@ -191,7 +193,7 @@ export class Ocean {
             vec4 floe = floes(vXZ, V, dist, depth);
             // 板の縁の、水に沈んだところが、青緑に透ける
             body = mix(body, uShallow * light * 0.36, floe.w * (1.0 - farK * 0.7));
-            foam *= 0.35;
+            foam = max(foam * 0.35, min(churn, 1.0));
           #endif
           vec3 col = mix(body, refl, F) + sun;
           vec3 foamCol = (uHorizon * 0.42 + uSunColor * 0.2 * (0.35 + ndl) * shade);
