@@ -52,7 +52,7 @@ export function lavaMaterial(uniforms: Record<string, IUniform>) {
         float ground = texture2D(uDepthMap, uv).r * 60.0 - 54.0;
         vec2 e = smoothstep(vec2(0.5), vec2(0.47), abs(uv - 0.5));
         float depth = mix(60.0, -ground, e.x * e.y);
-        float shore = exp(-max(depth, 0.0) / 9.0);
+        float shore = exp(-max(depth, 0.0) / 15.0);
         float stir = shore, press = 0.0, streak = 1.0;
         if (uShip > 0.5) {
           vec2 q = xz / uShip;

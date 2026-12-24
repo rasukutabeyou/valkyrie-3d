@@ -130,7 +130,7 @@ export const rockMaterial = () =>
         rockTex = vec3(cliffTex(p, vec2(19.0, 33.0), wn).g, texture2D(uNoise, p.xz / 24.0).a, texture2D(uNoise, p.xz / 190.0).r);
         // 柱の側面: 柱の境目と、その中の細い縦の割れ目。ところどころ、横に折れた跡
         float u = abs(vRock.x), joint = smoothstep(6.4, 7.5, u) + 0.45 * smoothstep(0.55, 0.1, abs(u - 2.5 - (vRock.y - 0.5) * 1.6));
-        float snapped = smoothstep(0.46, 0.5, fract(p.y / 26.0 + vRock.y * 7.0 + floor(u / 2.6) * 0.37)) * smoothstep(0.54, 0.5, fract(p.y / 26.0 + vRock.y * 7.0 + floor(u / 2.6) * 0.37));
+        float snapped = smoothstep(0.014, 0.002, abs(fract(p.y / 83.0 + vRock.y * 7.0 + floor(vRock.x / 2.6) * 0.37) - 0.5));
         float rough = side * smoothstep(0.42, 0.2, rockTex.x) * (1.0 - pillar);
         rockGap = clamp(pillar * side * (joint + snapped * 0.5) + rough, 0.0, 1.0);
         // 低い岩: まだ熱い割れ目が、網の目に走る
