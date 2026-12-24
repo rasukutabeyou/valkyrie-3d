@@ -158,3 +158,31 @@ describe('ULT の間の画面', () => {
     for (const x of v) expect(x).toBeLessThan(150);
   });
 });
+
+describe('敵の注視', () => {
+  /** a を見続けている途中で b に切り替え、画面の回り方を調べる */
+  const swing = (a: Vector3, b: Vector3) => {
+    const rig = new ChaseRig(), t = { pos: new Vector3(), quat: new Quaternion(), speed: 300, boosting: false, brake: 0, rolling: false, assist: true };
+    const fwd = () => new Vector3(0, 0, -1).applyQuaternion(rig.quat), goal = b.clone().normalize();
+    rig.snap(t);
+    for (let i = 0; i < 180; i++) rig.update(t, DT, false, a);
+    let fast = 0, over = 0, near = false;
+    for (let i = 0; i < 180; i++) {
+      rig.update(t, DT, false, b);
+      fast = Math.max(fast, rig.turn);
+      const off = fwd().angleTo(goal);
+      if (off < 0.2) near = true;
+      // 一度そちらを向いたあとの、行き過ぎ
+      if (near) over = Math.max(over, off);
+    }
+    return { fast, over, off: fwd().angleTo(goal) };
+  };
+  it('注視したまま狙う敵が替わっても、決めた速さより速くは回らず、行き過ぎない', () => {
+    for (const b of [new Vector3(900, 0, 0), new Vector3(-600, 200, 700), new Vector3(300, 0, -900)]) {
+      const r = swing(new Vector3(-200, 0, -900), b);
+      expect(r.fast).toBeLessThanOrEqual(3.41);
+      expect(r.over).toBeLessThan(0.26);
+      expect(r.off).toBeLessThan(0.15);
+    }
+  });
+});

@@ -50,9 +50,12 @@ export class LaunchScreen implements Screen {
     const touch = matchMedia('(pointer: coarse)').matches;
     const ult = `ULT ${partById(save.data.loadout.ult).name}`;
     const [stick, pads] = save.data.settings.lefty ? ['右', '左'] : ['左', '右'];
+    // 敵が2機以上のときだけ出す
+    const many = !app.training && save.data.lastMission === 'duel' && save.data.foeCount > 1 && !foeOf(app)?.target;
+    const swap = (how: string): [string, string][] => (many ? [['狙う敵を替える', how]] : []);
     const keys: [string, string][] = touch
-      ? [['操縦', `${stick}側に触れて倒す`], ['急旋回', '端まで倒す'], ['武器', `${pads}の丸いボタン`], [ult, '光ったら押す'], ['敵を見る', '注視を長押し']]
-      : [...(app.mouseSteer ? [['操縦', 'マウス / WASD'] as [string, string]] : []), ['機銃', 'J / 左クリック'], ['ミサイル', 'K / 右クリック'], ['フレア', 'F'], [ult, 'X'], ['敵を見る', 'R 長押し']];
+      ? [['操縦', `${stick}側に触れて倒す`], ['急旋回', '端まで倒す'], ['武器', `${pads}の丸いボタン`], [ult, '光ったら押す'], ['敵を見る', '注視を長押し'], ...swap('切替を短く押す')]
+      : [...(app.mouseSteer ? [['操縦', 'マウス / WASD'] as [string, string]] : []), ['機銃', 'J / 左クリック'], ['ミサイル', 'K / 右クリック'], ['フレア', 'F'], [ult, 'X'], ['敵を見る', 'R 長押し'], ...swap(app.mouseSteer ? 'R 短押し / ホイール' : 'R 短押し')];
     const arms = foeOf(app)
       ? h('dl', { class: 'arms' }, ...keys.map(([k, v]) => h('div', {}, h('dt', { text: k }), h('dd', { text: v })))) : null;
     this.prompt = h('div', { class: 'launch-prompt' }, this.status, arms,

@@ -96,6 +96,13 @@ describe('狙う敵', () => {
     expect(new Set(picked).size).toBe(3);
     expect(d.player.lock).toBeLessThan(0.3);
     expect(seen.filter((e) => e.type === 'target' && e.manual)).toHaveLength(2);
+    // もう1周しても、続けて同じ2機を行き来しない
+    const again = [d.focus];
+    for (let i = 0; i < 2; i++) {
+      go(DT * 2, { next: true });
+      again.push(d.focus);
+    }
+    expect(new Set(again).size).toBe(3);
   });
   it('後ろを取られているときに切り替えると、まずその敵を選ぶ', () => {
     const { d, go } = start(3, { at: AT });

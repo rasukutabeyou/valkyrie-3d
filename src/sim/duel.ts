@@ -483,7 +483,9 @@ export class Duel {
       const six = this.onSix;
       let rest = from.filter((x) => !this.passed.has(x));
       if (!rest.length) {
+        // 1周した。いまの敵を起点に、もう1周する
         this.passed.clear();
+        this.passed.add(now);
         rest = from.filter((x) => x !== now);
       }
       // 後ろを取られているときは、まずその敵を選ぶ
