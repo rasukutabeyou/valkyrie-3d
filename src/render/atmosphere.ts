@@ -70,7 +70,7 @@ vec3 auroraGlow(vec3 d) {
   float north = smoothstep(-0.15, 0.9, -d.z / (length(d.xz) + 1e-4));
   float wave = texture2D(uNoise, vec2(d.x / (abs(d.z) + 0.4) * 0.16 + uTime * 0.0016, 0.31 + uTime * 0.0007)).r;
   float up = d.y - 0.05 - 0.16 * wave;
-  return uAurora * north * smoothstep(0.0, 0.16, up) * exp(-max(up, 0.0) * 3.4) * (0.35 + 1.3 * wave);
+  return uAurora * north * smoothstep(0.0, 0.2, up) * exp(-max(up, 0.0) * 4.6) * smoothstep(0.3, 0.75, wave) * 0.75;
 }
 
 /** 雲の濃い場所 0..1。雲本体と、海や地面に落ちる影で共用する */

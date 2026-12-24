@@ -1,6 +1,8 @@
 import { MeshStandardMaterial } from 'three';
+import { toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { Terrain } from '../sim/terrain';
 import { patchMaterial } from './atmosphere';
+import { platesTexture } from './textures';
 import { bakeLight, CLIFF_GLSL, field, gridTriangles, splitCliffs } from './island-mesh';
 
 /** 格子の点を、いちばん近い折れ目へ寄せる。動かすのは、升目の半分まで */
@@ -28,7 +30,7 @@ export function iceGeometry(t: Terrain, index: number, detail: number) {
     h[k] = t.land(x, z);
     pos.set([x, h[k], z], k * 3);
   }
-  const g = splitCliffs(pos, gridTriangles(h, n, n));
+  const tris = splitCliffs(pos, gridTriangles(h, n, n)), g = d.kind === 'berg' ? tris : toCreasedNormals(tris, 0.4);
   g.setAttribute('aBake', bakeLight(g.attributes.position.array, f, 60));
   g.computeBoundingSphere();
   return g;
@@ -38,20 +40,27 @@ export function iceGeometry(t: Terrain, index: number, detail: number) {
 export const iceMaterial = () =>
   patchMaterial(new MeshStandardMaterial({ roughness: 0.62, metalness: 0 }), {
     key: 'ice',
+    uniforms: { uPlates: { get value() { return platesTexture(); } } },
     vertexHead: 'attribute vec2 aBake; varying vec2 vBake;',
     vertex: 'vBake = aBake;',
-    fragmentHead: `varying vec2 vBake; ${CLIFF_GLSL} float iceDeep; float iceWall;`,
+    fragmentHead: /* glsl */ `
+      varying vec2 vBake; uniform sampler2D uPlates;
+      ${CLIFF_GLSL}
+      float iceDeep, iceWall; vec4 iceFace;`,
     color: /* glsl */ `
       {
         vec3 wn = normalize(vONormal), p = vWPos;
-        iceWall = smoothstep(0.3, 0.55, 1.0 - wn.y);
+        iceWall = smoothstep(0.28, 0.5, 1.0 - wn.y);
         float n1 = texture2D(uNoise, p.xz / 460.0).r, n2 = texture2D(uNoise, p.xz / 58.0).a;
-        // 壁: 縦の溝と、うすく傾いた横の層
-        vec4 w1 = cliffTex(p, vec2(118.0, 520.0), wn), w2 = cliffTex(p, vec2(37.0, 128.0), wn);
-        float layer = texture2D(uNoise, vec2(p.y / 210.0 + n1 * 0.35 + (w1.a - 0.5) * 0.05, 0.37)).a;
-        float cleft = smoothstep(0.4, 0.16, w1.g * 0.62 + w2.g * 0.38);
-        iceDeep = iceWall * clamp(cleft * 1.1 + smoothstep(0.56, 0.36, layer) * 0.45, 0.0, 1.0);
-        vec3 wall = mix(vec3(0.66, 0.79, 0.88), vec3(0.10, 0.36, 0.55), iceDeep) * (0.8 + 0.34 * w2.a);
+        // 壁: 縦長に割れ落ちた面が並ぶ。面ごとに向きと明るさが違い、境目の奥が青い
+        float along = smoothstep(0.25, 0.75, abs(wn.z) / (abs(wn.x) + abs(wn.z) + 1e-4));
+        vec2 w = (along > 0.5 ? p.xy + 90.0 : p.zy) + (n1 - 0.5) * vec2(60.0, 0.0);
+        iceFace = texture2D(uPlates, w / vec2(330.0, 1050.0));
+        vec4 w2 = cliffTex(p, vec2(61.0, 190.0), wn);
+        float layer = texture2D(uNoise, vec2(p.y / 260.0 + n1 * 0.3 + iceFace.g * 0.02, 0.37)).a;
+        float crack = smoothstep(0.16, 0.02, iceFace.r) * 0.85 + smoothstep(0.14, 0.0, iceFace.b) * 0.22;
+        iceDeep = iceWall * clamp(crack * (0.5 + w2.g) + smoothstep(0.5, 0.36, layer) * 0.3, 0.0, 1.0);
+        vec3 wall = mix(vec3(0.63, 0.755, 0.85), vec3(0.09, 0.33, 0.52), iceDeep) * (0.8 + 0.2 * iceFace.g + 0.16 * (w2.a - 0.5));
         // 水ぎわは、波に溶かされて、なめらかにえぐれている
         float wet = 1.0 - smoothstep(6.0, 15.0, p.y + (w2.a - 0.5) * 9.0);
         wall = mix(wall, vec3(0.045, 0.24, 0.31), wet * 0.86);
@@ -61,18 +70,20 @@ export const iceMaterial = () =>
         snow = mix(snow, vec3(0.13, 0.38, 0.55), smoothstep(0.011, 0.004, vein) * smoothstep(0.35, 0.6, n1) * 0.8);
         diffuseColor.rgb = mix(snow, wall, iceWall) * mix(0.62, 1.0, vBake.y);
       }`,
-    roughness: 'roughnessFactor = mix(0.86, mix(0.5, 0.3, iceDeep), iceWall);',
+    roughness: 'roughnessFactor = mix(0.86, mix(0.55, 0.32, iceDeep), iceWall);',
     normal: /* glsl */ `
       {
-        vec3 wn = normalize(vONormal);
-        float e = 1.6, k = iceWall, fade = 1.0 - smoothstep(900.0, 4200.0, distance(vWPos, cameraPosition));
-        float g0 = texture2D(uNoise, vWPos.xz / 46.0).a, gx = texture2D(uNoise, (vWPos.xz + vec2(e, 0.0)) / 46.0).a, gz = texture2D(uNoise, (vWPos.xz + vec2(0.0, e)) / 46.0).a;
-        vec2 sc = vec2(74.0, 300.0);
+        vec3 wn = normalize(vONormal), side = normalize(vec3(-wn.z, 0.0, wn.x) + 1e-5);
+        float e = 1.6, fade = 1.0 - smoothstep(900.0, 4200.0, distance(vWPos, cameraPosition));
+        float g0 = texture2D(uNoise, vWPos.xz / 97.0).a, gx = texture2D(uNoise, (vWPos.xz + vec2(e, 0.0)) / 97.0).a, gz = texture2D(uNoise, (vWPos.xz + vec2(0.0, e)) / 97.0).a;
+        vec2 sc = vec2(64.0, 150.0);
         float c0 = cliffTex(vWPos, sc, wn).g;
         vec3 cd = vec3(cliffTex(vWPos + vec3(e, 0.0, 0.0), sc, wn).g, cliffTex(vWPos + vec3(0.0, e, 0.0), sc, wn).g, cliffTex(vWPos + vec3(0.0, 0.0, e), sc, wn).g);
-        vec3 bump = mix(vec3(g0 - gx, 0.0, g0 - gz) * 1.6, (c0 - cd) * 6.5, k) * fade;
+        // 割れ落ちた面ごとに、壁の向きを少しずつ変える
+        vec3 tilt = side * (iceFace.g - 0.5) * 0.95 + vec3(0.0, fract(iceFace.g * 7.3) - 0.42, 0.0) * 0.4;
+        vec3 bump = mix(vec3(g0 - gx, 0.0, g0 - gz) * 1.9 * fade, tilt + (c0 - cd) * 1.8 * fade, iceWall);
         normal = normalize(normal + (viewMatrix * vec4(bump, 0.0)).xyz);
       }`,
     // 氷の中を通ってくる光。日陰でも、割れ目の奥が青く見える
-    emissive: 'totalEmissiveRadiance += (uZenith * 1.6 + uHorizon * 0.35 + uAurora * 0.3) * vec3(0.10, 0.52, 0.78) * iceDeep * 0.55 * vBake.y;',
+    emissive: 'totalEmissiveRadiance += (uZenith * 1.6 + uHorizon * 0.35 + uAurora * 0.3) * vec3(0.10, 0.52, 0.78) * iceDeep * 0.5 * vBake.y;',
   });

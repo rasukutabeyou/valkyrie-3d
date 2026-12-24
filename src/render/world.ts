@@ -12,6 +12,7 @@ import { computeBuild } from '../data/parts';
 import { Gauntlet } from '../sim/gauntlet';
 import { Terrain } from '../sim/terrain';
 import { atmo, setAtmosphere } from './atmosphere';
+import { Aurora } from './aurora';
 import { CarrierModel } from './carrier';
 import { Clouds, OCCLUDER_LAYER } from './clouds';
 import { ChaseRig, type ChaseTarget } from './chase';
@@ -27,6 +28,7 @@ import { QUALITY } from './pipeline';
 import { bakeSkyEnv, createSky } from './sky';
 import { UltFx } from './ult-fx';
 import { WarScene } from './war';
+import { Motes, Plume } from './weather';
 
 export type ViewMode = 'chase' | 'cockpit';
 
@@ -96,6 +98,9 @@ export class World {
   private readonly sky = createSky();
   private ocean: Ocean;
   private readonly clouds = new Clouds();
+  private readonly aurora = new Aurora();
+  private readonly plume = new Plume();
+  private readonly motes = new Motes();
   private readonly islands = new Islands();
   private readonly particles = new Particles();
   private readonly ribbons = [new Ribbon(), new Ribbon()];
@@ -136,7 +141,7 @@ export class World {
     this.sun.shadow.normalBias = 0.06;
     this.sun.shadow.bias = -0.0002;
     this.ocean = new Ocean(QUALITY[quality].detail);
-    this.scene.add(this.sky, this.ocean.mesh, this.sun, this.sun.target, this.hemi, this.carrier.object, this.jet.object, this.islands.group, this.particles.mesh, this.streaks.mesh, this.cone.mesh, this.clouds.composite, this.kit.group, this.arms.missiles.mesh, this.ult.group, this.foeUlt.group);
+    this.scene.add(this.sky, this.ocean.mesh, this.sun, this.sun.target, this.hemi, this.carrier.object, this.jet.object, this.islands.group, this.particles.mesh, this.streaks.mesh, this.cone.mesh, this.clouds.composite, this.aurora.mesh, this.plume.mesh, this.motes.mesh, this.kit.group, this.arms.missiles.mesh, this.ult.group, this.foeUlt.group);
     for (const r of this.ribbons) this.scene.add(r.mesh);
     this.crew(1);
     this.carrier.object.traverse((o) => { if (o instanceof Mesh) o.layers.enable(OCCLUDER_LAYER); });
@@ -208,7 +213,13 @@ export class World {
     this.sun.color.set(s.sun.color);
     this.sun.intensity = s.sun.intensity;
     this.hemi.color.set(s.sky.ambient);
-    const night = 1 - smoothstep(4, 22, s.sun.elevation);
+    // 下からの照り返し。溶岩の空域では、機体と船の腹が赤く照らされる
+    this.hemi.groundColor.set(s.sky.under ?? 0x24343c);
+    this.hemi.intensity = s.surface === 'lava' ? 2.2 : 0.3;
+    this.aurora.mesh.visible = !!s.sky.aurora;
+    this.plume.setStage(s);
+    this.motes.setStage(s);
+    const night = s.surface === 'lava' ? 1 : 1 - smoothstep(4, 22, s.sun.elevation);
     this.carrier.setNight(night);
     this.war.setNight(night);
     this.renderer.toneMappingExposure = s.exposure;
@@ -774,6 +785,7 @@ export class World {
     this.shake = Math.max(0, this.shake - dt * 0.8);
     this.carrier.update(dt);
     this.particles.update(dt, this.camera.position);
+    this.motes.update(this.vel.length());
 
     const cam = this.sun.shadow.camera;
     if (cam.right !== shadowRadius) {

@@ -38,9 +38,11 @@ export function lavaMaterial(uniforms: Record<string, IUniform>) {
         // 殻は、粘りながらゆっくり流れる
         vec4 slow = texture2D(uNoise, xz / 1500.0 + uTime * vec2(0.0011, -0.0007));
         vec2 p = xz + vec2(uTime * 2.2, uTime * -1.3) + (slow.ra - 0.5) * 120.0;
+        vec4 a = texture2D(uPlates, p / 640.0);
+        vec4 b = texture2D(uPlates, p.yx / 176.0 + slow.g * 0.05);
         // 下から湧き上がって、殻の薄いところ
-        float rise = texture2D(uNoise, p / 5200.0 + 0.21).r * 0.7 + slow.a * 0.3;
-        float hot = smoothstep(0.52, 0.72, rise);
+        float rise = texture2D(uNoise, p / 5200.0 + 0.62).r * 0.7 + slow.a * 0.3;
+        float hot = smoothstep(0.55, 0.74, rise);
 
         // --- 熱の源: 岸、母艦 ---
         vec2 uv = (xz - uMapRect.xy) / uMapRect.z + 0.5;
@@ -48,30 +50,33 @@ export function lavaMaterial(uniforms: Record<string, IUniform>) {
         vec2 e = smoothstep(vec2(0.5), vec2(0.47), abs(uv - 0.5));
         float depth = mix(60.0, -ground, e.x * e.y);
         float shore = exp(-max(depth, 0.0) / 9.0);
-        float stir = shore, press = 0.0;
+        float stir = shore, press = 0.0, streak = 1.0;
         if (uShip > 0.5) {
           vec2 q = xz / uShip;
-          float bow = q.y + 152.0, aft = q.y - 152.0;
+          float bow = q.y + 152.0, aft = q.y - 150.0, edge = (slow.a + b.a - 1.0) * 16.0;
           float beam = 21.0 * smoothstep(-154.0, -70.0, q.y), off = length(vec2(max(abs(q.x) - beam, 0.0), max(max(-bow, aft), 0.0)));
-          float wide = 21.0 + max(aft, 0.0) * 0.06;
-          float trail = smoothstep(wide, wide * 0.45, abs(q.x)) * smoothstep(-6.0, 12.0, aft) * exp(-max(aft, 0.0) / 520.0);
-          stir = max(stir, max(smoothstep(19.0, 1.0, off), trail * 1.15));
-          // 押しのけられた殻が、船のわきに寄って盛り上がる
-          press = smoothstep(16.0, 24.0, off) * smoothstep(54.0, 28.0, off) * step(aft, 60.0);
+          // 通ったあとは、しばらく殻のない帯になり、端からまた固まっていく
+          float wide = 27.0 + max(aft, 0.0) * 0.05 + edge;
+          float trail = smoothstep(wide, wide * 0.2, abs(q.x)) * smoothstep(-8.0, 10.0, aft) * exp(-max(aft, 0.0) / 640.0);
+          stir = max(stir, max(smoothstep(46.0 + edge, 6.0, off), trail * 1.2));
+          // 船が引いた流れの筋
+          streak = mix(1.0, 0.45 + 1.1 * texture2D(uNoise, vec2(q.x / 47.0 + 0.3, (q.y - uTime * 11.0) / 330.0)).g, smoothstep(0.1, 0.5, trail));
+          // 押しのけられた殻が、船のわきに寄って重なる
+          press = smoothstep(26.0, 40.0, off + edge * 0.5) * smoothstep(92.0, 52.0, off) * step(aft, 40.0);
         }
 
         // --- 殻の割れ目 ---
-        vec4 a = texture2D(uPlates, p / 640.0);
-        vec4 b = texture2D(uPlates, p.yx / 176.0 + slow.g * 0.05);
-        float young = max(hot, stir);
-        float wa = mix(0.05, 0.34, young) * (0.55 + 0.9 * a.g), wb = mix(0.02, 0.62, young * young) * (0.4 + b.g);
+        float young = max(hot * 0.85, stir);
+        float wa = mix(0.05, 0.26, young) * (0.55 + 0.9 * a.g), wb = mix(0.02, 0.42, young * young) * (0.4 + b.g);
         float heat = smoothstep(wa, wa * 0.12, a.r);
-        heat = max(heat, smoothstep(wb, wb * 0.1, b.r) * mix(0.42, 0.92, young) * smoothstep(0.15, 0.6, a.g + young));
-        heat = max(heat, smoothstep(0.55, 1.1, stir) * (0.72 + 0.3 * b.a));
+        heat = max(heat, smoothstep(wb, wb * 0.1, b.r) * mix(0.42, 0.8, young) * smoothstep(0.15, 0.6, a.g + young));
+        // 熱の源のすぐそばは、殻がかけらだけになる
+        float bare = stir * 1.25 - 0.35 - 0.42 * b.r - 0.3 * (b.a - 0.5);
+        heat = max(heat, smoothstep(0.0, 0.5, bare) * (0.62 + 0.34 * b.a) * streak);
         // 割れ目のまわりは、殻の下から赤く透ける
         float under = exp(-a.r * mix(9.0, 4.0, young)) * mix(0.16, 0.34, young);
         heat = max(heat, under) * mix(0.82 + 0.36 * slow.g, 1.0, stir);
-        heat *= 1.0 - press * 0.75;
+        heat *= 1.0 - press * smoothstep(0.04, 0.2, b.r) * 0.9;
 
         // --- 殻の色。遠い空と月を、鈍く映す ---
         float h = min(a.r * 3.0, 1.0) * 0.7 + b.a * 0.5 + min(b.r * 3.0, 1.0) * 0.22 + press * b.r * 1.6;
@@ -85,7 +90,7 @@ export function lavaMaterial(uniforms: Record<string, IUniform>) {
 
         // 遠くは、割れ目が見分けられないので、平均の明るさにする
         vec3 glow = heatColor(heat);
-        glow = mix(glow, vec3(0.33, 0.052, 0.008) * (0.22 + 1.5 * hot + 1.2 * shore) + glow * 0.35, farK);
+        glow = mix(glow, vec3(0.30, 0.046, 0.007) * (0.1 + 1.1 * hot + 1.2 * shore) + glow * 0.4, farK);
         col += glow;
         gl_FragColor = vec4(applyHaze(col, vP, cameraPosition), 1.0);
       }`,

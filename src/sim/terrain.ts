@@ -175,10 +175,10 @@ export class Terrain {
       for (const k of p.cuts) fall = Math.max(fall, ((lx - p.x) * k.x + (lz - p.z) * k.z) * k.k);
       h = Math.max(h, p.h - fall);
     }
-    h += d.height * (noise2(px * 1.9, pz * 1.9, seed) * 0.1 + noise2(px * 5.3, pz * 5.3, seed + 1) * 0.045);
+    h += d.height * (noise2(px * 1.9, pz * 1.9, seed) * 0.09 + noise2(px * 5.3, pz * 5.3, seed + 1) * 0.03);
     if (h <= 0) return Math.max(SEABED, h * 0.5);
-    // 水ぎわは、波に削られて低い崖になる
-    return h * 0.93 + Math.min(h * 2, d.height * 0.07);
+    // 頂に近いほど切り立つ。水ぎわは、波に削られて低い崖になる
+    return d.height * 0.9 * (h / d.height) ** 1.35 + Math.min(h * 2, d.height * 0.09);
   }
 
   /** 六角の柱が並ぶ玄武岩。高さは柱ごとに決まるので、上は段々に、まわりは柱の側面になる */

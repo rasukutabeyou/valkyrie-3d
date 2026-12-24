@@ -39,6 +39,8 @@ export interface StageDef {
   sea: { deep: number; shallow: number; chop: number; ice?: number };
   cloud: { coverage: number; base: number; top: number; density: number };
   exposure: number;
+  /** 空気中を漂うもの。省くと無し */
+  motes?: 'snow' | 'ember';
   islands: IslandDef[];
   /** ゲートの中心座標。順番にくぐる */
   gates: [number, number, number][];
@@ -162,11 +164,12 @@ export const STAGES: StageDef[] = [
     level: 2,
     climate: 'frost',
     seed: 71,
-    sun: { azimuth: 232, elevation: 3, color: 0xffa98a, intensity: 3.0 },
+    sun: { azimuth: 232, elevation: 3, color: 0xffc6aa, intensity: 2.7 },
     sky: { zenith: 0x101d4a, horizon: 0x6f7fae, glow: 0xff9a86, ambient: 0x7f9bd8, haze: 1.0, aurora: 0x2f9f78 },
     sea: { deep: 0x04202e, shallow: 0x2b9fb0, chop: 0.35, ice: 0.5 },
-    cloud: { coverage: 0.3, base: 1300, top: 1900, density: 0.8 },
+    cloud: { coverage: 0.02, base: 1500, top: 2100, density: 0.8 },
     exposure: 1,
+    motes: 'snow',
     islands: [
       // 正面。真ん中を、縦に割れ目が走る
       { kind: 'berg', x: 40, z: -3300, rx: 700, rz: 600, height: 215, cleft: 185 },
@@ -208,11 +211,12 @@ export const STAGES: StageDef[] = [
     climate: 'heat',
     surface: 'lava',
     seed: 59,
-    sun: { azimuth: 150, elevation: 38, color: 0xb9c4e6, intensity: 0.9 },
-    sky: { zenith: 0x150b0c, horizon: 0x5a2015, glow: 0xff5a24, ambient: 0x4a3c44, haze: 1.1, under: 0x8a2a10 },
+    sun: { azimuth: 150, elevation: 38, color: 0xc3c6dc, intensity: 0.75 },
+    sky: { zenith: 0x140e10, horizon: 0x552619, glow: 0xff5a24, ambient: 0x58657c, haze: 0.85, under: 0x96481e },
     sea: { deep: 0x120604, shallow: 0xff5a14, chop: 0 },
-    cloud: { coverage: 0.5, base: 1350, top: 2150, density: 1.1 },
+    cloud: { coverage: 0.52, base: 1400, top: 2300, density: 1.2 },
     exposure: 1,
+    motes: 'ember',
     islands: [
       ...caldera(0, -2500, 8200, 900),
       { kind: 'cone', x: 3500, z: -8700, rx: 2100, height: 1250 },

@@ -188,7 +188,7 @@ export class Ocean {
           #ifdef ICE
             vec4 floe = floes(vXZ, V, dist, depth);
             // 板の縁の、水に沈んだところが、青緑に透ける
-            body = mix(body, uShallow * light * 0.62, floe.w * (1.0 - farK * 0.7));
+            body = mix(body, uShallow * light * 0.36, floe.w * (1.0 - farK * 0.7));
             foam *= 0.35;
           #endif
           vec3 col = mix(body, refl, F) + sun;
@@ -298,13 +298,15 @@ vec4 floes(vec2 p, vec3 V, float dist, float depth) {
   float big = smoothstep(0.0, aa, top.x), bit = smoothstep(0.0, aa * 2.4, top.y) * 0.92;
   float side = max(smoothstep(0.0, aa, low.x), smoothstep(0.0, aa * 2.4, low.y) * 0.8);
   float up = max(big, bit);
-  return vec4(up, side * (1.0 - up), mix(top.w, 0.35 + 0.9 * top.z, big * 0.6) + 0.25 * smoothstep(0.14, 0.0, top.x) * big, max(smoothstep(-0.16, 0.0, low.x), 0.7 * smoothstep(-0.2, 0.0, low.y))) * lie;
+  return vec4(up, side * (1.0 - up), mix(top.w, 0.35 + 0.9 * top.z, big * 0.6) + 0.25 * smoothstep(0.14, 0.0, top.x) * big, max(smoothstep(-0.07, 0.0, low.x), 0.5 * smoothstep(-0.12, 0.0, low.y))) * lie;
 }
 vec3 floeColor(vec3 col, vec4 f, vec3 p, vec3 V, float shade) {
-  float g0 = texture2D(uNoise, p.xz / 71.0).a, gx = texture2D(uNoise, (p.xz + vec2(2.5, 0.0)) / 71.0).a, gz = texture2D(uNoise, (p.xz + vec2(0.0, 2.5)) / 71.0).a;
-  vec3 n = normalize(vec3((g0 - gx) * 2.6, 1.0, (g0 - gz) * 2.6));
-  vec3 lit = uZenith * 1.25 + uHorizon * 0.62 + uAurora * 0.16 + uSunColor * (0.16 * max(dot(n, uSunDir), 0.0) + 0.012) * shade;
-  vec3 snow = vec3(0.74, 0.82, 0.92) * (0.62 + 0.42 * f.z) * lit;
+  // 風の向きに伸びた、雪の吹きだまり
+  vec2 q = vec2(p.x * 0.8 + p.z * 0.6, p.z * 0.8 - p.x * 0.6);
+  vec4 d0 = texture2D(uNoise, q / vec2(210.0, 74.0)), d1 = texture2D(uNoise, (q + vec2(3.0, 0.0)) / vec2(210.0, 74.0));
+  float rise = (d1.a - d0.a) * 3.2 + (texture2D(uNoise, p.xz / 19.0).b - 0.5) * 0.12;
+  vec3 lit = uZenith * 1.25 + uHorizon * 0.62 + uAurora * 0.16 + uSunColor * max(0.034 + rise * 0.22, 0.0) * shade;
+  vec3 snow = vec3(0.74, 0.82, 0.92) * (0.6 + 0.3 * f.z + 0.2 * d0.r) * lit;
   vec3 wall = vec3(0.16, 0.36, 0.46) * lit;
   return mix(mix(col, wall, f.y), snow, f.x);
 }
