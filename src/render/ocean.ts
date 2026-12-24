@@ -2,7 +2,8 @@ import { BufferAttribute, BufferGeometry, Color, DataTexture, LinearFilter, Mesh
 import type { StageDef } from '../data/stages';
 import type { Terrain } from '../sim/terrain';
 import { ATMO_GLSL, atmo } from './atmosphere';
-import { waterTexture } from './textures';
+import { lavaMaterial } from './lava';
+import { platesTexture, waterTexture } from './textures';
 
 const MAP = 768;
 /** 水深マップが覆う範囲。中心は z = MAP_CZ */
@@ -34,8 +35,14 @@ function polarGrid(rings: number, segs: number) {
   return g;
 }
 
+/** 足もとの面。ふつうは海で、流氷を浮かべられる。溶岩の空域では、溶岩になる */
 export class Ocean {
   readonly mesh: Mesh;
+  private readonly water: ShaderMaterial;
+  private readonly waves: BufferGeometry;
+  private lava: ShaderMaterial | null = null;
+  /** 溶岩は波打たないので、粗い格子でよい */
+  private readonly flat = polarGrid(36, 72);
   private readonly u = {
     ...atmo,
     uWater: { value: waterTexture() },
@@ -46,10 +53,12 @@ export class Ocean {
     uChop: { value: 1 },
     /** 母艦の大きさの倍率。いなければ 0 */
     uShip: { value: 1 },
+    uIce: { value: 0 },
+    uPlates: { value: null as DataTexture | null },
   };
 
   constructor(detail: number) {
-    const mat = new ShaderMaterial({
+    this.water = new ShaderMaterial({
       uniforms: this.u,
       vertexShader: /* glsl */ `
         uniform float uTime, uChop;
@@ -73,6 +82,7 @@ export class Ocean {
         varying vec2 vXZ;
         ${ATMO_GLSL}
         ${WAVES}
+        ${FLOES}
 
         vec2 ripple(vec2 p, float scale, vec2 flow) {
           return texture2D(uWater, p / scale + flow * uTime).xy * 2.0 - 1.0;
@@ -113,6 +123,9 @@ export class Ocean {
           R.y = abs(R.y) + sigma * 0.32;
           R = normalize(R);
           vec3 refl = skyColor(R);
+          #ifdef ICE
+            refl += auroraGlow(R);
+          #endif
           refl *= mix(0.86, 1.0, shade);
           if (uShip > 0.5 && dot(vP.xz, vP.xz) < 3.6e5 * uShip * uShip) refl = mix(refl, uHorizon * 0.16, shipHit(vP, R) * 0.9);
 
@@ -172,13 +185,23 @@ export class Ocean {
           }
           foam = clamp(foam, 0.0, 1.0);
 
+          #ifdef ICE
+            vec4 floe = floes(vXZ, V, dist, depth);
+            // 板の縁の、水に沈んだところが、青緑に透ける
+            body = mix(body, uShallow * light * 0.62, floe.w * (1.0 - farK * 0.7));
+            foam *= 0.35;
+          #endif
           vec3 col = mix(body, refl, F) + sun;
           vec3 foamCol = (uHorizon * 0.42 + uSunColor * 0.2 * (0.35 + ndl) * shade);
           col = mix(col, foamCol, foam * 0.88);
+          #ifdef ICE
+            col = floeColor(col, floe, vP, V, shade);
+          #endif
           gl_FragColor = vec4(applyHaze(col, vP, cameraPosition), 1.0);
         }`,
     });
-    this.mesh = new Mesh(polarGrid(Math.round(230 * detail), Math.round(288 * detail)), mat);
+    this.waves = polarGrid(Math.round(230 * detail), Math.round(288 * detail));
+    this.mesh = new Mesh(this.waves, this.water);
     this.mesh.frustumCulled = false;
   }
 
@@ -188,6 +211,15 @@ export class Ocean {
   }
 
   setStage(s: StageDef, terrain: Terrain) {
+    const lava = s.surface === 'lava', ice = !!s.sea.ice;
+    if (ice) this.u.uPlates.value ??= platesTexture();
+    this.u.uIce.value = s.sea.ice ?? 0;
+    if (!!this.water.defines.ICE !== ice) {
+      this.water.defines = ice ? { ICE: 1 } : {};
+      this.water.needsUpdate = true;
+    }
+    this.mesh.geometry = lava ? this.flat : this.waves;
+    this.mesh.material = lava ? (this.lava ??= lavaMaterial(this.u)) : this.water;
     this.u.uDeep.value.set(s.sea.deep);
     this.u.uShallow.value.set(s.sea.shallow);
     this.u.uChop.value = s.sea.chop;
@@ -235,4 +267,46 @@ vec2 waveSlope(vec2 p) {
   }
   return s;
 }
+`;
+
+/** 流氷。割れた板の模様を、海面に重ねる。少し離れた2か所で模様を調べて、板の厚みを見せる */
+const FLOES = /* glsl */ `
+#ifdef ICE
+uniform sampler2D uPlates;
+uniform float uIce;
+
+/** 板があるところ。x: 大きな板 y: 小さなかけら(0 より大きければ氷の上) z: 板ごとの乱数 w: ざらつき */
+vec4 floeField(vec2 p, vec2 open) {
+  vec4 a = texture2D(uPlates, p / 1350.0), b = texture2D(uPlates, p.yx / 310.0 + 0.37);
+  return vec4(a.r - open.x * (0.7 + 0.6 * a.g), b.r - open.y * (0.55 + 0.9 * b.g), a.g, b.a);
+}
+/** x: 上の面 y: 側面 z: 明るさのむら w: 縁の、水に沈んだ棚 */
+vec4 floes(vec2 p, vec3 V, float dist, float depth) {
+  // 氷の多いところと、開けた水路。母艦のまわりと、通ったあとには、水路が開く
+  float pack = texture2D(uNoise, p / 7400.0 + 0.13).r * 0.62 + texture2D(uNoise, p / 2300.0 + 0.5).a * 0.38;
+  float close = smoothstep(0.72, 0.4, pack + (0.5 - uIce) * 0.5);
+  if (uShip > 0.5) {
+    vec2 q = p / uShip;
+    float lane = smoothstep(120.0, 46.0, abs(q.x)) * smoothstep(-420.0, -230.0, q.y) * smoothstep(3800.0, 1200.0, q.y);
+    close *= 1.0 - lane;
+  }
+  vec2 open = vec2(mix(1.15, 0.045, close), mix(1.25, 0.2, close));
+  vec4 low = floeField(p, open);
+  vec2 lean = V.xz / max(V.y, 0.06);
+  vec4 top = floeField(p + lean * 1.3, open);
+  float aa = 0.012 + dist * 6e-6, lie = smoothstep(-1.0, 3.0, depth);
+  float big = smoothstep(0.0, aa, top.x), bit = smoothstep(0.0, aa * 2.4, top.y) * 0.92;
+  float side = max(smoothstep(0.0, aa, low.x), smoothstep(0.0, aa * 2.4, low.y) * 0.8);
+  float up = max(big, bit);
+  return vec4(up, side * (1.0 - up), mix(top.w, 0.35 + 0.9 * top.z, big * 0.6) + 0.25 * smoothstep(0.14, 0.0, top.x) * big, max(smoothstep(-0.16, 0.0, low.x), 0.7 * smoothstep(-0.2, 0.0, low.y))) * lie;
+}
+vec3 floeColor(vec3 col, vec4 f, vec3 p, vec3 V, float shade) {
+  float g0 = texture2D(uNoise, p.xz / 71.0).a, gx = texture2D(uNoise, (p.xz + vec2(2.5, 0.0)) / 71.0).a, gz = texture2D(uNoise, (p.xz + vec2(0.0, 2.5)) / 71.0).a;
+  vec3 n = normalize(vec3((g0 - gx) * 2.6, 1.0, (g0 - gz) * 2.6));
+  vec3 lit = uZenith * 1.25 + uHorizon * 0.62 + uAurora * 0.16 + uSunColor * (0.16 * max(dot(n, uSunDir), 0.0) + 0.012) * shade;
+  vec3 snow = vec3(0.74, 0.82, 0.92) * (0.62 + 0.42 * f.z) * lit;
+  vec3 wall = vec3(0.16, 0.36, 0.46) * lit;
+  return mix(mix(col, wall, f.y), snow, f.x);
+}
+#endif
 `;

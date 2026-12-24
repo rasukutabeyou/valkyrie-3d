@@ -111,6 +111,43 @@ export function waterTexture() {
   return (waterTex = finish(d, S));
 }
 
+/** 端がつながる、割れた板の敷き詰め。[板の端までの距離, 板ごとの乱数] を返す(距離は板の大きさが約1) */
+function periodicPlates(seed: number, period: number) {
+  const r = rng(seed), p = Array.from({ length: period * period }, () => [0.12 + r() * 0.76, 0.12 + r() * 0.76, r()]);
+  const wrap = (i: number) => ((i % period) + period) % period;
+  return (x: number, y: number): [number, number] => {
+    const xi = Math.floor(x), yi = Math.floor(y);
+    let near = 9, cx = 0, cy = 0, id = 0;
+    for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) {
+      const c = p[wrap(yi + j) * period + wrap(xi + i)], dx = xi + i + c[0] - x, dy = yi + j + c[1] - y, d = dx * dx + dy * dy;
+      if (d < near) [near, cx, cy, id] = [d, dx, dy, c[2]];
+    }
+    let edge = 9;
+    for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) {
+      const c = p[wrap(yi + j) * period + wrap(xi + i)], dx = xi + i + c[0] - x, dy = yi + j + c[1] - y, ex = dx - cx, ey = dy - cy, l = ex * ex + ey * ey;
+      if (l > 1e-6) edge = Math.min(edge, (((dx + cx) * ex + (dy + cy) * ey) / 2) / Math.sqrt(l));
+    }
+    return [edge, id];
+  };
+}
+
+let platesTex: DataTexture | null = null;
+/** 割れた板。流氷と溶岩の殻に使う。R: 大きな板の端までの距離(0 が割れ目) G: 板ごとの乱数 B: 中の細かいひびまでの距離 A: 表面のざらつき */
+export function platesTexture() {
+  if (platesTex) return platesTex;
+  const S = 512, big = periodicPlates(311, 7), fine = periodicPlates(312, 23), bend = [periodicNoise(313, 14), periodicNoise(314, 14)], rough = [32, 64].map((p, i) => ({ p, n: periodicNoise(320 + i, p) }));
+  const d = new Uint8Array(S * S * 4), q = (x: number) => Math.max(0, Math.min(255, Math.round(x * 255)));
+  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+    const u = x / S, v = y / S, i = (y * S + x) * 4, bx = bend[0](u * 14, v * 14) * 0.02, by = bend[1](u * 14, v * 14) * 0.02;
+    const [edge, id] = big((u + bx) * 7, (v + by) * 7);
+    d[i] = q(edge * 1.9);
+    d[i + 1] = q(id);
+    d[i + 2] = q(fine((u + bx) * 23, (v + by) * 23)[0] * 1.9);
+    d[i + 3] = q(0.5 + rough[0].n(u * 32, v * 32) * 0.4 + rough[1].n(u * 64, v * 64) * 0.22);
+  }
+  return (platesTex = finish(d, S));
+}
+
 /** Canvas に描いた絵をテクスチャにする。color=true なら sRGB */
 export function canvasTexture(w: number, h: number, draw: (g: CanvasRenderingContext2D, w: number, h: number) => void, color = true) {
   const c = document.createElement('canvas');

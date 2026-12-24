@@ -1,0 +1,93 @@
+import { ShaderMaterial, type IUniform } from 'three';
+import { ATMO_GLSL } from './atmosphere';
+import { platesTexture } from './textures';
+
+/** 熱 0..1 を、光る色にする。0 は冷えた殻、中ほどは赤から橙、1 は黄 */
+export const HEAT_GLSL = /* glsl */ `
+vec3 heatColor(float k) {
+  vec3 c = vec3(0.42, 0.028, 0.004) * smoothstep(0.0, 0.42, k);
+  c = mix(c, vec3(1.35, 0.27, 0.025), smoothstep(0.3, 0.72, k));
+  return mix(c, vec3(2.1, 1.02, 0.2), smoothstep(0.7, 1.0, k));
+}`;
+
+/** 溶岩の面。黒い殻が大半で、割れ目だけが光る。海と同じ値(水深の地図、母艦の大きさ)を使う */
+export function lavaMaterial(uniforms: Record<string, IUniform>) {
+  return new ShaderMaterial({
+    uniforms: { ...uniforms, uPlates: { value: platesTexture() } },
+    vertexShader: /* glsl */ `
+      varying vec3 vP;
+      void main() {
+        vP = vec3(position.x + cameraPosition.x, 0.0, position.z + cameraPosition.z);
+        gl_Position = projectionMatrix * viewMatrix * vec4(vP, 1.0);
+      }`,
+    fragmentShader: /* glsl */ `
+      uniform sampler2D uPlates, uDepthMap;
+      uniform vec4 uMapRect;
+      uniform float uShip;
+      varying vec3 vP;
+      ${ATMO_GLSL}
+      ${HEAT_GLSL}
+
+      void main() {
+        vec3 toEye = cameraPosition - vP;
+        float dist = length(toEye);
+        vec3 V = toEye / dist;
+        float farK = smoothstep(700.0, 5200.0, dist);
+        vec2 xz = vP.xz;
+
+        // 殻は、粘りながらゆっくり流れる
+        vec4 slow = texture2D(uNoise, xz / 1500.0 + uTime * vec2(0.0011, -0.0007));
+        vec2 p = xz + vec2(uTime * 2.2, uTime * -1.3) + (slow.ra - 0.5) * 120.0;
+        // 下から湧き上がって、殻の薄いところ
+        float rise = texture2D(uNoise, p / 5200.0 + 0.21).r * 0.7 + slow.a * 0.3;
+        float hot = smoothstep(0.52, 0.72, rise);
+
+        // --- 熱の源: 岸、母艦 ---
+        vec2 uv = (xz - uMapRect.xy) / uMapRect.z + 0.5;
+        float ground = texture2D(uDepthMap, uv).r * 60.0 - 54.0;
+        vec2 e = smoothstep(vec2(0.5), vec2(0.47), abs(uv - 0.5));
+        float depth = mix(60.0, -ground, e.x * e.y);
+        float shore = exp(-max(depth, 0.0) / 9.0);
+        float stir = shore, press = 0.0;
+        if (uShip > 0.5) {
+          vec2 q = xz / uShip;
+          float bow = q.y + 152.0, aft = q.y - 152.0;
+          float beam = 21.0 * smoothstep(-154.0, -70.0, q.y), off = length(vec2(max(abs(q.x) - beam, 0.0), max(max(-bow, aft), 0.0)));
+          float wide = 21.0 + max(aft, 0.0) * 0.06;
+          float trail = smoothstep(wide, wide * 0.45, abs(q.x)) * smoothstep(-6.0, 12.0, aft) * exp(-max(aft, 0.0) / 520.0);
+          stir = max(stir, max(smoothstep(19.0, 1.0, off), trail * 1.15));
+          // 押しのけられた殻が、船のわきに寄って盛り上がる
+          press = smoothstep(16.0, 24.0, off) * smoothstep(54.0, 28.0, off) * step(aft, 60.0);
+        }
+
+        // --- 殻の割れ目 ---
+        vec4 a = texture2D(uPlates, p / 640.0);
+        vec4 b = texture2D(uPlates, p.yx / 176.0 + slow.g * 0.05);
+        float young = max(hot, stir);
+        float wa = mix(0.05, 0.34, young) * (0.55 + 0.9 * a.g), wb = mix(0.02, 0.62, young * young) * (0.4 + b.g);
+        float heat = smoothstep(wa, wa * 0.12, a.r);
+        heat = max(heat, smoothstep(wb, wb * 0.1, b.r) * mix(0.42, 0.92, young) * smoothstep(0.15, 0.6, a.g + young));
+        heat = max(heat, smoothstep(0.55, 1.1, stir) * (0.72 + 0.3 * b.a));
+        // 割れ目のまわりは、殻の下から赤く透ける
+        float under = exp(-a.r * mix(9.0, 4.0, young)) * mix(0.16, 0.34, young);
+        heat = max(heat, under) * mix(0.82 + 0.36 * slow.g, 1.0, stir);
+        heat *= 1.0 - press * 0.75;
+
+        // --- 殻の色。遠い空と月を、鈍く映す ---
+        float h = min(a.r * 3.0, 1.0) * 0.7 + b.a * 0.5 + min(b.r * 3.0, 1.0) * 0.22 + press * b.r * 1.6;
+        vec3 px = dFdx(vP), pz = dFdy(vP);
+        float det = px.x * pz.z - px.z * pz.x;
+        vec2 slope = vec2(dFdx(h) * pz.z - dFdy(h) * px.z, dFdy(h) * px.x - dFdx(h) * pz.x) / (abs(det) + 1e-4) * sign(det);
+        vec3 N = normalize(vec3(-clamp(slope * 2.2, -1.4, 1.4) * (1.0 - farK), 1.0).xzy);
+        float F = 0.03 + 0.5 * pow(1.0 - clamp(dot(N, V), 0.0, 1.0), 4.0);
+        vec3 crust = vec3(0.021, 0.0165, 0.0165) * (0.55 + 0.9 * a.g) * (0.6 + 0.8 * b.a);
+        vec3 col = crust * (uSunColor * max(dot(N, uSunDir), 0.0) * 1.3 + uZenith * 2.0 + uUnder * 0.6) + skyColor(reflect(-V, N)) * F * 0.45;
+
+        // 遠くは、割れ目が見分けられないので、平均の明るさにする
+        vec3 glow = heatColor(heat);
+        glow = mix(glow, vec3(0.33, 0.052, 0.008) * (0.22 + 1.5 * hot + 1.2 * shore) + glow * 0.35, farK);
+        col += glow;
+        gl_FragColor = vec4(applyHaze(col, vP, cameraPosition), 1.0);
+      }`,
+  });
+}
