@@ -34,14 +34,14 @@ export function lavaMaterial(uniforms: Record<string, IUniform>) {
         vec3 toEye = cameraPosition - vP;
         float dist = length(toEye);
         vec3 V = toEye / dist;
-        float farK = smoothstep(700.0, 5200.0, dist);
+        float farK = smoothstep(500.0, 4200.0, dist);
         vec2 xz = vP.xz;
 
         // 殻は、粘りながらゆっくり流れる
         vec4 slow = texture2D(uNoise, xz / 1500.0 + uTime * vec2(0.0011, -0.0007));
         vec2 p = xz + vec2(uTime * 2.2, uTime * -1.3) + (slow.ra - 0.5) * 120.0;
-        vec4 a = texture2D(uPlates, p / 640.0);
-        vec4 b = texture2D(uPlates, p.yx / 176.0 + slow.g * 0.05);
+        vec4 a = texture2D(uPlates, p / 900.0);
+        vec4 b = texture2D(uPlates, p.yx / 240.0 + slow.g * 0.05);
         vec4 c = texture2D(uPlates, p / 58.0);
         // 下から湧き上がって、殻の薄いところ
         float rise = texture2D(uNoise, p / 5200.0 + 0.62).r * 0.7 + slow.a * 0.3;
@@ -70,9 +70,9 @@ export function lavaMaterial(uniforms: Record<string, IUniform>) {
 
         // --- 殻の割れ目 ---
         float young = max(hot * 0.85, stir);
-        float wa = mix(0.05, 0.26, young) * (0.55 + 0.9 * a.g), wb = mix(0.02, 0.42, young * young) * (0.4 + b.g);
+        float wa = mix(0.038, 0.2, young) * (0.55 + 0.9 * a.g), wb = mix(0.02, 0.42, young * young) * (0.4 + b.g);
         // 1画素より細い割れ目は、幅を広げたぶん暗くする。そのままだと、点々になってちらつく
-        float px = dist * uPx / sqrt(max(V.y, 0.02)), soft = min(px * 0.012, 0.2), fine = min(px * 0.045, 0.28);
+        float px = dist * uPx / sqrt(max(V.y, 0.02)), soft = min(px * 0.013, 0.2), fine = min(px * 0.05, 0.28);
         float heat = smoothstep(wa + soft, max(wa * 0.12 - soft, -0.02), a.r) * wa / (wa + soft * 1.1);
         heat = max(heat, smoothstep(wb + fine, max(wb * 0.1 - fine, -0.02), b.r) * wb / (wb + fine * 1.4) * mix(0.42, 0.8, young) * smoothstep(0.15, 0.6, a.g + young));
         // 熱の源のすぐそばは、砕けた殻が浮くだけになる。近いほど、かけらが小さく、まばらになる

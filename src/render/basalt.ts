@@ -133,9 +133,9 @@ export const rockMaterial = () =>
         float snapped = smoothstep(0.014, 0.002, abs(fract(p.y / 83.0 + vRock.y * 7.0 + floor(vRock.x / 2.6) * 0.37) - 0.5));
         float rough = side * smoothstep(0.42, 0.2, rockTex.x) * (1.0 - pillar);
         rockGap = clamp(pillar * side * (joint + snapped * 0.5) + rough, 0.0, 1.0);
-        // 低い岩: まだ熱い割れ目が、網の目に走る
+        // 低い岩: まだ熱い割れ目が、網の目に走る。遠くでは細かくちらつくので消す
         float slag = step(0.5, vRock.z) * step(vRock.z, 1.5);
-        rockGap = max(rockGap, slag * smoothstep(0.035, 0.006, abs(texture2D(uNoise, p.xz / 420.0 + 0.13).a - 0.5)));
+        rockGap = max(rockGap, slag * smoothstep(0.035, 0.006, abs(texture2D(uNoise, p.xz / 420.0 + 0.13).a - 0.5)) * (1.0 - smoothstep(1000.0, 3600.0, distance(p, cameraPosition))));
         vec3 c = mix(vec3(0.050, 0.050, 0.055), vec3(0.098, 0.096, 0.101), rockTex.x * 0.6 + rockTex.y * 0.4) * (0.72 + 0.5 * vRock.y * pillar + 0.3 * (1.0 - pillar));
         // 上の面には、灰が積もる
         c = mix(c, vec3(0.125, 0.112, 0.108) * (0.7 + 0.6 * rockTex.y), (1.0 - side) * smoothstep(30.0, 120.0, p.y) * 0.7);
