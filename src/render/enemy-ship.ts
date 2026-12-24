@@ -24,7 +24,7 @@ export class EnemyShip {
   private readonly stand: Vector3;
   /** 部位ごとの x: 傷み 0..1(1 で残骸) */
   private readonly state = Array.from({ length: ENEMY_SHIP.parts.length + 1 }, () => new Vector4(0, 1, 0, 0));
-  private readonly u = { uBone: this.bones.uniform, uPart: { value: this.state }, uOpen: { value: 0 }, uNight: { value: 0 }, uBeat: { value: 0 }, uTall: { value: 64 } };
+  private readonly u = { uBone: this.bones.uniform, uPart: { value: this.state }, uOpen: { value: 0 }, uNight: { value: 0 }, uBeat: { value: 0 }, uTall: { value: 64 }, uLava: { value: 0 } };
   private open = 0;
   /** 艦橋が倒れる進み 0..1。無事なら 0 */
   private fall = 0;
@@ -74,8 +74,10 @@ export class EnemyShip {
     this.open = 1 - clamp(k, 0, 1);
   }
 
-  setNight(k: number) {
+  /** k: 灯りの明るさ 0..1  lava: 海の代わりに、溶岩に浮いている */
+  setNight(k: number, lava: boolean) {
     this.u.uNight.value = clamp(k, 0, 1);
+    this.u.uLava.value = lava ? 1 : 0;
   }
 
   update(dt: number) {

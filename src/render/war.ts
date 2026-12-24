@@ -20,6 +20,7 @@ export class WarScene {
   private readonly at = new Vector3();
   private battle: Battle | null = null;
   private night = 0;
+  private lava = false;
 
   constructor(private readonly scene: Scene, private readonly kit: Kit, private readonly carrier: Object3D) {
     this.own = new ShipDamage(kit, CARRIER_SPOTS);
@@ -40,12 +41,13 @@ export class WarScene {
     }
     if (!this.ship) return;
     this.ship.object.visible = !!t;
-    this.ship.setNight(this.night);
+    this.ship.setNight(this.night, this.lava);
     if (t) this.pose(t, 0);
   }
-  setNight(k: number) {
+  setNight(k: number, lava: boolean) {
     this.night = k;
-    this.ship?.setNight(k);
+    this.lava = lava;
+    this.ship?.setNight(k, lava);
   }
   clear() {
     for (const x of [this.own, this.foe, this.torpedoes]) x.clear();

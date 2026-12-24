@@ -229,7 +229,7 @@ export class World {
     this.motes.setStage(s);
     const night = s.surface === 'lava' ? 1 : 1 - smoothstep(4, 22, s.sun.elevation);
     this.carrier.setNight(night);
-    this.war.setNight(night);
+    this.war.setNight(night, s.surface === 'lava');
     this.renderer.toneMappingExposure = s.exposure;
     this.resetEffects();
   }
@@ -800,16 +800,16 @@ export class World {
   /** 機体の外から見る。操縦席の視点だったら、機体の絵を戻す */
   private outside() {
     this.jet.setCockpitView(false);
-    this.turret.object.visible = false;
+    this.turret.object.visible = this.streaks.mesh.visible = false;
     this.rush = 0;
   }
 
   /** 船を、少し離れた所からゆっくり回って見る(母艦戦の乗り換えと決着)。t: 見始めてからの秒数  low: 画面の下に板が出ている  size: 船の大きさの倍率 */
   watchShip(at: Vector3, t: number, low: boolean, size: number) {
     this.outside();
-    const tall = smoothstep(1.2, 0.5, this.camera.aspect), far = (430 + tall * 240) * size, a = 0.95 + t * 0.03;
+    const tall = smoothstep(1.2, 0.5, this.camera.aspect), far = (275 + tall * 285) * size, a = 0.95 + t * 0.03;
     this.v.set(at.x + Math.sin(a) * far, 0, at.z + Math.cos(a) * far);
-    this.v.y = Math.max((115 + tall * 50) * size, (this.terrain?.heightAt(this.v.x, this.v.z) ?? 0) + 30);
+    this.v.y = Math.max((82 + tall * 60) * size, (this.terrain?.heightAt(this.v.x, this.v.z) ?? 0) + 30);
     this.aim(this.v, this.look.set(at.x, low ? -far * 0.16 : 24 * size, at.z), this.v2.set(0, 1, 0), this.baseFov, 0);
   }
 

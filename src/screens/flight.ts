@@ -684,7 +684,7 @@ export class FlightScreen implements Screen {
     const fired = Math.round((d.shots - this.shots) / me.gun.pellets);
     this.shots = d.shots;
     a.shots(me.gun, fired, me.gun.rate * me.rapid, me.glow);
-    if (fired && this.touch) this.teach('slide', '機銃を押したまま、加速へ指を滑らせると、両方効く', 4);
+    if (fired && this.touch && !d.outcome && !this.s.seat) this.teach('slide', '機銃を押したまま、加速へ指を滑らせると、両方効く', 4);
     const { battle } = this.s, over = this.ended > 0 || (battle ? !!battle.outcome || !this.flow!.flying : d.down);
     a.ultHum(u.spec, over ? null : u.phase, u.t / (u.spec.charge || 1), dt);
     // 魂喰い: 吸い込む音。当てるたびに鳴らすと細切れになるので、まとまった量ごとに鳴らす

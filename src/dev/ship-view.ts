@@ -35,7 +35,7 @@ export function shipView(renderer: WebGLRenderer, q: URLSearchParams, cam: Vecto
   ship.object.position.copy(SPOT);
   ship.object.rotation.y = (num('turn', 0) * Math.PI) / 180;
   world.scene.add(ship.object);
-  ship.setNight(1 - smoothstep(4, 22, stage.sun.elevation));
+  ship.setNight(1 - smoothstep(4, 22, stage.sun.elevation), stage.surface === 'lava');
   ENEMY_SHIP.parts.forEach((_, i) => ship.setPart(i, { yaw, pitch, hp: dead.includes(i) ? 0 : 1 }));
   ship.setArmor(num('armor', 1));
 

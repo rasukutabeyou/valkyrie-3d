@@ -2,18 +2,19 @@ import { Mesh, PlaneGeometry } from 'three';
 import { ATMO_GLSL, atmo } from './atmosphere';
 import { SHADE, type ShipUniforms } from './enemy-ship-paint';
 import { inkMaterial } from './fx/ink';
+import { HEAT_GLSL } from './lava';
 
 /** 船の座標で、絵を重ねる海の広さ(m) */
 const X = 190, Z0 = -250, Z1 = 430;
 
 /**
  * 船のまわりの海に重ねる、航跡の泡、船の映り込み、影。海のシェーダーは味方の空母だけを知っているので、敵艦のぶんはここで描く。
- * 船が傾いて沈むときも海面に残り、沈みきると消える
+ * 船が傾いて沈むときも海面に残り、沈みきると消える。溶岩の上では、泡の代わりに、溶けて光る輪と帯になる
  */
 export function seaMesh(u: ShipUniforms) {
   const g = new PlaneGeometry(X * 2, Z1 - Z0, 8, 14).rotateX(-Math.PI / 2).translate(0, 0, (Z0 + Z1) / 2);
   const m = new Mesh(g, inkMaterial({
-    uniforms: { ...atmo, uOpen: u.uOpen, uNight: u.uNight, uBeat: u.uBeat, uTall: u.uTall },
+    uniforms: { ...atmo, uOpen: u.uOpen, uNight: u.uNight, uBeat: u.uBeat, uTall: u.uTall, uLava: u.uLava },
     vertexShader: /* glsl */ `
       uniform vec3 uSunDir; varying vec3 vShip, vSunS, vP, vEyeS; varying float vK, vBoil;
       void main() {
@@ -31,8 +32,8 @@ export function seaMesh(u: ShipUniforms) {
         if (near.w > 0.1) gl_Position.z = near.z / near.w * gl_Position.w;
       }`,
     fragmentShader: /* glsl */ `
-      varying vec3 vP, vEyeS; varying float vK, vBoil;
-      ${ATMO_GLSL} ${SHADE}
+      varying vec3 vP, vEyeS; varying float vK, vBoil; uniform float uLava;
+      ${ATMO_GLSL} ${SHADE} ${HEAT_GLSL}
       float hit(vec3 p, vec3 d, vec3 lo, vec3 hi) {
         vec3 inv = 1.0 / (d + 1e-5), a = (lo - p) * inv, b = (hi - p) * inv, n = min(a, b), f = max(a, b);
         float t = max(max(max(n.x, n.y), n.z), 0.0);
@@ -70,6 +71,14 @@ export function seaMesh(u: ShipUniforms) {
         float churn = clamp(max(wake, skirt * 0.6) * 0.55, 0.0, 1.0);
         c = mix(c, vec3(0.1, 0.4, 0.42) * light * 0.55, churn * 0.7); a = mix(a, 1.0, churn * 0.7);
         c = mix(c, light, foam); a = mix(a, 1.0, foam);
+        if (uLava > 0.5) {
+          // 船に押されて殻が砕け、下の溶岩が見える。黒いかけらが浮き、船尾からは、固まりかけの帯が伸びる
+          float chip = texture2D(uNoise, (q + flow * 0.5) / 31.0).g * 0.6 + w2 * 0.4, ring = smoothstep(46.0, 4.0, off + max(q.y - 156.0, 0.0) + (w1 - 0.45) * 26.0);
+          float melt = clamp(max(max(ring, wake * 1.15), vBoil * smoothstep(90.0, 10.0, off + max(q.y - 150.0, 0.0))), 0.0, 1.0);
+          float heat = melt * (0.38 + 0.52 * smoothstep(0.62, 0.34, chip)) * smoothstep(0.0, 0.35, melt);
+          c = heatColor(heat); a = smoothstep(0.06, 0.42, melt);
+          c *= a;
+        }
         float hz = hazeAmount(vP, cameraPosition);
         vec3 sky = skyColor(normalize(vec3(vP.x - cameraPosition.x, 0.015 * distance(vP, cameraPosition), vP.z - cameraPosition.z)));
         gl_FragColor = vec4(mix(c, sky * a, hz), a) * edge;
