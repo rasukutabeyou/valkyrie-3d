@@ -1,7 +1,7 @@
 import { Vector3, type PerspectiveCamera } from 'three';
 import { clamp } from '../sim/noise';
 
-const FONT = '"Barlow Condensed", "Hiragino Sans", "Noto Sans JP", "Yu Gothic UI", sans-serif';
+const FONT = '"Barlow Condensed", "Hiragino Sans", "Noto Sans JP", "Noto Sans CJK JP", "Yu Gothic UI", sans-serif';
 export const MAIN = '#e6fff0', DIM = 'rgba(236,255,244,.82)', MARK = '#ffd21f', WARN = '#ff7a5c', PLATE = 'rgba(14,20,26,.62)', INK = '#12181d', HEAT = '#ffb648';
 
 /** 書体の指定。大きさごとに用意の時間がかかるので、整数にそろえて種類を減らす */
@@ -16,9 +16,12 @@ export type Shown = { x: number; y: number; behind: boolean; vx: number; vy: num
 /** 計器に出る言葉。ここにない文字が出ても困らないが、初めて出る瞬間に少し止まることがある */
 const WORDS = 'ミサイル接近今左右へ急旋回またはフレア引きつけて捕捉されている後ろを取敵が姿消している見えない機首で操る遠い近好麻痺ひるみ鈍り撃冷却中溜め発動もう一度来る別いULT×.0123456789,機体母艦残り砲台を壊す橋守時間へ戻って乗換撃対大型着弾まで秒%:km敵攻';
 let warmed = '';
+/** 計器が日本語を書くときの、太さと大きさ(画面の倍率をかける前) */
+const SIZES: Record<number, number[]> = { 600: [14, 15, 16, 17, 18, 19, 20], 700: [15, 17, 18, 19, 20, 21, 23, 25, 26, 28, 32, 40] };
 /**
  * 計器の文字を、出撃前の暗転の間に一度書いておく。
- * 初めて使う漢字やカタカナは、書体を探すのに数十ミリ秒かかり、戦闘中に止まって見えることがある
+ * 初めて使う漢字やカタカナは、書体を探すのに数十ミリ秒かかり、戦闘中に止まって見えることがある。
+ * 計器と同じ所に貼った状態で書かないと、WebKit では別の書体として扱われ、控えが使われない
  */
 export function warmText(names: string[]) {
   const text = [...new Set(WORDS + names.join(''))].join('');
@@ -26,11 +29,14 @@ export function warmText(names: string[]) {
   warmed = text;
   const c = document.createElement('canvas'), g = c.getContext('2d')!, small = Math.min(innerWidth, innerHeight) < 520, u = small ? 0.8 : clamp(innerHeight / 860, 0.85, 1.25);
   c.width = c.height = 64;
-  for (const [weight, size] of [[600, 14], [600, 15], [600, 17], [600, 18], [600, 19], [600, 20], [700, 17], [700, 21], [700, 23], [700, 25], [700, 26], [700, 40]]) {
-    g.font = face(weight, size * u);
+  c.className = 'hud';
+  document.getElementById('ui')?.append(c);
+  for (const font of new Set(Object.entries(SIZES).flatMap(([weight, list]) => list.map((size) => face(Number(weight), size * u))))) {
+    g.font = font;
     g.fillText(text, 0, 40);
     g.strokeText(text, 0, 40);
   }
+  c.remove();
 }
 
 /** 計器を描く、いちばん下の道具。文字、線、丸、矢印と、3D の点を画面に映す計算 */
