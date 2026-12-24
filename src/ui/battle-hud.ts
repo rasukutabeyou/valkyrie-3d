@@ -144,6 +144,12 @@ export class BattleHud {
     return true;
   }
 
+  /** 敵がいない間は、次の波までの余裕を知らせる。機体を交代するかどうかの目安になる */
+  calm(b: Battle, y: number, o: View) {
+    const t = b.lull;
+    if (t !== null && !b.outcome) this.p.tag(`次の攻撃機まで${Math.ceil(t)}秒`, this.p.w / 2, y, 19 * o.u, MAIN);
+  }
+
   /** 狙っている敵の枠に添える言葉。機体なら名前と距離、対艦ミサイルなら着弾までの秒数 */
   label(x: Foe, dist: number) {
     return x.gear instanceof Torpedo ? `${x.def.name} ${Math.ceil(x.gear.eta)}秒` : `${x.def.role === 'strike' ? x.def.rank : x.def.name} ${meters(dist)}`;

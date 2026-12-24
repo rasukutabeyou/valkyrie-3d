@@ -368,8 +368,12 @@ export class Hud extends Paint {
     const inc = d.incoming('player');
     this.held = !!war && (!!inc || !!d.foeUlt?.phase);
     if (this.card && !this.held && !d.foeUlt?.phase) this.banner(this.card, o);
+    if (war && !d.live.length) this.war.calm(war, this.high(o), o);
     // 母艦戦では、次の敵が来るまで、狙う相手がいないことがある
-    if (!d.active || d.down || d.focus.down) return;
+    if (!d.active || d.down || d.focus.down) {
+      this.seen = true;
+      return;
+    }
     if (d.foeUlt) this.boss(d, o);
     /** 後ろを取っている敵。狙っていない敵なら、赤で知らせる */
     const six = d.onSix, other = six && six !== d.focus ? six : null;

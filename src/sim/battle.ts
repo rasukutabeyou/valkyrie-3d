@@ -137,6 +137,11 @@ export class Battle {
   get left() {
     return Math.max(0, GUARD_TIME - this.time);
   }
+  /** 次の波が来るまでの秒数(母艦防衛)。いまの波がまだ出そろっていないか、もう来なければ null */
+  get lull() {
+    const next = this.grade.waves.find((w) => w.at > this.time);
+    return this.op === 'guard' && next && !this.due.strike && !this.due.big ? next.at - this.time : null;
+  }
   /** 沈没の進み 0..1。勝敗が決まったほうの船が沈む */
   get sinking() {
     return clamp((this.after - 0.6) / 7, 0, 1);

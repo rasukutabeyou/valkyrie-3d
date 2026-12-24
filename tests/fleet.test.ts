@@ -158,6 +158,19 @@ describe('母艦防衛', () => {
     const won = [3, 5, 9, 11].filter((seed) => war('guard', level, null, seed, [{}, {}, {}]).won);
     expect(won).toHaveLength(0);
   });
+  it('敵がいない間は、次の波までの秒数が分かる。波が出そろうまでと、最後の波のあとは出さない', () => {
+    const w = start('guard'), { waves } = GRADES[1];
+    w.go(1);
+    expect(w.b.lull).toBeCloseTo(waves[1].at - w.b.time, 5);
+    w.b.time = waves[1].at - DT / 2;
+    w.go(DT * 2);
+    expect(w.b.lull).toBeNull();
+    w.go(12);
+    expect(w.b.lull).toBeCloseTo(waves[2].at - w.b.time, 5);
+    w.b.time = waves.at(-1)!.at + 1;
+    expect(w.b.lull).toBeNull();
+    expect(start('raid').b.lull).toBeNull();
+  });
   it('同時に飛ぶ敵機は4機まで。戦闘機は、決めた数より多くは攻めてこない', () => {
     const w = start('guard', { level: 3 });
     let most = 0;
