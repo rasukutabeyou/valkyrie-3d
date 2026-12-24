@@ -37,7 +37,7 @@
 /* 墜ちたあとは、操作できるものを残さない */
 .flight.over .touch { visibility: hidden; }
 /* 母艦戦では、次の機体を選ぶ間や発艦の間も、一時停止できるようにしておく */
-.flight.war.over .touch .top { visibility: visible; }
+.flight.war.over .touch .top button:last-child { visibility: visible; }
 /* 白い雲の上でも線と文字が沈まないよう、うすい影を付ける */
 .key .icon, .key b, .key strong { filter: drop-shadow(0 0 1.6px rgba(8, 16, 22, .6)); }
 .key.on .face > *, .key[data-state="hot"] .face > * { filter: none; }

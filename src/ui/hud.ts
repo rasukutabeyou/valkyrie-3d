@@ -21,6 +21,8 @@ export class Hud extends Paint {
   private score = 0;
   private glowT = 0;
   private card: { title: string; sub: string; t: number } | null = null;
+  /** ほかの警告を見せるため、名乗りを待たせている */
+  private held = false;
 
   /** 母艦戦の計器 */
   readonly war = new BattleHud(this);
@@ -255,7 +257,7 @@ export class Hud extends Paint {
     this.hitT -= dt;
     this.glowT -= dt;
     this.pickT = Math.max(0, this.pickT - dt / 0.4);
-    if (this.card && (this.card.t -= dt) <= 0) this.card = null;
+    if (this.card && !this.held && (this.card.t -= dt) <= 0) this.card = null;
     for (const x of this.hurts) x.t -= dt;
     while (this.hurts.length && this.hurts[0].t <= 0) this.hurts.shift();
   }
@@ -362,8 +364,10 @@ export class Hud extends Paint {
       this.war.radar(war, plot, hd, u);
       this.war.ships(s, war, cam, o);
     }
-    // 大技の予告が始まったら、名乗りより予告を見せる
-    if (this.card && !d.foeUlt?.phase) this.banner(this.card, o);
+    // 大技の予告やミサイルの警告が始まったら、見出しより先に見せる。見出しは、そのあとに続きを出す
+    const inc = d.incoming('player');
+    this.held = !!war && (!!inc || !!d.foeUlt?.phase);
+    if (this.card && !this.held && !d.foeUlt?.phase) this.banner(this.card, o);
     // 母艦戦では、次の敵が来るまで、狙う相手がいないことがある
     if (!d.active || d.down || d.focus.down) return;
     if (d.foeUlt) this.boss(d, o);
@@ -471,7 +475,7 @@ export class Hud extends Paint {
     }
 
     // --- 危険 ---
-    const inc = d.incoming('player'), omen = d.foeUlt;
+    const omen = d.foeUlt;
     const top = this.high(o);
     if (omen && this.warns(omen, d)) this.omen(omen, d, s, top, o);
     else if (inc) {

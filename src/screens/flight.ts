@@ -523,9 +523,11 @@ export class FlightScreen implements Screen {
         w.shake = 0.4;
         break;
       case 'crash':
+        w.explode(s.craft.pos, e.what === 'sea');
+        // 沈む船を見せている間に、無人の自機が墜ちても、音と知らせは出さない
+        if (this.flow?.outside) break;
         app.audio.quiet();
         app.audio.crash();
-        w.explode(s.craft.pos, e.what === 'sea');
         this.lessonT = 0;
         if (this.flow) {
           // 母艦戦では、機体を失っても戦いは続く

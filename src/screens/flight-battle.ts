@@ -73,6 +73,10 @@ export class BattleFlow {
 
   /** 自機が墜ちた */
   crashed(what: CrashCause) {
+    if (this.b.outcome) {
+      if (!this.outside) this.see('crash');
+      return;
+    }
     this.see('crash');
     this.notes[this.b.at] = what === 'shot' ? '撃墜された' : '墜落した';
     this.deck.say({ sea: '海面に接触', land: '地形に接触', ship: '船に接触', shot: '機体を撃墜された' }[what], 2.5);
@@ -215,6 +219,8 @@ export class BattleFlow {
   /** 空中戦の出来事のうち、母艦戦では扱いが違うもの。受け持ったら true */
   duel(e: DuelEvent): boolean {
     const { deck, s, b } = this, { app } = deck, w = app.world, a = app.audio, far = (p: Vector3) => p.distanceTo(app.world.camera.position);
+    // 決着のあとは、爆発だけを見せる。知らせや警告の音は出さない
+    if (b.outcome && !['boom', 'dying', 'down', 'impact'].includes(e.type)) return true;
     switch (e.type) {
       case 'spawn':
         return true;

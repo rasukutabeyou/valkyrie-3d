@@ -40,7 +40,7 @@ export class BattleHud {
     if (tight) p.text(what, tx, ty, 15 * u, 'left', DIM);
     else p.text(guard ? '母艦を守る 残り時間' : `${what}を壊す`, tx, ty, 19 * u, 'left', MAIN);
     p.text(value, vx, y1, guard ? size : size * 0.82, 'left', guard && b.left < 30 ? MARK : MAIN, 700);
-    if (!guard && !b.guns && bridge) p.bar(vx, y1 - 4 * u, 118 * u, 9 * u, bridge.fighter.hp / bridge.fighter.maxHp, MARK);
+    if (!guard && !b.guns && bridge) p.bar(vx, y1 - 4 * u, (tight ? 88 : 118) * u, 9 * u, bridge.fighter.hp / bridge.fighter.maxHp, MARK);
 
     // --- 母艦の耐久。撃たれた瞬間は赤く光る ---
     const y2 = ty + (tight ? 25 : 60) * u, low = b.hp < 0.35, lit = this.hurtT > 0 && Math.floor(this.hurtT * 10) % 2 === 1, c = low || this.hurtT > 0 ? WARN : MAIN;
@@ -98,12 +98,12 @@ export class BattleHud {
     }
   }
 
-  /** 遠くの船の名前と距離。近くでは、見れば分かるので出さない */
+  /** 遠くの船の名前と距離。近くでは、見れば分かるので出さない。敵艦の部位を狙っているときも、枠の文字と重なるので出さない */
   ships(s: FlightSession, b: Battle, cam: PerspectiveCamera, o: View) {
-    const { p } = this;
+    const { p } = this, { focus } = s.duel!, aiming = focus.alive && !!focus.gear && !(focus.gear instanceof Torpedo);
     for (const [at, name, near, c] of [[OWN, '母艦', 1100, MAIN], ...(b.target ? [[b.target.pos, '敵艦', 2300, WARN]] : [])] as [Vector3, string, number, string][]) {
       const dist = Math.hypot(at.x - s.viewPos.x, at.z - s.viewPos.z);
-      if (dist < near) continue;
+      if (dist < near || (aiming && at !== OWN)) continue;
       const q = p.project(this.v.set(at.x, MAST, at.z), cam);
       if (q.behind || q.x < 20 || q.x > p.w - 20 || q.y < 60 || q.y > p.h - 30) continue;
       p.text(`${name} ${meters(dist)}`, q.x, q.y - 16 * o.u, 15 * o.u, 'center', c);
