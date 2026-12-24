@@ -421,7 +421,7 @@ export class FlightScreen implements Screen {
         break;
       }
       case 'bell':
-        ULT_CUES.bell(a, e.gift);
+        ULT_CUES.bell(a, d.ult.spec.count - d.ult.uses - 1, e.gift);
         if (e.gift) this.say('ミサイルとフレアが戻った', 1.4);
         break;
       case 'curse':
@@ -689,7 +689,7 @@ export class FlightScreen implements Screen {
     a.ultHum(u.spec, over ? null : u.phase, u.t / (u.spec.charge || 1), dt);
     // 魂喰い: 吸い込む音。当てるたびに鳴らすと細切れになるので、まとまった量ごとに鳴らす
     if (this.drained > 9) {
-      ULT_CUES.drain(a, this.drained);
+      ULT_CUES.drain(a, clamp(this.drained / 60 + u.surge, 0, 1));
       this.drained = 0;
     }
     if (over) return;

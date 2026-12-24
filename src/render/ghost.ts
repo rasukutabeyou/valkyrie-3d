@@ -30,7 +30,7 @@ interface Part {
 export class Ghost {
   private parts: Part[] = [];
   private k = 0;
-  private readonly u = { uCut: { value: new Vector2(FRONT, 1) }, uColor: { value: new Color() }, uMend: { value: 0 }, uEdge: { value: 1 } };
+  private readonly u = { uCut: { value: new Vector2(FRONT, 1) }, uColor: { value: new Color() }, uRush: { value: 0 }, uEdge: { value: 1 } };
   private readonly skin: ShaderMaterial;
   private readonly mask: ShaderMaterial;
 
@@ -53,7 +53,7 @@ export class Ghost {
       side: FrontSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2,
       uniforms: { ...atmo, ...this.u }, vertexShader,
       fragmentShader: /* glsl */ `
-        uniform vec2 uCut; uniform vec3 uColor; uniform float uMend, uEdge; varying vec3 vN, vV, vL;
+        uniform vec2 uCut; uniform vec3 uColor; uniform float uRush, uEdge; varying vec3 vN, vV, vL;
         ${ATMO_GLSL}
         void main() {
           float side = (vL.z - uCut.x) * uCut.y;
@@ -66,9 +66,9 @@ export class Ghost {
           float body = step(side, 0.0);
           vec3 c = uColor * (0.06 + 1.15 * f * uEdge + 0.4 * glint) + skyColor(reflect(-v, n)) * 0.13;
           float al = 0.11 + 0.5 * f + 0.12 * glint;
-          // 潜伏修復: 機体を直していく光の帯
-          float fix = smoothstep(1.6, 0.0, abs(vL.z - mod(uTime * 11.0, 34.0) + 17.0)) * uMend;
-          c += uColor * fix * 1.3; al += fix * 0.4;
+          // 疾影: 機首から尾へ、光の帯が次々に吹き抜ける
+          float gust = smoothstep(2.4, 0.0, abs(mod(vL.z - uTime * 38.0, 12.0) - 6.0)) * uRush;
+          c += uColor * gust * 0.8; al += gust * 0.25;
           // 境目の光
           float line = smoothstep(1.3, 0.0, abs(side));
           c = c * body + (uColor * 2.4 + vec3(1.3)) * line * line; al = al * body + line * 0.8;
@@ -120,12 +120,12 @@ export class Ghost {
 
   /**
    * k: 0 ふつう → 1 半透明。間は、機首から尾へ光の境目が走る。
-   * on: 消えていくところか、姿を現すところか  mend: 修復の光  edge: 輪郭の強さ
+   * on: 消えていくところか、姿を現すところか  rush: 吹き抜ける光の帯  edge: 輪郭の強さ
    */
-  set(k: number, on: boolean, color: Color, mend = 0, edge = 1) {
+  set(k: number, on: boolean, color: Color, rush = 0, edge = 1) {
     const { uCut } = this.u;
     this.u.uColor.value.copy(color);
-    this.u.uMend.value = mend;
+    this.u.uRush.value = rush;
     this.u.uEdge.value = edge;
     // 半透明なのは、消えるときは境目より前、現れるときは後ろ
     if (on) uCut.value.set(FRONT + (REAR - FRONT) * k, 1);

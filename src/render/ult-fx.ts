@@ -9,6 +9,7 @@ import { type ArmsFx, tint } from './fx/arms-fx';
 import { Aura } from './fx/aura';
 import { BarrageFx } from './fx/barrage';
 import { BirdFx } from './fx/bird';
+import { BlessFx } from './fx/bless';
 import { BlinkFx } from './fx/blink';
 import { ChronoFx } from './fx/chrono';
 import { DronesFx } from './fx/drones';
@@ -17,11 +18,12 @@ import { FrenzyFx } from './fx/frenzy';
 import type { FoeView, Fx, Stage } from './fx/fx';
 import { RING, type Kit } from './fx/ink';
 import { LaserFx } from './fx/laser';
+import { LeechFx } from './fx/leech';
+import { OverFx } from './fx/over';
+import { ShieldFx } from './fx/shield';
 import { StealthFx } from './fx/stealth';
 import { AIRFRAMES, type JetModel } from './jet';
 
-/** 演出をまだ作っていないもの */
-const PLAIN: Fx = { update() {}, clear() {} };
 const MAKE: Record<UltKind, () => Fx> = {
   laser: () => new LaserFx(),
   stealth: () => new StealthFx(),
@@ -32,10 +34,10 @@ const MAKE: Record<UltKind, () => Fx> = {
   barrage: () => new BarrageFx(),
   frenzy: () => new FrenzyFx(),
   chrono: () => new ChronoFx(),
-  shield: () => PLAIN,
-  bless: () => PLAIN,
-  leech: () => PLAIN,
-  over: () => PLAIN,
+  shield: () => new ShieldFx(),
+  bless: () => new BlessFx(),
+  leech: () => new LeechFx(),
+  over: () => new OverFx(),
 };
 const CENTER = new Vector3(0, 0, 0);
 /** 銃口から見た、光が集まるところ */

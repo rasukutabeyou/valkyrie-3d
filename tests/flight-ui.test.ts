@@ -2,7 +2,7 @@ import { Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { gunshot } from '../src/audio/gunshot';
 import { ULT_SOUNDS } from '../src/audio/ult-sounds';
-import { GUNS } from '../src/data/guns';
+import { GUNS, RAY_GUN } from '../src/data/guns';
 import { OPPONENTS } from '../src/data/opponents';
 import { computeBuild, DEFAULT_LOADOUT, type Loadout } from '../src/data/parts';
 import { STAGES } from '../src/data/stages';
@@ -94,7 +94,7 @@ describe('ミサイルの撃ちどき', () => {
 
 describe('機銃の音', () => {
   it('どの銃でも波形が作れて、大きすぎず、最後は無音になる', () => {
-    for (const [id, g] of Object.entries(GUNS)) {
+    for (const [id, g] of Object.entries({ ...GUNS, ray: RAY_GUN })) {
       const w = gunshot(g, 44100, 1), peak = w.reduce((a, v) => Math.max(a, Math.abs(v)), 0);
       expect(w.every(Number.isFinite), id).toBe(true);
       expect(peak, id).toBeCloseTo(1, 3);

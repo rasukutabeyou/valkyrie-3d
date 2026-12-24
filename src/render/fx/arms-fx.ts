@@ -117,7 +117,7 @@ export class ArmsFx {
     for (const b of d.bullets) {
       const L = b.gun.look, late = lag * d.paceOf(b.side), speed = b.vel.length();
       // 尾は、砲口より後ろへは伸ばさない
-      const len = Math.min(L.length, b.flown - b.gun.speed * late);
+      const flown = b.flown - b.gun.speed * late, len = Math.min(L.length, flown);
       if (len < 1) continue;
       this.v.copy(b.vel).divideScalar(speed);
       this.p.copy(b.pos).addScaledVector(b.vel, -late);
@@ -137,7 +137,7 @@ export class ArmsFx {
       // 真後ろから見ると筋は点に縮むので、先端に光の粒を付けて、飛んでいく先を見せる
       this.kit.glows.add(this.p, 0.55 * w, c, 0.9 * k, BALL, 1.5 + 0.5 * w);
       // 長砲身の弾は速すぎて見えないので、通ったあとを薄く残す
-      if (L.length > 60) this.kit.beams.add(this.p, this.v, Math.min(b.flown, 700), c, w * 0.8, 0.4);
+      if (L.length > 60) this.kit.beams.add(this.p, this.v, Math.min(flown, 700), c, w * 0.8, 0.4);
     }
   }
 
