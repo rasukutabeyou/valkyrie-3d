@@ -137,6 +137,27 @@ export class Terrain {
     return e;
   }
 
+  /**
+   * 氷山の折れ目(水ぎわ、崖の縁、峰の稜線)までの、符号付きの距離(m)を並べて返す。
+   * 絵の格子の点を、折れ目の上に寄せるのに使う。寄せないと、崖の縁がのこぎりの歯のようになる
+   */
+  creases(index: number, x: number, z: number): number[] {
+    const d = this.islands[index], ice = this.ice[index]!, dx = x - d.x, dz = z - d.z, c = Math.cos(d.rot ?? 0), s = Math.sin(d.rot ?? 0);
+    const lx = dx * c + dz * s, lz = -dx * s + dz * c, r = Math.min(d.rx, d.rz ?? d.rx), seed = this.seed * 101 + index * 7;
+    if (d.kind === 'berg') {
+      const e = this.brink(d, index, lx, lz, x / r, z / r, seed), t = lx * ice.step.x + lz * ice.step.z - ice.step.r, wall = wallOf(d);
+      return e > wall * 0.5 ? [e - wall, t, t - wall] : [e, e - wall];
+    }
+    // 稜線は、高いほうから2つの斜面が、同じ高さになるところ
+    let best = { h: -Infinity, ridge: 0, k: 1 };
+    for (const p of ice.peaks) {
+      const [a, b] = p.cuts.map((k) => ({ k, v: ((lx - p.x) * k.x + (lz - p.z) * k.z) * k.k })).sort((m, n) => n.v - m.v);
+      const h = p.h - a.v;
+      if (h > best.h) best = { h, ridge: (a.v - b.v) / Math.hypot(a.k.x * a.k.k - b.k.x * b.k.k, a.k.z * a.k.k - b.k.z * b.k.k), k: a.k.k };
+    }
+    return [this.horn(d, index, lx, lz, x / r, z / r, seed) / (best.k * 0.93 + 2), best.ridge];
+  }
+
   /** 上が平らで、まわりが切り立った氷山。片側に、一段低い棚がある */
   private berg(d: IslandDef, i: number, lx: number, lz: number, px: number, pz: number, seed: number) {
     const e = this.brink(d, i, lx, lz, px, pz, seed), { step, lean } = this.ice[i]!, r = Math.min(d.rx, d.rz ?? d.rx), wall = wallOf(d);
