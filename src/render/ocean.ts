@@ -1,4 +1,4 @@
-import { BufferAttribute, BufferGeometry, Color, DataTexture, LinearFilter, Mesh, RedFormat, ShaderMaterial, UnsignedByteType, Vector4 } from 'three';
+import { BufferAttribute, BufferGeometry, Color, DataTexture, LinearFilter, Mesh, RedFormat, ShaderMaterial, UnsignedByteType, Vector3, Vector4 } from 'three';
 import type { StageDef } from '../data/stages';
 import type { Terrain } from '../sim/terrain';
 import { ATMO_GLSL, atmo } from './atmosphere';
@@ -55,6 +55,8 @@ export class Ocean {
     uShip: { value: 1 },
     uIce: { value: 0 },
     uPlates: { value: null as DataTexture | null },
+    /** 溶岩湖の中心(x, z)と半径 */
+    uLake: { value: new Vector3(0, 0, 1e6) },
   };
 
   constructor(detail: number) {
@@ -209,6 +211,13 @@ export class Ocean {
   setShip(k: number) {
     this.u.uShip.value = k;
   }
+  get ship() {
+    return this.u.uShip.value;
+  }
+
+  dispose() {
+    for (const x of [this.waves, this.flat, this.water, this.lava, this.u.uDepthMap.value]) x?.dispose();
+  }
 
   setStage(s: StageDef, terrain: Terrain) {
     const lava = s.surface === 'lava', ice = !!s.sea.ice;
@@ -219,6 +228,8 @@ export class Ocean {
       this.water.needsUpdate = true;
     }
     this.mesh.geometry = lava ? this.flat : this.waves;
+    const rim = s.islands.find((d) => d.kind === 'rim');
+    if (rim) this.u.uLake.value.set(rim.x - Math.sin(rim.rot!) * rim.rz!, rim.z + Math.cos(rim.rot!) * rim.rz!, rim.rz!);
     this.mesh.material = lava ? (this.lava ??= lavaMaterial(this.u)) : this.water;
     this.u.uDeep.value.set(s.sea.deep);
     this.u.uShallow.value.set(s.sea.shallow);

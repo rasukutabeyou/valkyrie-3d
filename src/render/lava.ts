@@ -1,5 +1,6 @@
 import { ShaderMaterial, type IUniform } from 'three';
 import { ATMO_GLSL } from './atmosphere';
+import { uPx } from './fx/ink';
 import { platesTexture } from './textures';
 
 /** 熱 0..1 を、光る色にする。0 は冷えた殻、中ほどは赤から橙、1 は黄 */
@@ -13,7 +14,7 @@ vec3 heatColor(float k) {
 /** 溶岩の面。黒い殻が大半で、割れ目だけが光る。海と同じ値(水深の地図、母艦の大きさ)を使う */
 export function lavaMaterial(uniforms: Record<string, IUniform>) {
   return new ShaderMaterial({
-    uniforms: { ...uniforms, uPlates: { value: platesTexture() } },
+    uniforms: { ...uniforms, uPx, uPlates: { value: platesTexture() } },
     vertexShader: /* glsl */ `
       varying vec3 vP;
       void main() {
@@ -23,7 +24,8 @@ export function lavaMaterial(uniforms: Record<string, IUniform>) {
     fragmentShader: /* glsl */ `
       uniform sampler2D uPlates, uDepthMap;
       uniform vec4 uMapRect;
-      uniform float uShip;
+      uniform vec3 uLake;
+      uniform float uShip, uPx;
       varying vec3 vP;
       ${ATMO_GLSL}
       ${HEAT_GLSL}
@@ -68,8 +70,10 @@ export function lavaMaterial(uniforms: Record<string, IUniform>) {
         // --- 殻の割れ目 ---
         float young = max(hot * 0.85, stir);
         float wa = mix(0.05, 0.26, young) * (0.55 + 0.9 * a.g), wb = mix(0.02, 0.42, young * young) * (0.4 + b.g);
-        float heat = smoothstep(wa, wa * 0.12, a.r);
-        heat = max(heat, smoothstep(wb, wb * 0.1, b.r) * mix(0.42, 0.8, young) * smoothstep(0.15, 0.6, a.g + young));
+        // 1画素より細い割れ目は、幅を広げたぶん暗くする。そのままだと、点々になってちらつく
+        float px = dist * uPx / sqrt(max(V.y, 0.02)), soft = min(px * 0.012, 0.2), fine = min(px * 0.045, 0.28);
+        float heat = smoothstep(wa + soft, max(wa * 0.12 - soft, -0.02), a.r) * wa / (wa + soft * 1.1);
+        heat = max(heat, smoothstep(wb + fine, max(wb * 0.1 - fine, -0.02), b.r) * wb / (wb + fine * 1.4) * mix(0.42, 0.8, young) * smoothstep(0.15, 0.6, a.g + young));
         // 熱の源のすぐそばは、殻がかけらだけになる
         float bare = stir * 1.25 - 0.35 - 0.42 * b.r - 0.3 * (b.a - 0.5);
         heat = max(heat, smoothstep(0.0, 0.5, bare) * (0.62 + 0.34 * b.a) * streak);
@@ -77,12 +81,15 @@ export function lavaMaterial(uniforms: Record<string, IUniform>) {
         float under = exp(-a.r * mix(9.0, 4.0, young)) * mix(0.16, 0.34, young);
         heat = max(heat, under) * mix(0.82 + 0.36 * slow.g, 1.0, stir);
         heat *= 1.0 - press * smoothstep(0.04, 0.2, b.r) * 0.9;
+        // 外輪山の外は、冷えきった黒い原
+        float cold = smoothstep(uLake.z + 200.0, uLake.z + 1500.0, distance(xz, uLake.xy));
+        heat *= 1.0 - cold;
 
         // --- 殻の色。遠い空と月を、鈍く映す ---
         float h = min(a.r * 3.0, 1.0) * 0.7 + b.a * 0.5 + min(b.r * 3.0, 1.0) * 0.22 + press * b.r * 1.6;
-        vec3 px = dFdx(vP), pz = dFdy(vP);
-        float det = px.x * pz.z - px.z * pz.x;
-        vec2 slope = vec2(dFdx(h) * pz.z - dFdy(h) * px.z, dFdy(h) * px.x - dFdx(h) * pz.x) / (abs(det) + 1e-4) * sign(det);
+        vec3 dx = dFdx(vP), dz = dFdy(vP);
+        float det = dx.x * dz.z - dx.z * dz.x;
+        vec2 slope = vec2(dFdx(h) * dz.z - dFdy(h) * dx.z, dFdy(h) * dx.x - dFdx(h) * dz.x) / (abs(det) + 1e-4) * sign(det);
         vec3 N = normalize(vec3(-clamp(slope * 2.2, -1.4, 1.4) * (1.0 - farK), 1.0).xzy);
         float F = 0.03 + 0.5 * pow(1.0 - clamp(dot(N, V), 0.0, 1.0), 4.0);
         vec3 crust = vec3(0.021, 0.0165, 0.0165) * (0.55 + 0.9 * a.g) * (0.6 + 0.8 * b.a);
@@ -90,7 +97,7 @@ export function lavaMaterial(uniforms: Record<string, IUniform>) {
 
         // 遠くは、割れ目が見分けられないので、平均の明るさにする
         vec3 glow = heatColor(heat);
-        glow = mix(glow, vec3(0.30, 0.046, 0.007) * (0.1 + 1.1 * hot + 1.2 * shore) + glow * 0.4, farK);
+        glow = mix(glow, vec3(0.30, 0.046, 0.007) * (0.1 + 1.1 * hot + 1.2 * shore) * (1.0 - cold) + glow * 0.4, farK);
         col += glow;
         gl_FragColor = vec4(applyHaze(col, vP, cameraPosition), 1.0);
       }`,

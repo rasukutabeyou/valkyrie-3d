@@ -3,11 +3,12 @@ import { clamp, lerp, smoothstep } from '../../sim/noise';
 import { patchMaterial } from '../atmosphere';
 import { Kit as Parts } from '../carrier-kit';
 import { BALL, RING, STAR, type Kit } from './ink';
+import { splash, surf } from './splash';
 
 /** 船の演出: 傷み具合(ShipDamage)、対艦ミサイル(Torpedoes)、近接防御、対空砲の発射炎 */
 
 /** 燃え続ける炎は、白く飛ばないよう暗めの赤橙にする(粒の中心は4倍に明るく描かれる) */
-const FLAME = new Color(0.6, 0.145, 0.022), BLAST = new Color(0.86, 0.27, 0.05), FIRE = new Color(1, 0.42, 0.1), HOT = new Color(1, 0.7, 0.32), SOOT = new Color(0.1, 0.092, 0.09), ASH = new Color(0.3, 0.29, 0.285), WHITE = new Color(1, 1, 1);
+const FLAME = new Color(0.6, 0.145, 0.022), BLAST = new Color(0.86, 0.27, 0.05), FIRE = new Color(1, 0.42, 0.1), HOT = new Color(1, 0.7, 0.32), SOOT = new Color(0.1, 0.092, 0.09), ASH = new Color(0.3, 0.29, 0.285);
 const TRACER = new Color(1, 0.8, 0.42), FLAK = new Color(1, 0.62, 0.24), TRAIL = new Color(0.66, 0.64, 0.64);
 /** 風。雲の流れる向きにそろえる */
 const WIND = new Vector3(-7, 0, -2.4);
@@ -111,7 +112,7 @@ export class ShipDamage {
     // 沈んだ火は消えて、しばらく湯気になる
     if (p.y < 0.5) {
       f.smoke += p.y > -14 ? dt * 2.4 : 0;
-      for (; f.smoke > 1; f.smoke--) this.puff(this.w.set(p.x + rand(-6, 6), 1.5, p.z + rand(-6, 6)), this.v.set(rand(-3, 3), rand(7, 12), rand(-3, 3)).addScaledVector(WIND, 0.6), rand(6, 9), 9, 2.4, WHITE, 0.4, 0, 0.6, this.room);
+      for (; f.smoke > 1; f.smoke--) this.spout(this.w.set(p.x + rand(-6, 6), 1.5, p.z + rand(-6, 6)), this.v.set(rand(-3, 3), rand(7, 12), rand(-3, 3)).addScaledVector(WIND, 0.6), rand(6, 9), 9, 2.4, 0.4, 0.6, this.room);
       f.out += dt;
       this.plume(f.last, f, (0.65 + 0.35 * k) * f.size, k);
       return;
@@ -162,12 +163,12 @@ export class ShipDamage {
       const p = o.localToWorld(this.w.set((Math.random() < 0.5 ? -1 : 1) * rand(20, 34), 17, rand(-140, 150)));
       if (p.y > 13 || p.y < -22) continue;
       p.y = 1;
-      this.puff(p, this.v.set(rand(-7, 7), rand(12, 30), rand(-7, 7)), rand(7, 12), rand(9, 15), rand(1.4, 2.3), WHITE, 0.62, 0, 0.7);
+      this.spout(p, this.v.set(rand(-7, 7), rand(12, 30), rand(-7, 7)), rand(7, 12), rand(9, 15), rand(1.4, 2.3), 0.62, 0.7);
     }
     // 沈みきる瞬間に、海が大きく盛り上がる
     if (this.sunk < 0.86 && sink >= 0.86) for (let i = 0; i < 26; i++) {
       o.localToWorld(this.w.set(rand(-22, 22), 0, rand(-120, 40))).setY(1);
-      this.puff(this.w, this.v.set(rand(-9, 9), rand(16, 42), rand(-9, 9)), rand(9, 15), rand(10, 16), rand(1.8, 2.8), WHITE, 0.6, 0, 0.55);
+      this.spout(this.w, this.v.set(rand(-9, 9), rand(16, 42), rand(-9, 9)), rand(9, 15), rand(10, 16), rand(1.8, 2.8), 0.6, 0.55);
     }
   }
 
@@ -198,7 +199,7 @@ export class ShipDamage {
     this.fireball(at, Math.round(13 * k), 9 * k, 40 * k);
     this.smoke(at, Math.round(10 * k), 11 * k, 26 * k);
     // 水線の近くに当たると、水柱が上がる
-    if (at.y < 14) for (let i = 0; i < 12 * k; i++) this.puff(this.w.set(at.x + rand(-4, 4), 1, at.z + rand(-4, 4)), this.v.set(rand(-9, 9), rand(20, 52) * k, rand(-9, 9)), rand(6, 10) * k, rand(9, 14), rand(1.5, 2.5), WHITE, 0.62, 0, 0.7);
+    if (at.y < 14) for (let i = 0; i < 12 * k; i++) this.spout(this.w.set(at.x + rand(-4, 4), 1, at.z + rand(-4, 4)), this.v.set(rand(-9, 9), rand(20, 52) * k, rand(-9, 9)), rand(6, 10) * k, rand(9, 14), rand(1.5, 2.5), 0.62, 0.7);
     // 少し遅れて、中で誘爆する
     if (this.object) for (let i = 0; i < (big ? 3 : 1); i++) this.later(at, 0.18 + i * 0.22, 8 * k, 0.95 * k);
   }
@@ -248,7 +249,7 @@ export class ShipDamage {
   private pop(at: Vector3, k: number) {
     if (at.y < -2) {
       // 海の中で起きた爆発は、水柱だけが見える
-      for (let i = 0; i < 9 * k; i++) this.puff(this.p.set(at.x + rand(-5, 5), 1, at.z + rand(-5, 5)), this.v.set(rand(-7, 7), rand(14, 34) * k, rand(-7, 7)), rand(5, 8) * k, rand(8, 12), rand(1.2, 2), WHITE, 0.55, 0, 0.7);
+      for (let i = 0; i < 9 * k; i++) this.spout(this.p.set(at.x + rand(-5, 5), 1, at.z + rand(-5, 5)), this.v.set(rand(-7, 7), rand(14, 34) * k, rand(-7, 7)), rand(5, 8) * k, rand(8, 12), rand(1.2, 2), 0.55, 0.7);
       return;
     }
     this.flash(at, 4 * k, 19 * k, FIRE, 0.34, 0.8);
@@ -269,6 +270,11 @@ export class ShipDamage {
     }
   }
 
+  /** 水しぶき。溶岩の空域では、火の粉と煙になる */
+  private spout(pos: Vector3, vel: Vector3, size: number, grow: number, life: number, alpha: number, drag: number, cap = CAP) {
+    const s = splash({ pos, vel, size, grow, life, alpha });
+    this.puff(pos, vel, s.size, s.grow, s.life, s.color, s.alpha, s.glow, drag, cap);
+  }
   /** 上限を超えない範囲で、粒を1つ出す */
   private puff(pos: Vector3, vel: Vector3, size: number, grow: number, life: number, color: Color, alpha: number, glow = 0, drag = 0, cap = CAP) {
     if (this.ends.length >= cap) return;
@@ -435,7 +441,7 @@ export class Torpedoes {
     lane.spray += dt * 11 * s * (1 - p.y / 22);
     for (; lane.spray > 1; lane.spray--) {
       A.set(p.x + rand(-1.5, 1.5), 0.8, p.z + rand(-1.5, 1.5));
-      particles.add({ pos: A, vel: B.set(rand(-5, 5), rand(5, 11) * s, rand(-5, 5)).addScaledVector(dir, speed * 0.1), size: 1.8 * s, grow: 7 * s, life: 0.95, color: WHITE, alpha: 0.42, drag: 1.4 });
+      particles.add(splash({ pos: A, vel: B.set(rand(-5, 5), rand(5, 11) * s, rand(-5, 5)).addScaledVector(dir, speed * 0.1), size: 1.8 * s, grow: 7 * s, life: 0.95, alpha: 0.42, drag: 1.4 }));
     }
   }
 
@@ -461,7 +467,7 @@ export class Torpedoes {
     for (let j = l.n - 1; j >= 0; j -= 2) {
       const o = l.at(j), age = Math.max(0, now - l.pts[o + 3]), low = 1 - smoothstep(12, 34, l.pts[o + 1]);
       if (age > l.life * 0.8 || low < 0.02) continue;
-      smoke.point(l.pts[o], 0.9, l.pts[o + 2], s * (1 + age * 2.6), l.pts[o + 4], WHITE, 0.62 * low * (1 - age / (l.life * 0.8)));
+      smoke.point(l.pts[o], 0.9, l.pts[o + 2], s * (1 + age * 2.6), l.pts[o + 4], surf.line, 0.62 * low * (1 - age / (l.life * 0.8)));
     }
     smoke.cut();
   }

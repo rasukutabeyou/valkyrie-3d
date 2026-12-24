@@ -20,6 +20,7 @@ import { AirStreaks, GateRings, Particles, Ribbon, VaporCone } from './effects';
 import { ArmsFx, tint } from './fx/arms-fx';
 import type { FoeView } from './fx/fx';
 import { Kit, RING, uPx } from './fx/ink';
+import { splash, surf } from './fx/splash';
 import { StatusFx } from './fx/status';
 import { Islands } from './islands';
 import { JetModel } from './jet';
@@ -188,9 +189,11 @@ export class World {
     this.warmTarget.dispose();
     this.warmTarget = new WebGLRenderTarget(4, 4, { type: HalfFloatType, samples: o.samples });
     if (this.stage && this.detailBuilt !== this.detail) {
+      const { ship } = this.ocean;
       this.scene.remove(this.ocean.mesh);
-      this.ocean.mesh.geometry.dispose();
+      this.ocean.dispose();
       this.ocean = new Ocean(this.detail);
+      this.ocean.setShip(ship);
       this.scene.add(this.ocean.mesh);
       const s = this.stage;
       this.stage = null;
@@ -204,6 +207,7 @@ export class World {
     this.stage = s;
     this.detailBuilt = this.detail;
     setAtmosphere(s);
+    surf.lava = s.surface === 'lava';
     this.terrain = new Terrain(s.islands, s.seed);
     this.ocean.setStage(s, this.terrain);
     this.islands.setStage(s, this.terrain, this.detail);
@@ -404,7 +408,7 @@ export class World {
     const vel = new Vector3();
     for (let i = 0; i < 90 * k; i++) {
       vel.set(Math.random() - 0.5, Math.random() * 0.9, Math.random() - 0.5).normalize().multiplyScalar((18 + Math.random() * 60) * (0.5 + k * 0.5));
-      if (sea) this.particles.add({ pos: at, vel, size: 6 + Math.random() * 8, grow: 14, life: 1.4 + Math.random() * 1.6, color: WHITE, alpha: 0.7, drag: 1.6 });
+      if (sea) this.particles.add(splash({ pos: at, vel, size: 6 + Math.random() * 8, grow: 14, life: 1.4 + Math.random() * 1.6, alpha: 0.7, drag: 1.6 }));
       if (i < 55 * k) this.particles.add({ pos: at, vel: vel.multiplyScalar(0.55), size: (5 + Math.random() * 9) * (0.4 + k * 0.6), grow: 12, life: 0.5 + Math.random() * 0.9, color: FIRE, alpha: 0.9, glow: 1, drag: 1.9 });
       if (i < 50 * k) this.particles.add({ pos: at, vel: vel.multiplyScalar(0.7), size: 9 * (0.4 + k * 0.6), grow: 15, life: 3 + Math.random() * 3, color: SOOT, alpha: 0.75, drag: 1.1 });
     }
@@ -465,14 +469,14 @@ export class World {
         this.particles.add({ pos: this.v, size: 2.2, grow: 2.6, life: 7, color: col, alpha: 0.5, vel: this.v2.set((Math.random() - 0.5) * 2, (Math.random() - 0.5) * 2, 0) });
       }
     }
-    // 海面すれすれの水しぶき
+    // 海面すれすれの水しぶき。溶岩では、火の粉が舞い上がる
     const low = 1 - smoothstep(9, 34, c.pos.y);
     if (flying && low > 0 && (this.terrain?.heightAt(c.pos.x, c.pos.z) ?? -1) < 0) {
       for (let i = 0; i < steps; i++) {
         const side = i % 2 ? 1 : -1;
         this.v.set(c.pos.x + c.right.x * side * (2 + Math.random() * 4) - c.fwd.x * 14, 0.6, c.pos.z + c.right.z * side * (2 + Math.random() * 4) - c.fwd.z * 14);
         this.v2.set(c.right.x * side * 9, 7 + Math.random() * 9, c.right.z * side * 9).addScaledVector(c.vel, 0.12);
-        this.particles.add({ pos: this.v, vel: this.v2, size: 1.6, grow: 9, life: 1.1, color: WHITE, alpha: 0.42 * low, drag: 1.4 });
+        this.particles.add(splash({ pos: this.v, vel: this.v2, size: 1.6, grow: 9, life: 1.1, alpha: 0.42 * low, drag: 1.4 }));
       }
     }
     this.cone.update(dt, obj.position, obj.quaternion);
@@ -786,6 +790,8 @@ export class World {
     this.carrier.update(dt);
     this.particles.update(dt, this.camera.position);
     this.motes.update(this.vel.length());
+    // 溶岩の照り返しは、高く上がるほど弱まる
+    if (surf.lava) this.hemi.groundColor.copy(atmo.uUnder.value).multiplyScalar(0.35 + 1.1 * Math.exp(-Math.max(0, focus.y) / 260));
 
     const cam = this.sun.shadow.camera;
     if (cam.right !== shadowRadius) {
