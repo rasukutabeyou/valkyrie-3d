@@ -10,8 +10,8 @@ import { unlockRow } from './settings';
 type Slot = Exclude<PartSlot, 'mod'>;
 interface Tile { p: PartDef; el: HTMLButtonElement; state: HTMLElement }
 
-/** 次に開くときの項目と、試着するパーツ。格納庫と備品調達は、これを決めてから開く */
-export const customAt: { slot: Slot; part: PartDef | null } = { slot: 'body', part: null };
+/** 次に開くときの項目と、試着するパーツ。格納庫と備品調達は、これを決めてから開く。from は、戦闘準備から開いたときの戻り先と、そこで見ていた位置 */
+export const customAt: { slot: Slot; part: PartDef | null; from: { path: string; scroll: number } | null } = { slot: 'body', part: null, from: null };
 
 /** 装備できるか。改造は、その ULT も持っていないと付けられない */
 export const usable = (p: PartDef) => save.owns(p.id) && (!p.of || save.owns(p.of));
@@ -69,6 +69,14 @@ export class CustomScreen extends HangarBacked {
   leave() {
     clearTimeout(this.thanks);
     this.app.applyLoadout();
+  }
+
+  /** 戦闘準備から来たときは、格納庫を通らずに戻る */
+  onBack() {
+    if (!customAt.from) return false;
+    this.app.audio.back();
+    void this.app.go(customAt.from.path);
+    return true;
   }
 
   private get shown() {

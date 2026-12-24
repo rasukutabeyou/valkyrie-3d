@@ -48,6 +48,7 @@ export class HangarMenuScreen extends HangarBacked {
 
   enter() {
     super.enter();
+    customAt.from = null;
     this.app.applyLoadout();
     this.focus('overview');
   }

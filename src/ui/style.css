@@ -86,7 +86,7 @@ em { font-style: normal; }
 .btn.wide { width: 100%; text-align: center; margin-top: 10px; white-space: normal; }
 
 .seg { display: flex; background: var(--paper-2); }
-.seg button { flex: 1; text-align: center; padding: 9px 8px; min-height: 42px; font-size: 14px; font-weight: 600; white-space: nowrap; }
+.seg button { flex: 1; text-align: center; padding: 9px 8px; min-height: 44px; font-size: 14px; font-weight: 600; white-space: nowrap; }
 .seg button:hover { background: rgba(18, 24, 29, .08); }
 .seg button[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
 
@@ -224,6 +224,10 @@ input[type="range"]::-moz-range-thumb { width: 14px; height: 26px; background: v
 .stages em { font-size: 13px; }
 .stages button:hover { background: #d2d6cc; }
 .stages button[aria-pressed="true"] { background: var(--yellow); }
+.stages.three { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 3px; }
+.stages.three button { display: grid; gap: 0; padding: 7px 8px 9px; }
+.stages.three .num { font-size: 16px; line-height: 1.3; }
+.stages.three b { font-size: 14px; line-height: 1.4; }
 .stage-detail { display: grid; grid-template-columns: minmax(130px, 42%) 1fr; gap: 18px; margin-top: 18px; align-items: start; }
 .stage-detail p { font-size: 14px; }
 .map { width: 100%; aspect-ratio: 1; display: block; }
@@ -238,6 +242,36 @@ input[type="range"]::-moz-range-thumb { width: 14px; height: 26px; background: v
 .stages i.livery { width: 14px; height: 14px; align-self: center; flex: none; box-shadow: inset 0 0 0 1px rgba(18, 24, 29, .3); }
 .foe-detail { margin-top: 14px; font-size: 14px; }
 .mouse { display: inline-block; font-size: 12px; white-space: nowrap; }
+
+/* ---- 母艦戦の準備 ---- */
+.notice { padding: 10px 14px; background: var(--paper-2); font-size: 14px; }
+.notice b { margin-right: 8px; padding: 2px 8px; background: var(--ink); color: var(--paper); font-size: 12.5px; }
+.notice + h2 { margin-top: 20px; }
+.op-desc { font-size: 14px; }
+.seg + .op-desc { margin-top: 10px; }
+.op-desc b { display: block; }
+.terms { display: grid; grid-template-columns: auto 1fr; gap: 4px 10px; align-items: center; margin-top: 10px; }
+.terms dt { padding: 1px 8px; background: var(--green); color: #fff; font-size: 12.5px; font-weight: 700; }
+.terms dt.lose { background: var(--red); }
+.terms dd { font-size: 15px; font-weight: 600; }
+
+/* 3機の札。形、武器、ULT を同じ高さにそろえ、横に見比べられるようにする */
+.plane-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 3px; margin-top: 12px; }
+.plane-cards > div { display: grid; grid-template: 1fr auto / minmax(0, 1fr); gap: 3px; }
+.plane-cards .pick { display: grid; align-content: start; padding: 10px 8px 12px; background: var(--paper-2); transition: background-color .12s; }
+.pick .name { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 6px; line-height: 1.3; }
+.pick .name b { font-size: 16px; }
+.pick .name span { font-size: 12.5px; color: var(--ink-2); }
+.plane-cards .plane-art { height: 78px; margin: 8px auto; }
+.plane-cards .btn { padding: 0 4px; min-height: 44px; font-size: 13.5px; text-align: center; }
+.plane-cards .pick[aria-pressed="true"] { background: var(--yellow); }
+.pick[aria-pressed="true"] .name span { color: var(--ink); }
+@media (hover: hover) { .plane-cards .pick:not([aria-pressed="true"]):hover { background: #d2d6cc; } }
+.kit { display: grid; gap: 5px; font-size: 12.5px; line-height: 1.25; }
+.kit li { display: grid; grid-template-columns: 17px 1fr; gap: 5px; align-items: center; word-break: keep-all; }
+.kit .icon { width: 17px; height: 17px; }
+.kit b { font-size: 13.5px; }
+.kit small { display: block; font-size: 11.5px; }
 
 /* ---- 結果 ---- */
 .verdict { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 12px 14px; background: var(--paper-2); }
@@ -323,6 +357,8 @@ kbd { display: inline-block; font: 600 15px/1 var(--num); padding: 4px 7px; marg
   .panel .menu.two { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; margin-bottom: 0; background: none; }
   .menu.two button { padding-block: 9px; border: 0; background: var(--paper-2); }
   .menu.two + h2 { margin-top: 14px; }
+  .plane-cards .plane-art { height: 56px; margin: 4px auto; }
+  .plane-cards .pick { padding-block: 7px 8px; }
   .plane-tabs { top: 8px; }
   .plane-tabs button { width: 56px; height: 44px; gap: 1px; }
   .plane-tabs .plane-art { height: 27px; }

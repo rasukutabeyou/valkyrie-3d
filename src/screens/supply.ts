@@ -48,6 +48,7 @@ export class SupplyScreen extends HangarBacked {
 
   enter() {
     super.enter();
+    customAt.from = null;
     this.open(this.tab);
   }
 
