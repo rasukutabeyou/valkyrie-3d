@@ -15,7 +15,7 @@ const dart = (r: number, half: number): Hull => ({ bars: [{ a: V(0, 0, -half), b
 /** 攻撃機。母艦へまっすぐ向かい、対艦ミサイルを1発撃って離れ、また戻ってくる */
 const PELICAN: OpponentDef = {
   ...LARK, id: 'pelican', name: 'ペリカン', rank: '攻撃機', role: 'strike', level: 2, heed: 0.7,
-  desc: '自機には構わず、母艦へ対艦ミサイルを撃ちに行く。', hp: 125, power: 0.88, agility: 0.62, flares: 1, evasion: 0.4, missiles: 0,
+  desc: '自機には構わず、母艦へ対艦ミサイルを撃ちに行く。', hp: 108, power: 0.88, agility: 0.62, flares: 1, evasion: 0.4, missiles: 0,
   loadout: { body: 'body-eagle', wing: 'wing-wide', tank: 'tank-conformal', livery: 'liv-forest' },
   torpedo: { damage: 112, speed: 215, hp: 26, big: false }, load: 1, reward: 300,
 };
@@ -86,16 +86,16 @@ const [swift, jay, kestrel, shrike, raven, heron] = ['swift', 'jay', 'kestrel', 
 export const GRADES: Record<LevelId, Grade> = {
   1: {
     hp: 1, hull: 1, gun: 0.8, torpedo: 1, hunters: [swift, jay, kestrel].map((o) => thin(o, 0.7, 0.7)), ace: thin(shrike, 1, 0.8), cap: 1,
-    waves: [{ at: 0, strike: 2, hunt: 1 }, { at: 36, strike: 2, hunt: 1 }, { at: 74, strike: 1, hunt: 1, big: true }, { at: 112, strike: 3, hunt: 1 }, { at: 144, strike: 2, hunt: 1, ace: true }],
+    waves: [{ at: 0, strike: 1, hunt: 0 }, { at: 24, strike: 2, hunt: 1 }, { at: 70, strike: 1, hunt: 1, big: true }, { at: 110, strike: 2, hunt: 1 }, { at: 144, strike: 2, hunt: 1, ace: true }],
     rest: 30, guns: 2, every: 38, reward: { guard: 3600, raid: 4400 },
   },
   2: {
-    hp: 1.15, hull: 1.15, gun: 0.95, torpedo: 1.07, hunters: [kestrel, jay, heron, shrike].map((o) => thin(o, 0.8, 0.8)), ace: thin(raven, 1, 0.85), cap: 1,
+    hp: 1.25, hull: 1.15, gun: 0.95, torpedo: 1.07, hunters: [kestrel, jay, heron, shrike].map((o) => thin(o, 0.8, 0.8)), ace: thin(raven, 1, 0.85), cap: 1,
     waves: [{ at: 0, strike: 2, hunt: 1 }, { at: 30, strike: 3, hunt: 1 }, { at: 64, strike: 2, hunt: 1, big: true }, { at: 100, strike: 3, hunt: 2 }, { at: 136, strike: 2, hunt: 1, big: true, ace: true }],
     rest: 24, guns: 3, every: 34, reward: { guard: 6200, raid: 7400 },
   },
   3: {
-    hp: 1.3, hull: 1.5, gun: 1.1, torpedo: 1.17, hunters: [kestrel, shrike, raven].map((o) => thin(o, 0.9, 0.85)), ace: thin(foe('phoenix'), 0.8, 0.9), cap: 2,
+    hp: 1.45, hull: 1.5, gun: 1.1, torpedo: 1.17, hunters: [kestrel, shrike, raven].map((o) => thin(o, 0.9, 0.85)), ace: thin(foe('phoenix'), 0.8, 0.9), cap: 2,
     waves: [{ at: 0, strike: 3, hunt: 1 }, { at: 30, strike: 2, hunt: 2, big: true }, { at: 66, strike: 3, hunt: 2 }, { at: 98, strike: 2, hunt: 2, big: true }, { at: 134, strike: 3, hunt: 1, big: true, ace: true }],
     rest: 24, guns: 3, every: 25, reward: { guard: 9600, raid: 11200 },
   },
