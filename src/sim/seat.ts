@@ -173,6 +173,8 @@ export class Gunner {
     const { d, mount: m } = this;
     this.id = d.seat = id;
     this.t = this.idle = 0;
+    // 母艦の砲座に着いている間、機体は狙われない
+    d.away = id === 'turret';
     d.player.nose = id ? m : d.player.craft;
     d.player.lock = 0;
     d.aim.release();

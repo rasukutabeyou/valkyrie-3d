@@ -5,6 +5,7 @@ import { computeBuild, modsOf, PARTS, SLOTS, type Loadout, type PartSlot } from 
 import { STAGES } from '../src/data/stages';
 import { neutralInput, type ControlInput } from '../src/sim/aircraft';
 import { LEVELS, OPS } from '../src/data/fleet';
+import { TURRET_GUN } from '../src/data/guns';
 import { Battle } from '../src/sim/battle';
 import { rng } from '../src/sim/noise';
 import { FlightSession } from '../src/sim/session';
@@ -35,8 +36,12 @@ function wrong(s: FlightSession): string | null {
   }
   if (!(u.gauge >= 0 && u.gauge <= 1)) return `ゲージ ${u.gauge}`;
   if (u.phase === null && (u.beam || u.wave || u.flying || d.player.hidden || d.player.immune || d.foes.some((x) => x.fighter.pace !== 1) || u.bits.some((b) => b.alive))) return 'ULT の効果が残っている';
-  const me = d.player;
-  if (u.phase === null && (me.gun !== s.build.gun || me.missile !== s.build.missile || me.sight !== me.gun || me.sheltered || d.foes.some((x) => x.fighter.weak !== 1))) return 'ULT で替えた武器か、呪いが残っている';
+  const me = d.player, g = s.gunner;
+  if (d.seat !== s.seat || me.nose !== (s.seat ? g!.mount : s.craft)) return `席と照準が食い違う ${d.seat} ${s.seat}`;
+  if (s.seat && !(fin(s.aimPos, g!.mount.fwd) && g!.read >= 0 && g!.read <= 1 && s.phase === 'flight')) return `席の状態 ${s.phase} ${g!.read}`;
+  if (s.seat === 'turret' ? u.phase !== null || !d.away : d.read > 0 && !s.seat) return '迎撃砲座で ULT が動いているか、機体が狙われている';
+  if (!(s.climate.level >= 0 && s.climate.level <= 1 && s.climate.turn > 0.6 && s.climate.turn <= 1)) return `環境 ${s.climate.level} ${s.climate.turn}`;
+  if (u.phase === null && (me.gun !== (s.seat === 'turret' ? TURRET_GUN : s.build.gun) || me.missile !== s.build.missile || me.sight !== me.gun || me.sheltered || d.foes.some((x) => x.fighter.weak !== 1))) return 'ULT で替えた武器か、呪いが残っている';
   if (u.phase === null && [me.power, me.rapid, me.agile, me.thrust, me.keen, me.frail].some((k) => k !== 1)) return 'ULT の倍率が残っている';
   if (u.phase === 'charge' && u.t > u.spec.charge + 0.05) return 'ULT の溜めが終わらない';
   if (u.phase === 'active' && u.t > 20) return 'ULT が終わらない';
@@ -90,7 +95,7 @@ describe('でたらめな装備と操作でも壊れない', () => {
 describe('母艦戦も、でたらめな装備と操作で壊れない', () => {
   it.each(Array.from({ length: 8 }, (_, i) => i))('その%i', (batch) => {
     // 試したい場面が、本当に起きたか
-    let swaps = 0, homes = 0, ends = 0;
+    let swaps = 0, homes = 0, ends = 0, sat = 0;
     for (let i = 0; i < 6; i++) {
       const seed = batch * 100 + i, r = rng(seed * 6007 + 29), planes = [0, 1, 2].map(() => randomLoadout(r)), op = OPS[i % 2].id, level = pick(r, LEVELS).id, b = new Battle(op, level, planes, Math.floor(r() * 3));
       const s = new FlightSession(pick(r, STAGES), computeBuild(planes[b.at]), { assist: r() < 0.75, sensitivity: 1, aimAssist: pick(r, [0, 1]) }, { smoke: 1, booster: 1 }, null, seed, null, b);
@@ -114,6 +119,8 @@ describe('母艦戦も、でたらめな装備と操作で壊れない', () => {
         if (d.outcome !== b.outcome) throw new Error(`決着が食い違う ${d.outcome} ${b.outcome}${where(t)}`);
         // でたらめな間を置いて、次の機体で出る。飛んでいるときも、ときどき母艦へ戻ってみる
         if (s.phase === 'flight' && r() < 0.01 && s.goHome()) homes++;
+        // 着ける席には、すぐ着く。ときどき、急に席を立つ
+        if (r() < (s.seat ? 0.002 : 0.2) && s.takeSeat().length) sat++;
         if ((s.phase === 'crashed' || s.phase === 'aboard') && r() < 0.05 && s.sortie(Math.floor(r() * 3)).length) swaps++;
         if (b.outcome) over += 1 / hz;
       }
@@ -123,5 +130,6 @@ describe('母艦戦も、でたらめな装備と操作で壊れない', () => {
       if (b.outcome) ends++;
     }
     expect(swaps + homes + ends).toBeGreaterThan(2);
+    expect(sat).toBeGreaterThan(5);
   });
 });

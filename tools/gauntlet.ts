@@ -25,8 +25,8 @@ export interface Run {
   bouts: { id: string; n: number; time: number; hurt: number; won: boolean; ults: number }[];
 }
 
-export function gauntlet(skill: Skill, seed: number, device: Device = 'thumb', loadout: Partial<Loadout> = {}, limit = 900): Run {
-  const run = new Gauntlet(seed), s = new FlightSession(STAGES[seed % 3], computeBuild({ ...DEFAULT_LOADOUT, ...loadout }), { assist: true, sensitivity: 1, aimAssist: 1 }, { smoke: 0, booster: 0 }, run.first, seed, run);
+export function gauntlet(skill: Skill, seed: number, device: Device = 'thumb', loadout: Partial<Loadout> = {}, limit = 900, stage = STAGES[seed % STAGES.length]): Run {
+  const run = new Gauntlet(seed), s = new FlightSession(stage, computeBuild({ ...DEFAULT_LOADOUT, ...loadout }), { assist: true, sensitivity: 1, aimAssist: 1 }, { smoke: 0, booster: 0 }, run.first, seed, run);
   s.skipLaunch();
   const h = new Human(skill, seed * 13 + 5, device), d = s.duel!, bouts: Run['bouts'] = [];
   let cause = '', ults = 0, at = { t: 0, hurt: 0, n: 1, id: run.first.id }, think = 0;

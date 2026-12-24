@@ -6,6 +6,7 @@ import { Torpedo } from '../sim/gear';
 import { inbound } from '../sim/seat';
 import type { FlightSession } from '../sim/session';
 import { Striker } from '../sim/striker';
+import { rowOf } from './climate';
 import { DIM, face, HEAT, INK, MAIN, MARK, WARN, type Paint, type View } from './paint';
 
 const OWN = new Vector3(0, 0, 0);
@@ -51,7 +52,8 @@ export class BattleHud {
     p.text(`${Math.ceil(b.hp * 100)}%`, tx + 162 * u, y2 + 4 * u, 17 * u, 'left', c);
 
     // --- 3機の状態 ---
-    const box = (tight ? 21 : 25) * u, gap = 4 * u, cx = tight && !o.wide ? tx + 138 * u : tx + (tight ? 36 * u : 0), cy = tight ? (o.wide ? ty + 67 * u : ty) : ty + 113 * u;
+    // 空域の環境の帯が入るときは、そのぶん下げる
+    const env = rowOf(s.climate, u), box = (tight ? 21 : 25) * u, gap = 4 * u, cx = tight && !o.wide ? tx + 138 * u : tx + (tight ? 36 * u : 0), cy = tight ? (o.wide ? ty + 67 * u + env : ty) : ty + 113 * u + env;
     b.planes.forEach((x, i) => this.chip(cx + i * (box + gap), cy, box, `${x.repair > 0 ? Math.ceil(x.repair) : i + 1}`, x.repair > 0 ? 'wait' : i === b.at && s.phase !== 'crashed' && s.phase !== 'aboard' ? 'on' : ''));
     // 傷ついているときは、母艦へ戻って乗り換えられることを目立たせる(スマホではボタンが受け持つ)
     if (!o.touch && s.canReturn) {

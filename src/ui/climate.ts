@@ -7,17 +7,19 @@ const ICE = '#a8e6ff';
 /** 帯に添える言葉を出す強さ */
 const HIGH = 0.55;
 
+/** 計器の1行が占める高さ。穏やかな空域では 0 */
+export const rowOf = (c: Climate, u: number) => (c.id === 'calm' ? 0 : 17 * u);
 /** 計器の1行。帯は、付いた氷か、受けている熱。雲と逆光は、効いているときだけ言葉で出す */
-export function climateRow(p: Paint, c: Climate, x: number, y: number, u: number, blink: boolean) {
+export function climateRow(p: Paint, c: Climate, x: number, y: number, u: number, blink: boolean, short = false) {
   const say = (name: string, note: string, color: string) => {
     p.text(name, x, y + 4 * u, 15 * u, 'left', color);
-    p.text(note, x + (name.length + 0.6) * 15 * u, y + 4 * u, 15 * u, 'left', MAIN);
+    if (!short) p.text(note, x + (name.length + 0.6) * 15 * u, y + 4 * u, 15 * u, 'left', MAIN);
   };
   if (c.id === 'frost' || c.id === 'heat') {
     const ice = c.id === 'frost', hot = c.level > HIGH, color = ice ? ICE : c.level > 0.85 ? WARN : HEAT;
     p.text(ice ? '氷' : '熱', x, y + 4 * u, 15 * u, 'left', hot ? color : DIM);
     p.bar(x + 36 * u, y, 118 * u, 6 * u, c.level, hot && blink && ice ? '#ffffff' : color);
-    if (hot) p.text(ice ? '加速で溶ける' : '高く飛ぶ', x + 162 * u, y + 4 * u, 14 * u, 'left', color);
+    if (hot && !short) p.text(ice ? '加速で溶ける' : '高く飛ぶ', x + 162 * u, y + 4 * u, 14 * u, 'left', color);
   } else if (c.id === 'cloud' && c.level > 0.5) say('雲の中', '捕捉されない', MARK);
   else if (c.id === 'glare' && c.level > 0.5) say('太陽を背に', '敵の捕捉が遅い', MARK);
   else if (c.id === 'glare' && c.blind > 0.5) say('逆光', '捕捉が遅い', HEAT);
@@ -61,7 +63,7 @@ function frostArt() {
 /** 画面の縁の、氷や熱の色。動かさず、濃さだけを変える */
 export function climateEdge(c: Climate) {
   if (c.id !== 'frost' && c.id !== 'heat') return null;
-  const el = h('div', { class: `climate ${c.id}`, attrs: { 'aria-hidden': 'true' } }, c.id === 'frost' ? frostArt() : null);
+  const el = h('div', { class: `weather ${c.id}`, attrs: { 'aria-hidden': 'true' } }, c.id === 'frost' ? frostArt() : null);
   let last = -1;
   /** k は、いまの強さ 0..1 */
   const update = (k: number) => {
