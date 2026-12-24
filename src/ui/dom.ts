@@ -18,6 +18,14 @@ export function h<K extends keyof HTMLElementTagNameMap>(tag: K, props: Props = 
   return e;
 }
 
+/** 値が変わったときだけ書く。毎フレーム呼ばれる所で、画面を無駄に書き換えないために使う */
+export const watch = <T>(write: (v: T) => void) => {
+  let last: T | undefined;
+  return (v: T) => {
+    if (v !== last) write((last = v));
+  };
+};
+
 export const fmt = (n: number) => n.toLocaleString('ja-JP');
 export const fmtTime = (t: number) => `${Math.floor(t / 60)}:${(t % 60).toFixed(2).padStart(5, '0')}`;
 /** 長い名前を、漢字とカタカナの境目で折り返せるようにする */
