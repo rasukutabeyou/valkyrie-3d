@@ -89,7 +89,10 @@ describe('灼熱の溶岩湖', () => {
 
 describe('出撃画面の札', () => {
   it('名前は「の」で2行に分かれ、環境の説明は2行に収まる', () => {
-    for (const s of STAGES) for (const half of s.name.split(/(?<=の)/)) expect(half.length, s.name).toBeLessThanOrEqual(3);
+    for (const { name } of STAGES) {
+      const cut = name.indexOf('の') + 1;
+      expect([cut > 0, cut <= 3, name.length - cut <= 3], name).toEqual([true, true, true]);
+    }
     for (const c of Object.values(CLIMATES)) {
       expect(c.desc.length, c.name).toBeLessThanOrEqual(42);
       // 影響のある環境には、注意と有利の両方がある

@@ -215,7 +215,7 @@ export const STAGES: StageDef[] = [
     id: 'caldera',
     name: '灼熱の溶岩湖',
     time: '21:10',
-    desc: '黒い岩柱のあいだを抜け、溶岩すれすれを飛ぶ上級コース。熱で機体が傷む前に飛び切ります。',
+    desc: '黒い岩柱のあいだを縫い、溶岩すれすれを飛ぶ上級コース。低いゲートが続きます。',
     level: 3,
     tint: 0xc2390f,
     view: { turn: -0.3, eye: 620, look: 260, far: 3300 },
