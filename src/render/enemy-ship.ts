@@ -3,7 +3,7 @@ import { ENEMY_SHIP } from '../data/fleet';
 import { clamp, lerp, smoothstep } from '../sim/noise';
 import { TILE_L, TILE_W } from './enemy-ship-deck';
 import { OCCLUDER_LAYER } from './clouds';
-import { layDetails } from './enemy-ship-details';
+import { layDetails, layTrim } from './enemy-ship-details';
 import { glowMesh } from './enemy-ship-glow';
 import { deckGeometry, layHull, skyLight } from './enemy-ship-hull';
 import { Bones, Yard } from './enemy-ship-kit';
@@ -11,8 +11,8 @@ import { deckMaterial, paintMaterial } from './enemy-ship-paint';
 import { seaMesh } from './enemy-ship-sea';
 import { layGun, laySam, layTower, type Mount, type Tower } from './enemy-ship-parts';
 
-/** 細かい部品を描く距離(m) */
-const DETAIL = 1300;
+/** 細かい部品と、手すりのような細いものを描く距離(m) */
+const DETAIL = 1300, TRIM = 340;
 
 /** 敵の母艦の絵。原点が船体の中心、艦首が -Z、右舷が +X、海面が y=0。置き場所と向きは使う側が決める */
 export class EnemyShip {
@@ -43,14 +43,16 @@ export class EnemyShip {
     this.tower = tower!;
     this.stand = this.bones.nodes[this.tower.crown].position.clone();
     const paint = paintMaterial(this.u), body = new Mesh(y.build(skyLight), paint);
-    const d = new Yard(), far = new LOD();
-    layDetails(d);
-    far.addLevel(new Mesh(d.build(skyLight), paint)).addLevel(new Object3D(), DETAIL, 0.06);
-    
+    // 細かい部品は、離れたら描かない
+    const near = ([[layDetails, DETAIL], [layTrim, TRIM]] as const).map(([lay, reach]) => {
+      const k = new Yard();
+      lay(k);
+      return new LOD().addLevel(new Mesh(k.build(skyLight), paint)).addLevel(new Object3D(), reach, 0.06);
+    });
     const deck = new Mesh(deckGeometry(TILE_W, TILE_L), deckMaterial(this.u));
     // 雲は、この印のある物に隠れる
     for (const m of [body, deck]) m.layers.enable(OCCLUDER_LAYER);
-    this.object.add(body, deck, far, glowMesh(y.lamps, this.u), seaMesh(this.u));
+    this.object.add(body, deck, ...near, glowMesh(y.lamps, this.u), seaMesh(this.u));
     this.bones.update();
   }
 

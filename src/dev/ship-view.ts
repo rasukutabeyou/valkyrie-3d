@@ -83,7 +83,7 @@ export function shipView(renderer: WebGLRenderer, q: URLSearchParams, cam: Vecto
   world.aim(pos, look, up, num('fov', 62), 0);
   for (let s = 0; s < num('run', 0); s += STEP) tick(STEP);
 
-  return (dt: number) => {
+  const step = (dt: number) => {
     const d = q.has('stop') ? 0 : dt;
     world.aim(pos, look, up, num('fov', 62), d);
     uPx.value = 2 / (world.camera.projectionMatrix.elements[5] * pipe.height * renderer.getPixelRatio());
@@ -94,4 +94,5 @@ export function shipView(renderer: WebGLRenderer, q: URLSearchParams, cam: Vecto
     renderer.info.reset();
     pipe.render(world.scene, world.camera, dt);
   };
+  return Object.assign(window, { step }).step;
 }
