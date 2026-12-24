@@ -4,6 +4,8 @@ import { BOSSES, CHOICES, squad } from '../src/data/opponents';
 import { computeBuild, modsOf, PARTS, SLOTS, type Loadout, type PartSlot } from '../src/data/parts';
 import { STAGES } from '../src/data/stages';
 import { neutralInput, type ControlInput } from '../src/sim/aircraft';
+import { LEVELS, OPS } from '../src/data/fleet';
+import { Battle } from '../src/sim/battle';
 import { rng } from '../src/sim/noise';
 import { FlightSession } from '../src/sim/session';
 
@@ -19,14 +21,15 @@ export const randomLoadout = (r: () => number): Loadout => {
 function wrong(s: FlightSession): string | null {
   const d = s.duel!, u = d.ult;
   const fin = (...v: Vector3[]) => v.every((x) => Number.isFinite(x.x + x.y + x.z));
-  for (const f of [d.player, ...d.foes.map((x) => x.fighter)]) {
-    const c = f.craft, who = f.side;
+  for (const x of [null, ...d.foes]) {
+    const f = x ? x.fighter : d.player, c = f.craft, who = x ? x.def.name : 'player';
     if (!fin(c.pos, c.vel, c.fwd, c.up, f.viewPos, f.accel)) return `${who}: 位置か速度が数でない`;
     if (Math.abs(c.fwd.length() - 1) > 1e-3 || Math.abs(c.quat.length() - 1) > 1e-3) return `${who}: 向きが崩れた`;
     if (!(f.hp >= 0 && f.hp <= f.maxHp)) return `${who}: 耐久 ${f.hp}`;
     if (!(f.heat >= 0 && f.heat <= 1 && f.lock >= 0 && f.lock <= 1 && c.ab >= 0 && c.ab <= 1)) return `${who}: 熱 ${f.heat} 捕捉 ${f.lock} AB ${c.ab}`;
     if (!(f.missiles >= 0 && f.missiles <= f.maxMissiles && f.flares >= 0)) return `${who}: ミサイル ${f.missiles}/${f.maxMissiles} フレア ${f.flares}`;
-    if (!(c.speed > 50 && c.speed <= 900)) return `${who}: 速さ ${c.speed}`;
+    // 砲台は動かず、対艦ミサイルは撃ち出しがゆっくり。乗り換えた直後の自機は、甲板で止まっている
+    if (!(c.speed > (x?.gear || (!x && s.battle && s.phase !== 'flight') ? -1 : 50) && c.speed <= 900)) return `${who}: 速さ ${c.speed}`;
     if (!(f.jam >= 0 && f.jam <= 0.36 && c.turnMul > 0 && c.thrustMul > 0)) return `${who}: 鈍り ${f.jam} 旋回 ${c.turnMul}`;
     if (c.pos.y > 3700) return `${who}: 高度 ${c.pos.y}`;
   }
@@ -78,5 +81,42 @@ describe('でたらめな装備と操作でも壊れない', () => {
       expect(Number.isFinite(res.total)).toBe(true);
       if (d.time > 20) expect(used, `種 ${seed}`).toBeGreaterThan(0);
     }
+  });
+});
+
+describe('母艦戦も、でたらめな装備と操作で壊れない', () => {
+  it.each(Array.from({ length: 8 }, (_, i) => i))('その%i', (batch) => {
+    // 試したい場面が、本当に起きたか
+    let swaps = 0, homes = 0, ends = 0;
+    for (let i = 0; i < 6; i++) {
+      const seed = batch * 100 + i, r = rng(seed * 6007 + 29), planes = [0, 1, 2].map(() => randomLoadout(r)), op = OPS[i % 2].id, level = pick(r, LEVELS).id, b = new Battle(op, level, planes, Math.floor(r() * 3));
+      const s = new FlightSession(pick(r, STAGES), computeBuild(planes[b.at]), { assist: r() < 0.75, sensitivity: 1, aimAssist: pick(r, [0, 1]) }, { smoke: 1, booster: 1 }, null, seed, null, b);
+      s.skipLaunch();
+      const act = gamble(r), hz = pick(r, [30, 60, 144]), d = s.duel!, where = (t: number) => `(${t.toFixed(2)}秒、種 ${seed}、${op}${level}、${b.at + 1}番機 ${JSON.stringify(b.plane.loadout)}、${s.phase}、ULT ${d.ult.phase})`;
+      let over = 0, crashes = 0;
+      for (let t = 0; t < 130 && over < 3; t += 1 / hz) {
+        if (!d.ult.phase && r() < 0.02) d.ult.gauge = 1;
+        // ときどき、砲台が壊れたことにして、艦橋まで進める
+        if (b.target && r() < 0.0015) d.damage(pick(r, b.target.parts).fighter, 1e4, s.craft.pos, 'gun', []);
+        for (const e of s.update(act(1 / hz), 1 / hz)) if (e.type === 'crash') crashes++;
+        const bad = wrong(s);
+        if (bad) throw new Error(bad + where(t));
+        const jets = d.live.filter((x) => !x.gear).length;
+        if (jets > 4 || d.foes.length > 40) throw new Error(`敵が多すぎる ${jets}/${d.foes.length}${where(t)}`);
+        if (!(b.hp >= 0 && b.hp <= 1) || b.planes.some((p) => !(p.repair >= 0 && p.repair <= 60))) throw new Error(`母艦 ${b.hp} 修理 ${b.planes.map((p) => p.repair)}${where(t)}`);
+        if (d.outcome !== b.outcome) throw new Error(`決着が食い違う ${d.outcome} ${b.outcome}${where(t)}`);
+        // でたらめな間を置いて、次の機体で出る。飛んでいるときも、ときどき母艦へ戻ってみる
+        if (s.phase === 'flight' && r() < 0.01 && s.goHome()) homes++;
+        if ((s.phase === 'crashed' || s.phase === 'aboard') && r() < 0.05 && s.sortie(Math.floor(r() * 3)).length) swaps++;
+        if (b.outcome) over += 1 / hz;
+      }
+      const res = s.finish(null);
+      expect(Number.isFinite(res.total), `種 ${seed}`).toBe(true);
+      expect(res.fleet!.lost).toBe(crashes);
+      if (b.outcome) ends++;
+    }
+    expect(swaps).toBeGreaterThan(0);
+    expect(homes).toBeGreaterThan(0);
+    expect(ends).toBeGreaterThan(0);
   });
 });
