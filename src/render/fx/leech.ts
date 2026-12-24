@@ -119,7 +119,7 @@ export class LeechFx implements Fx {
     // 鼓動: 1秒に1回ほど、二度打つ
     const beat = (this.time * 1.1) % 1, thump = Math.exp(-(((beat - 0.12) / 0.07) ** 2)) + 0.6 * Math.exp(-(((beat - 0.36) / 0.08) ** 2));
     if (cockpit) this.sheen!.hide();
-    else this.sheen!.set(o, color, this.k * (0.1 + 0.18 * this.gulp + 0.4 * this.heat), 0, 0, 1, this.k * ((rage ? 0.16 + 0.75 * this.heat : 0.34) + 0.12 * thump + 0.4 * this.gulp));
+    else this.sheen!.set(o, color, this.k * (0.1 + 0.18 * this.gulp + 0.3 * this.heat), 0, 0, 1, this.k * ((rage ? 0.16 + 0.75 * this.heat : 0.34) + 0.12 * thump + 0.4 * this.gulp));
 
     const claw = on && !cockpit && this.heat > 0.2;
     this.claws.forEach((c, i) => {
