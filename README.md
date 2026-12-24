@@ -64,6 +64,8 @@ npm run build          # Web サーバーに置く公開用一式を dist/ に�
 | `tools` | 強さを測る道具。`human.ts` が、反応の遅れを持つ模擬の操縦者 |
 
 - ステージを足す: `src/data/stages.ts` に1件追加。ゲートが地形に埋まっていないか、完走できるかは `npm test` が調べる。
+  - 島の形(`kind`)は `src/sim/terrain.ts` の `islandHeight` が唯一の元で、当たり判定と絵の両方が使う。絵は `islands.ts`(氷山は `ice.ts`、玄武岩は `basalt.ts`)。
+  - `surface: 'lava'` にすると、海の代わりに溶岩の面(`src/render/lava.ts`)になり、しぶきも火の粉に替わる(`fx/splash.ts`)。`sky.aurora` でオーロラ、`sea.ice` で流氷、`motes` で雪や火の粉が出る。
 - 空域の環境(凍結、灼熱、雲隠れ、逆光): 名前と説明は `src/data/climate.ts`、効き目は `src/sim/climate.ts`、見せ方は `src/ui/climate.ts`。雲の中かどうかは、描いている雲と同じノイズ(`src/sim/noise-map.ts`)から決める。
 - マウス操縦の追従の鋭さを変える: `src/sim/pointer.ts`。マウスの固定(ポインターロック)は `src/app/app.ts`。
 - スマホの操作: ボタンの並びと見た目は `src/ui/pads.ts`(絵は `icons.ts`、色は `flight.css`)、指の動きの計算は `src/ui/thumbs.ts`、設定は `src/ui/touch-settings.ts`。

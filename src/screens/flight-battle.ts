@@ -6,6 +6,7 @@ import type { Battle, BattleEvent } from '../sim/battle';
 import type { DuelEvent } from '../sim/duel';
 import type { SeatId } from '../sim/seat';
 import type { CrashCause, FlightSession } from '../sim/session';
+import { crashText } from '../ui/format';
 import type { Hud } from '../ui/hud';
 import { MARK } from '../ui/paint';
 import { planeBoard } from '../ui/plane-board';
@@ -83,7 +84,7 @@ export class BattleFlow {
     }
     this.see('crash');
     this.notes[this.b.at] = what === 'shot' ? '撃墜された' : '墜落した';
-    this.deck.say({ sea: '海面に接触', land: '地形に接触', ship: '船に接触', shot: '機体を撃墜された' }[what], 2.5);
+    this.deck.say(crashText(what, this.s.stage, '船'), 2.5);
   }
 
   /** 砲手の席に着いた、または操縦に戻った */

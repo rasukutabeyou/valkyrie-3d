@@ -18,6 +18,7 @@ import { aimRows } from '../ui/aim-settings';
 import { climateEdge } from '../ui/climate';
 import { touchRows } from '../ui/touch-settings';
 import { fmt, h } from '../ui/dom';
+import { crashText } from '../ui/format';
 import { Hud } from '../ui/hud';
 import { perkBoard } from '../ui/perks';
 import { touchControls } from '../ui/touch';
@@ -597,7 +598,7 @@ export class FlightScreen implements Screen {
           this.flow.crashed(e.what);
           break;
         }
-        this.say({ sea: '海面に接触', land: '地形に接触', ship: '空母に接触', shot: '機体を撃墜された' }[e.what], 5);
+        this.say(crashText(e.what, s.stage), 5);
         this.ended = 0.001;
         this.el.classList.add('over');
         this.pad?.release();

@@ -39,7 +39,7 @@ export interface Bout {
   kills: number;
 }
 
-export function bout(opp: OpponentDef | OpponentDef[], skill: Skill, seed: number, device: Device = 'keys', stage = STAGES[seed % 3], loadout: Partial<Loadout> = {}): Bout {
+export function bout(opp: OpponentDef | OpponentDef[], skill: Skill, seed: number, device: Device = 'keys', stage = STAGES[seed % STAGES.length], loadout: Partial<Loadout> = {}): Bout {
   const s = new FlightSession(stage, computeBuild({ ...DEFAULT_LOADOUT, ...loadout }), { assist: true, sensitivity: 1, aimAssist: 1 }, { smoke: 0, booster: 0 }, opp, seed);
   // 本番と同じく、カタパルトから始める
   s.launch();

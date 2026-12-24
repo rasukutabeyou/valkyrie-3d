@@ -6,6 +6,7 @@ import { opponentById } from '../data/opponents';
 import { stageById } from '../data/stages';
 import type { FleetResult } from '../sim/session';
 import { fmt, fmtTime, h, panelScreen } from '../ui/dom';
+import { crashText } from '../ui/format';
 import { bestText, opTitle, verdictOf } from '../ui/fleet';
 import { OverviewBackdrop } from './backdrop';
 
@@ -52,7 +53,7 @@ export class ResultScreen implements Screen {
         ...fact('倒したボス', `${run.bosses}機`),
         ...fact('最後の倍率', `×${run.mult.toFixed(2)}`),
         ...fact(r.cause === 'shot' ? '墜とされた相手' : '最後の相手', run.last),
-        ...(r.cause && r.cause !== 'shot' ? fact('墜落の原因', { sea: '海面に接触', land: '地形に接触', ship: '空母に接触' }[r.cause]) : []),
+        ...(r.cause && r.cause !== 'shot' ? fact('墜落の原因', crashText(r.cause, s)) : []),
         ...fact('戦った時間', fmtTime(run.time)),
         ...(run.perks.length ? fact('選んだ強化', run.perks.map((p) => (p.count > 1 ? `${p.name}×${p.count}` : p.name)).join('、')) : [])),
     ] : d
@@ -63,7 +64,7 @@ export class ResultScreen implements Screen {
         h('dl', { class: 'facts' },
           ...(d.count > 1 && !won ? fact('倒した数', `${d.kills} / ${d.count}`) : []),
           ...(won ? fact('決め手', { gun: '機銃', missile: 'ミサイル', ult: partById(save.data.loadout.ult).name, ground: '敵が墜落', crash: '空中接触' }[d.by]) : []),
-          ...(r.cause && r.cause !== 'shot' ? fact(won ? '帰投中の墜落' : '墜落の原因', { sea: '海面に接触', land: '地形に接触', ship: '空母に接触' }[r.cause]) : []),
+          ...(r.cause && r.cause !== 'shot' ? fact(won ? '帰投中の墜落' : '墜落の原因', crashText(r.cause, s)) : []),
           ...(won || d.outcome === 'trade' ? [] : fact('敵に残った耐久', `${Math.ceil(d.foeHp * 100)}%`)),
           ...(r.crashed ? [] : fact('自機に残った耐久', `${Math.ceil(d.hp * 100)}%`)),
           ...fact('機銃の命中率', `${Math.round(d.accuracy * 100)}%`),
