@@ -42,6 +42,7 @@ export function lavaMaterial(uniforms: Record<string, IUniform>) {
         vec2 p = xz + vec2(uTime * 2.2, uTime * -1.3) + (slow.ra - 0.5) * 120.0;
         vec4 a = texture2D(uPlates, p / 640.0);
         vec4 b = texture2D(uPlates, p.yx / 176.0 + slow.g * 0.05);
+        vec4 c = texture2D(uPlates, p / 58.0);
         // 下から湧き上がって、殻の薄いところ
         float rise = texture2D(uNoise, p / 5200.0 + 0.62).r * 0.7 + slow.a * 0.3;
         float hot = smoothstep(0.55, 0.74, rise);
@@ -74,9 +75,9 @@ export function lavaMaterial(uniforms: Record<string, IUniform>) {
         float px = dist * uPx / sqrt(max(V.y, 0.02)), soft = min(px * 0.012, 0.2), fine = min(px * 0.045, 0.28);
         float heat = smoothstep(wa + soft, max(wa * 0.12 - soft, -0.02), a.r) * wa / (wa + soft * 1.1);
         heat = max(heat, smoothstep(wb + fine, max(wb * 0.1 - fine, -0.02), b.r) * wb / (wb + fine * 1.4) * mix(0.42, 0.8, young) * smoothstep(0.15, 0.6, a.g + young));
-        // 熱の源のすぐそばは、殻がかけらだけになる
-        float bare = stir * 1.25 - 0.35 - 0.42 * b.r - 0.3 * (b.a - 0.5);
-        heat = max(heat, smoothstep(0.0, 0.5, bare) * (0.62 + 0.34 * b.a) * streak);
+        // 熱の源のすぐそばは、砕けた殻が浮くだけになる。近いほど、かけらが小さく、まばらになる
+        float melt = smoothstep(0.22, 0.95, stir + (b.a - 0.5) * 0.35), chip = mix(-0.05, 1.05, melt) * (0.65 + 0.7 * c.g);
+        heat = max(heat, smoothstep(chip, chip - 0.22, c.r) * smoothstep(0.0, 0.25, melt) * (0.5 + 0.3 * melt + 0.4 * (c.a - 0.5)) * streak);
         // 割れ目のまわりは、殻の下から赤く透ける
         float under = exp(-a.r * mix(9.0, 4.0, young)) * mix(0.16, 0.34, young);
         heat = max(heat, under) * mix(0.82 + 0.36 * slow.g, 1.0, stir);
@@ -86,14 +87,13 @@ export function lavaMaterial(uniforms: Record<string, IUniform>) {
         heat *= 1.0 - cold;
 
         // --- 殻の色。遠い空と月を、鈍く映す ---
-        float grit = texture2D(uNoise, p / 21.0).g;
-        float h = min(a.r * 3.0, 1.0) * 0.7 + b.a * 0.5 + min(b.r * 3.0, 1.0) * 0.22 + press * b.r * 1.6 + grit * 0.16;
+        float h = min(a.r * 3.0, 1.0) * 0.7 + b.a * 0.5 + min(b.r * 3.0, 1.0) * 0.22 + press * b.r * 1.6 + c.a * 0.2;
         vec3 dx = dFdx(vP), dz = dFdy(vP);
         float det = dx.x * dz.z - dx.z * dz.x;
         vec2 slope = vec2(dFdx(h) * dz.z - dFdy(h) * dx.z, dFdy(h) * dx.x - dFdx(h) * dz.x) / (abs(det) + 1e-4) * sign(det);
         vec3 N = normalize(vec3(-clamp(slope * 2.2, -1.4, 1.4) * (1.0 - farK), 1.0).xzy);
         float F = 0.03 + 0.5 * pow(1.0 - clamp(dot(N, V), 0.0, 1.0), 4.0);
-        vec3 crust = vec3(0.021, 0.0165, 0.0165) * (0.55 + 0.9 * a.g) * (0.35 + 0.8 * b.a + 0.5 * grit);
+        vec3 crust = vec3(0.021, 0.0165, 0.0165) * (0.55 + 0.9 * a.g) * (0.3 + 0.8 * b.a + 0.6 * c.a);
         vec3 col = crust * (uSunColor * max(dot(N, uSunDir), 0.0) * 1.3 + uZenith * 2.0 + uUnder * 0.6) + skyColor(reflect(-V, N)) * F * 0.45;
 
         // 遠くは、割れ目が見分けられないので、平均の明るさにする

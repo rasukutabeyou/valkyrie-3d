@@ -314,10 +314,10 @@ vec4 floes(vec2 p, vec3 V, float dist, float depth) {
 vec3 floeColor(vec3 col, vec4 f, vec3 p, vec3 V, float shade) {
   // 風の向きに伸びた、雪の吹きだまり
   vec2 q = vec2(p.x * 0.8 + p.z * 0.6, p.z * 0.8 - p.x * 0.6);
-  vec4 d0 = texture2D(uNoise, q / vec2(210.0, 74.0)), d1 = texture2D(uNoise, (q + vec2(3.0, 0.0)) / vec2(210.0, 74.0));
-  float rise = (d1.a - d0.a) * 3.2 + (texture2D(uNoise, p.xz / 19.0).b - 0.5) * 0.08;
-  vec3 lit = uZenith * 1.3 + uHorizon * 0.64 + uAurora * 0.16 + uSunColor * max(0.034 + rise * 0.13, 0.0) * shade;
-  vec3 snow = vec3(0.74, 0.82, 0.92) * (0.66 + 0.2 * f.z + 0.18 * d0.r) * lit;
+  vec4 d0 = texture2D(uNoise, q / vec2(260.0, 58.0)), d1 = texture2D(uNoise, q / vec2(47.0, 13.0));
+  float rise = (d0.a - 0.5) * 0.42 + (d1.a - 0.5) * 0.3 + (d1.b - 0.5) * 0.1;
+  vec3 lit = uZenith * 1.3 + uHorizon * 0.64 + uAurora * 0.16 + uSunColor * max(0.036 + rise * 0.1, 0.0) * shade;
+  vec3 snow = vec3(0.74, 0.82, 0.92) * (0.62 + 0.2 * f.z + 0.16 * d0.r + 0.1 * d1.a) * lit;
   vec3 wall = vec3(0.16, 0.36, 0.46) * lit;
   return mix(mix(col, wall, f.y), snow, f.x);
 }
