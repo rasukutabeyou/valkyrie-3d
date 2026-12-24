@@ -163,6 +163,7 @@ export class FlightSession {
     this.opts = o;
     this.craft.assist = o.assist;
     this.craft.sensitivity = o.sensitivity;
+    if (this.gunner) this.gunner.mount.sensitivity = o.sensitivity;
     if (!this.duel) return;
     this.duel.aim.base = aimLevel(o.aimAssist ?? 0);
     this.duel.aim.sens = o.aimSens ?? 0.4;

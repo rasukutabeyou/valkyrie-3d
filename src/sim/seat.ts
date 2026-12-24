@@ -74,7 +74,7 @@ export class Mount extends Aircraft {
     }
     // 照準が的に近いときは細かく、倒しきったときはそのままの速さで動かす
     const soft = (n: number) => (help ? lerp(1, lerp(help.sens, 1, smoothstep(0.6, 0.95, Math.abs(n))), grip) : 1);
-    const nx = clamp(input.pitch, -1, 1), ny = clamp(input.roll, -1, 1);
+    const nx = clamp(input.pitch * this.sensitivity, -1, 1), ny = clamp(input.roll * this.sensitivity, -1, 1);
     this.rate.x += (nx * soft(nx) * TURN.pitch - this.rate.x) * damp(nx ? 14 : 24, dt);
     this.rate.y += (ny * soft(ny) * TURN.yaw - this.rate.y) * damp(ny ? 14 : 24, dt);
     const follow = (k: 'x' | 'y') => (help ? (help.follow[k] + help.pull[k]) * grip : 0);
