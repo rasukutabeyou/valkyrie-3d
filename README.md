@@ -21,6 +21,7 @@ npx vite-node tools/gun.ts [bout]     # 機銃の命中率を、照準の補助�
 npx vite-node tools/arms.ts gun       # 武器を1つずつ測る(gun、missile、ult)
 npx vite-node tools/gauntlet.ts 20    # 連戦を自動で遊び、何機目まで進めるかを測る(boss を付けると、ボスの ULT の強さ)
 npx vite-node tools/squad.ts 40       # 敵が1〜3機のときの勝率を測る(操作と good を付けると、よい装備での値)
+npx vite-node tools/fleet.ts guard 24 # 母艦戦の成功率を、難しさと装備ごとに測る(raid で敵艦強襲。後ろに難しさ 1〜3 と操作を付けられる)
 npx vite-node tools/parts.ts wing     # 装備を1つ替えたときの有利・不利を、自動対戦で測る(body、engine、wing、tank、gun、missile、ult)
 npm run build:single   # VALKYRIE.html を作り直す
 npm run build          # Web サーバーに置く公開用一式を dist/ に出力
@@ -35,7 +36,7 @@ npm run build          # Web サーバーに置く公開用一式を dist/ に�
 ├ 格納庫 hangar
 │  ├ カスタム hangar/custom
 │  └ 備品調達 hangar/supply
-├ 戦闘準備 sortie(空中戦 / 連戦 / コース飛行、空域、相手、敵の数)
+├ 戦闘準備 sortie(空中戦 / 連戦 / 母艦戦 / コース飛行、空域、相手、敵の数、作戦と難しさ、3機の装備)
 │  └ 発艦 sortie/launch → 飛行 sortie/flight → 結果 sortie/result
 ├ ゲーム設定 settings
 └ その他 extras
@@ -70,6 +71,10 @@ npm run build          # Web サーバーに置く公開用一式を dist/ に�
 - 相手を足す・強さを変える: `src/data/opponents.ts`。判断のしかたは `src/sim/pilot.ts`。敵の武器は `ENEMY_GUN`(`guns.ts`)と `ENEMY_MISSILE`(`missiles.ts`)。
 - 敵が2機以上のとき: 1機ぶんの状態は `src/sim/foe.ts`。攻める番の回し方(`SQUAD`、`ATTACKERS`)と、狙う敵の選び方(`pick`)は `src/sim/duel.ts`。数に応じた弱め方は `opponents.ts` の `squad`。
 - 連戦: 進み方、得点、敵の強くなり方は `src/sim/gauntlet.ts`。出てくる敵は `opponents.ts` の `ROSTER`(`from` が何機目から出るか)と `BOSSES`、強化は `src/data/perks.ts`。
+- 母艦戦: 進み方(敵の波、近接防御、修理、勝敗)は `src/sim/battle.ts`、攻撃機の判断は `striker.ts`、対艦ミサイルと敵艦の砲台は `gear.ts`。敵の顔ぶれと難しさは `src/data/fleet-foes.ts` の `GRADES`、作戦と敵艦の部位の位置は `src/data/fleet.ts`。
+  - 飛行画面での流れ(乗り換えの板、決着の場面、知らせ)は `src/screens/flight-battle.ts`、計器は `src/ui/battle-hud.ts`、板は `src/ui/plane-board.ts`。
+  - 絵は `src/render/war.ts` がまとめる。敵艦の形は `enemy-ship*.ts`、火、煙、沈没、対艦ミサイルは `fx/ship-fx.ts`。
+  - 3機ぶんの装備は `save.data.planes`。`save.data.loadout` は、選んでいる機体(`plane`)の装備と同じもの。
 - ボスの ULT: 性能と避け方の案内は `src/data/foe-ults.ts`、動きは `src/sim/foe-ult.ts`。見た目は自機の ULT と共通(`ult-fx.ts` が、使う側と相手を入れ替えて描く)。
 - 装備を足す: `src/data/parts.ts` に1件追加すると、カスタムと備品調達に並ぶ。
   - 機関銃とミサイルは、同じ id で `src/data/guns.ts` / `missiles.ts` に性能も書く。
@@ -80,4 +85,4 @@ npm run build          # Web サーバーに置く公開用一式を dist/ に�
 - ULT ゲージのたまり方: `src/sim/ult.ts` の `GAIN`。種類ごとの差は `ults.ts` の `fill`。
 - 操縦の重さを変える: `src/data/parts.ts` の `BASE_SPEC`(推力、旋回、ロール)と `src/app/keyaxis.ts`(キーの組み合わせによる強弱)。
 - カメラの追い方を変える: `src/render/chase.ts` の先頭の定数。`tests/camera.test.ts` が旋回の応答と画面の揺れを測り、酔いやすくなる変更を検出する。
-- モデル単体の確認(開発時): `/viewer.html?model=jet`(`carrier`、`hangar` も可)。
+- モデル単体の確認(開発時): `/viewer.html?model=jet`(`carrier`、`hangar`、`enemy-ship` も可。敵艦の見方は `src/dev/ship-view.ts` の先頭)。

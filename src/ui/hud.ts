@@ -20,7 +20,7 @@ export class Hud extends Paint {
   /** 連戦: 数え上げて見せている得点、倍率が上がった光り(残り秒)、ボスの名乗り */
   private score = 0;
   private glowT = 0;
-  private card: { title: string; sub: string; t: number } | null = null;
+  private card: { title: string; sub: string; t: number; edge: string } | null = null;
   /** ほかの警告を見せるため、名乗りを待たせている */
   private held = false;
 
@@ -571,9 +571,9 @@ export class Hud extends Paint {
   award() {
     this.glowT = 1.2;
   }
-  /** ボスの名乗り */
-  announce(title: string, sub: string) {
-    this.card = { title, sub, t: 3 };
+  /** ボスの名乗りや、戦況の大きな変わり目。edge は、上下の線の色 */
+  announce(title: string, sub: string, edge = WARN) {
+    this.card = { title, sub, t: 3, edge };
   }
 
   /** 得点と倍率。スマホの縦では1行目と2行目の右、横では耐久の下、PC では右上 */
@@ -598,13 +598,13 @@ export class Hud extends Paint {
     }
   }
 
-  private banner(b: { title: string; sub: string; t: number }, o: View) {
+  private banner(b: { title: string; sub: string; t: number; edge: string }, o: View) {
     const g = this.g, { u } = o, y = this.h * (o.wide ? 0.3 : 0.32), W = o.wide ? Math.min(360, this.w - 480) : this.w, x = this.w / 2 - W / 2, k = Math.min(1, b.t / 0.4, (3 - b.t) / 0.2);
     g.save();
     g.globalAlpha = Math.max(0, k);
     g.fillStyle = PLATE;
     g.fillRect(x, y - 44 * u, W, 92 * u);
-    g.fillStyle = WARN;
+    g.fillStyle = b.edge;
     g.fillRect(x, y - 44 * u, W, 3);
     g.fillRect(x, y + 48 * u - 3, W, 3);
     this.text(b.title, this.w / 2, y - 8 * u, 40 * u, 'center', MAIN, 700);

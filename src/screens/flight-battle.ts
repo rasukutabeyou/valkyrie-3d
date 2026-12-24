@@ -6,6 +6,7 @@ import type { Battle, BattleEvent } from '../sim/battle';
 import type { DuelEvent } from '../sim/duel';
 import type { CrashCause, FlightSession } from '../sim/session';
 import type { Hud } from '../ui/hud';
+import { MARK } from '../ui/paint';
 import { planeBoard } from '../ui/plane-board';
 
 /** 墜ちた所を見せてから、次の機体を選ばせるまで(秒) */
@@ -138,6 +139,10 @@ export class BattleFlow {
       }
       if (this.endT > (stay ? END.fly : END.sink)) this.deck.finish();
     } else if (view === 'crash' && this.t > FALL) this.open('次の機体を選ぶ');
+    else if (this.flying && this.s.canReturn) {
+      const me = this.s.duel!.player;
+      if (me.hp < me.maxHp * 0.45) this.deck.teach('swap', `${this.deck.touch ? '「交代」' : 'Enter'}で、母艦へ戻って、別の機体に乗り換えられる`, 4);
+    }
     board?.update(b.planes.map((p, i) => ({ repair: p.repair, note: p.repair > 0 ? this.notes[i] : '' })));
   }
 
@@ -197,7 +202,7 @@ export class BattleFlow {
         break;
       case 'armor':
         a.bossIn();
-        hud.announce('艦橋の装甲が開いた', '艦橋を壊せば、敵艦は沈む');
+        hud.announce('艦橋の装甲が開いた', '艦橋を壊せば、敵艦は沈む', MARK);
         break;
       case 'over':
         this.over(e.won);
@@ -211,7 +216,7 @@ export class BattleFlow {
     if (won) a.complete();
     else a.crash();
     if (won && b.op === 'guard') {
-      if (this.flying) deck.hud.announce('母艦を守りきった', `残った耐久 ${Math.ceil(b.hp * 100)}%`);
+      if (this.flying) deck.hud.announce('母艦を守りきった', `残った耐久 ${Math.ceil(b.hp * 100)}%`, MARK);
       else deck.say('母艦を守りきった', 9);
     } else deck.say(won ? '艦橋を破壊。敵艦が沈んでいく' : '母艦が沈んだ', 12);
   }

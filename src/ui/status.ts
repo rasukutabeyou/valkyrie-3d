@@ -21,7 +21,7 @@ export function ultView(d: Duel): UltView {
   if (u.phase) return { state: u.ready ? 'ready' : 'busy', k: u.remain, left: Math.ceil(u.left), note: 'もう一度' };
   if (!u.ready || !d.active || d.outcome) return { state: 'wait', k: u.gauge, left: 0, note: 'ULT' };
   // 母艦戦では、次の敵が来るまで、使う相手がいないことがある
-  if (!d.enemy.alive) return { state: 'far', k: 1, left: 0, note: 'ULT' };
+  if (!d.enemy.alive) return { state: 'wait', k: 1, left: 0, note: 'ULT' };
   const near = u.reaches(d.enemy.craft.pos.distanceTo(d.player.craft.pos));
   return { state: near ? 'ready' : 'far', k: 1, left: 0, note: near ? 'ULT' : '遠い' };
 }

@@ -25,7 +25,7 @@ function fleetHead(f: FleetResult, stage: string) {
       ...fact('撃墜', `${f.kills}機`),
       ...fact('撃ち落とした対艦ミサイル', `${f.stopped}発`),
       ...fact('失った機体', `${f.lost}機`),
-      ...(f.won && !guard ? [] : fact('かかった時間', fmtTime(f.time))),
+      ...(f.won ? [] : fact('かかった時間', fmtTime(f.time))),
       ...(f.won || !best ? [] : fact('自己ベスト', best))),
   ];
 }
