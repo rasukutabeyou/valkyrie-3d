@@ -305,10 +305,10 @@ kbd { display: inline-block; font: 600 15px/1 var(--num); padding: 4px 7px; marg
   .row { grid-template-columns: 1fr; gap: 6px; }
   .title-block h1 { font-size: 23vw; }
 
-  /* 縦に短いぶん、札は画面の左端に積む。横に並べるより、機体を大きく見せられる */
-  .plane-tabs { left: 0; top: auto; bottom: calc(100% + 6px); }
-  .plane-tabs button { width: 54px; height: 44px; gap: 1px; }
-  .plane-tabs .plane-art { height: 27px; }
+  /* 縦に短いぶん、札は画面の左端に積む。横に並べるより、機体を大きく見せられる。小さい機種では、板の上の高さに収まるよう縮む */
+  .plane-tabs { left: 0; top: auto; bottom: calc(100% + 6px); height: 136px; max-height: calc(100dvh - 100% - 8px); grid-auto-rows: minmax(0, 1fr); }
+  .plane-tabs button { grid-template-rows: minmax(0, 27px) auto; width: 54px; height: auto; gap: 1px; }
+  .plane-tabs .plane-art { height: 100%; }
   .plane-tabs b { font-size: 11px; }
 
   /* 格納庫: メニューを横に並べ、いまの構成が見えるようにする */
@@ -332,12 +332,14 @@ kbd { display: inline-block; font: 600 15px/1 var(--num); padding: 4px 7px; marg
 }
 /* 縦に短い表示(ブラウザの帯が出ているとき)では、少しずつ詰める */
 @media (max-width: 760px) and (max-height: 760px) and (orientation: portrait) {
-  .tabs button { min-height: 43px; padding-block: 0; line-height: 1.12; }
+  .tabs button { min-height: 44px; padding-block: 0; line-height: 1.12; }
   .tile { min-height: 44px; padding-block: 3px; }
   .tile.slim { min-height: 38px; }
   .detail p { font-size: 12.5px; line-height: 1.5; }
   .picker footer .btn { min-height: 44px; }
 }
+/* 札の幅が足りず、機体の名前だけが折り返す機種では、3枚とも2行にそろえる */
+@media (max-width: 380px) and (orientation: portrait) { .pick .name { display: grid; } }
 @media (max-width: 370px) and (orientation: portrait) {
   .picker { height: min(82%, 600px); }
   .detail p { font-size: 12px; }
@@ -355,7 +357,7 @@ kbd { display: inline-block; font: 600 15px/1 var(--num); padding: 4px 7px; marg
   .menu.big span, .menu.two span { display: none; }
   .panel:has(.menu.two) > h1 { display: none; }
   .panel .menu.two { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; margin-bottom: 0; background: none; }
-  .menu.two button { padding-block: 9px; border: 0; background: var(--paper-2); }
+  .menu.two button { padding-block: 10px; border: 0; background: var(--paper-2); }
   .menu.two + h2 { margin-top: 14px; }
   .plane-cards .plane-art { height: 56px; margin: 4px auto; }
   .plane-cards .pick { padding-block: 7px 8px; }
@@ -379,7 +381,7 @@ kbd { display: inline-block; font: 600 15px/1 var(--num); padding: 4px 7px; marg
   .picker > .body { grid-row: 2; padding: 2px 14px 6px; }
   .picker > .mods { grid-row: 3; padding: 5px 14px 0; }
   .picker > footer { grid-row: 4; padding: 8px 14px max(8px, env(safe-area-inset-bottom)); border: 0; }
-  .picker footer .btn { min-height: 42px; }
+  .picker footer .btn { min-height: 44px; }
   .picker > .detail { grid-area: auto; position: absolute; left: 100%; bottom: 0; width: calc(100vw - 100%); padding: 7px max(14px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) 14px; background: var(--paper); border: 0; }
   .picker .crumbs { font-size: 12px; }
   .picker .crumbs .sep { padding-inline: 5px; }
@@ -387,12 +389,13 @@ kbd { display: inline-block; font: 600 15px/1 var(--num); padding: 4px 7px; marg
   .picker .stats i { margin-top: 2px; }
   .tile { min-height: 46px; padding-inline: 6px; }
   .tile b { font-size: 13px; }
-  .tile.slim { min-height: 40px; }
+  .tile.slim { min-height: 44px; }
   .tile.slim .num { font-size: 14px; }
   .card { gap: 10px; padding: 9px 10px 9px 12px; }
 }
 /* 小さい機種の横向き */
 @media (max-width: 760px) and (max-height: 500px) and (orientation: landscape) {
+  .pick .name { display: grid; }
   .picker:not(:has(.ten)) { grid-template-columns: 88px minmax(0, 1fr); }
   .picker .crumbs > :nth-child(-n+2) { display: none; }
   .picker .tabs b { font-size: 13px; }
@@ -463,6 +466,7 @@ kbd { display: inline-block; font: 600 15px/1 var(--num); padding: 4px 7px; marg
   .plane-board .shape { grid-area: 2 / 1; }
   .plane-board .plane-art { height: 70px; margin: 4px auto; }
 }
+@media (orientation: portrait) and (max-width: 380px) { .plane-board .name { display: grid; } }
 @media (max-height: 480px) and (orientation: landscape) {
   .plane-board { gap: 6px; padding-top: 30px; }
   .plane-board > div { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }

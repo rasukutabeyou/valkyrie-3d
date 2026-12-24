@@ -38,8 +38,8 @@ export abstract class HangarBacked implements Screen {
     const { el } = this, box = (q: string) => el.querySelector(q)?.getBoundingClientRect();
     const p = box('.panel')!, d = box('.detail'), tabs = box('.plane-tabs')!, under = p.width > innerWidth * 0.8;
     const bottom = under ? p.top : d && d.left >= p.right - 1 ? d.top : innerHeight;
-    // 機体を選ぶ札は、枠が低いときだけ機体に重なるので、そのときは札の右から先を使う
-    const left = tabs.bottom > bottom / 2 ? tabs.right : under ? 0 : p.right;
-    this.app.hangar.setRoom(left, 0, innerWidth - left - (under ? 0 : parseFloat(getComputedStyle(el).paddingRight)), bottom);
+    // 機体を選ぶ札に隠れないよう、低い枠では札の右に、横向きのスマホの高い枠では札の下に収める。PC では札が小さいので、そのまま
+    const low = tabs.bottom > bottom / 2, left = low ? tabs.right : under ? 0 : p.right, top = !low && tabs.bottom > bottom / 3 ? tabs.bottom : 0;
+    this.app.hangar.setRoom(left, top, innerWidth - left - (under ? 0 : parseFloat(getComputedStyle(el).paddingRight)), bottom - top);
   }
 }
