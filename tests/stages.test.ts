@@ -144,7 +144,7 @@ describe('島の絵', () => {
 describe('しぶき', () => {
   afterEach(() => { surf.lava = false; });
   const puff = () => splash({ pos: new Vector3(), size: 6, grow: 10, life: 1, alpha: 0.6 });
-  it('海では白く、溶岩では火の粉と黒い煙になる', () => {
+  it('海では白く、溶岩では火の粉と赤茶の煙になる', () => {
     expect(puff().color.getHex()).toBe(0xffffff);
     expect(puff().glow ?? 0).toBe(0);
     surf.lava = true;
@@ -152,6 +152,7 @@ describe('しぶき', () => {
     expect(fire).toHaveLength(12);
     expect(smoke).toHaveLength(8);
     for (const p of fire) expect(p.color.r).toBeGreaterThan(p.color.b * 4);
-    for (const p of smoke) expect(p.color.r).toBeLessThan(0.2);
+    // 煙は赤茶。海のしぶきの白ではない
+    for (const p of smoke) expect(p.color.r).toBeGreaterThan(p.color.b * 1.5);
   });
 });

@@ -20,7 +20,7 @@ import { AirStreaks, GateRings, Particles, Ribbon, VaporCone } from './effects';
 import { ArmsFx, tint } from './fx/arms-fx';
 import type { FoeView } from './fx/fx';
 import { Kit, RING, uPx } from './fx/ink';
-import { splash, surf } from './fx/splash';
+import { EMBER, splash, surf } from './fx/splash';
 import { StatusFx } from './fx/status';
 import { Islands } from './islands';
 import { JetModel } from './jet';
@@ -414,11 +414,11 @@ export class World {
   }
 
   blast(at: Vector3, k: number, sea: boolean) {
-    const vel = new Vector3();
+    const vel = new Vector3(), flame = sea && surf.lava ? EMBER : FIRE;
     for (let i = 0; i < 90 * k; i++) {
       vel.set(Math.random() - 0.5, Math.random() * 0.9, Math.random() - 0.5).normalize().multiplyScalar((18 + Math.random() * 60) * (0.5 + k * 0.5));
       if (sea) this.particles.add(splash({ pos: at, vel, size: 6 + Math.random() * 8, grow: 14, life: 1.4 + Math.random() * 1.6, alpha: 0.7, drag: 1.6 }));
-      if (i < 55 * k) this.particles.add({ pos: at, vel: vel.multiplyScalar(0.55), size: (5 + Math.random() * 9) * (0.4 + k * 0.6), grow: 12, life: 0.5 + Math.random() * 0.9, color: FIRE, alpha: 0.9, glow: 1, drag: 1.9 });
+      if (i < 55 * k) this.particles.add({ pos: at, vel: vel.multiplyScalar(0.55), size: (5 + Math.random() * 9) * (0.4 + k * 0.6), grow: 12, life: 0.5 + Math.random() * 0.9, color: flame, alpha: 0.9, glow: 1, drag: 1.9 });
       if (i < 50 * k) this.particles.add({ pos: at, vel: vel.multiplyScalar(0.7), size: 9 * (0.4 + k * 0.6), grow: 15, life: 3 + Math.random() * 3, color: SOOT, alpha: 0.75, drag: 1.1 });
     }
   }
@@ -485,8 +485,8 @@ export class World {
     const low = 1 - smoothstep(9, 34, c.pos.y);
     if (flying && low > 0 && (this.terrain?.heightAt(c.pos.x, c.pos.z) ?? -1) < 0) {
       for (let i = 0; i < steps; i++) {
-        const side = i % 2 ? 1 : -1;
-        this.v.set(c.pos.x + c.right.x * side * (2 + Math.random() * 4) - c.fwd.x * 14, 0.6, c.pos.z + c.right.z * side * (2 + Math.random() * 4) - c.fwd.z * 14);
+        const side = i % 2 ? 1 : -1, back = 14 + Math.random() * 5;
+        this.v.set(c.pos.x + c.right.x * side * (2 + Math.random() * 4) - c.fwd.x * back, 0.6, c.pos.z + c.right.z * side * (2 + Math.random() * 4) - c.fwd.z * back);
         this.v2.set(c.right.x * side * 9, 7 + Math.random() * 9, c.right.z * side * 9).addScaledVector(c.vel, 0.12);
         this.particles.add(splash({ pos: this.v, vel: this.v2, size: 1.6, grow: 9, life: 1.1, alpha: 0.42 * low, drag: 1.4 }));
       }
