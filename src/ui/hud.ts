@@ -7,6 +7,7 @@ import type { Foe } from '../sim/foe';
 import type { FoeUlt } from '../sim/foe-ult';
 import type { Gauntlet } from '../sim/gauntlet';
 import type { FlightSession } from '../sim/session';
+import { BattleHud, meters, toneOf } from './battle-hud';
 import { DIM, face, HEAT, INK, MAIN, MARK, Paint, PLATE, WARN, type Spot, type View } from './paint';
 import { missileCue, ultView } from './status';
 
@@ -21,8 +22,11 @@ export class Hud extends Paint {
   private glowT = 0;
   private card: { title: string; sub: string; t: number } | null = null;
 
-  /** arms は、選んだ機関銃とミサイルの名前。buttons は、操作ボタンの位置を返す(スマホだけ) */
-  constructor(private readonly arms: { gun: string; missile: string }, private readonly buttons: () => Spot[]) {
+  /** 母艦戦の計器 */
+  readonly war = new BattleHud(this);
+
+  /** arms は、乗っている機体の機関銃とミサイルの名前。buttons は、操作ボタンの位置を返す(スマホだけ) */
+  constructor(public arms: { gun: string; missile: string }, private readonly buttons: () => Spot[]) {
     super();
     this.el.className = 'hud';
   }
@@ -44,6 +48,17 @@ export class Hud extends Paint {
     mid.y = (-this.tmp.y * 0.5 + 0.5) * h;
     const small = Math.min(w, h) < 520;
     const u = small ? 0.8 : clamp(h / 860, 0.85, 1.25);
+    // 横向きのスマホでは、左右の端を操作に使うので、速度と高度を、照準の横の操縦桿の側にまとめる
+    const wide = small && w > h && info.touch;
+    /** 左右の端。切り欠きを避ける */
+    const tx = Math.max(small ? 14 : 30, this.left), rx = w - Math.max(small ? 14 : 30, this.right), ty = small ? 24 : 36;
+    // 母艦戦で、墜とされてから次の機体で飛び立つまでは、戦いの様子だけを出す
+    if (s.battle && s.phase !== 'flight') {
+      const o = { ...info, u, small, wide, tx, ty, nose: { x: 0, y: 0, behind: true } };
+      this.war.head(s, s.battle, o);
+      this.war.alarm(s.duel!, this.high(o), o, Math.floor(info.time * 8) % 2 === 0);
+      return;
+    }
     const kt = Math.round(c.speed * 1.944), ft = Math.max(0, Math.round((c.pos.y * 3.281) / 10) * 10);
 
     // --- 機首と進行方向 ---
@@ -81,10 +96,6 @@ export class Hud extends Paint {
     }
 
     // --- 速度と高度 ---
-    // 横向きのスマホでは、左右の端を操作に使うので、速度と高度を、照準の横の操縦桿の側にまとめる
-    const wide = small && w > h && info.touch;
-    /** 左右の端。切り欠きを避ける */
-    const tx = Math.max(small ? 14 : 30, this.left), rx = w - Math.max(small ? 14 : 30, this.right);
     const cy = wide ? Math.max(h * 0.38, 124) : small ? (info.touch ? mid.y - 60 : h * 0.36) : h * 0.5, sx = wide ? w * 0.5 - 210 : small ? tx : Math.max(tx, w * 0.5 - 440 * u);
     const ax = small ? rx : w - sx, alt = ft.toLocaleString('en-US'), sky = info.warn ? WARN : MAIN;
     this.nums.length = 0;
@@ -128,7 +139,6 @@ export class Hud extends Paint {
     }
 
     const co = s.course;
-    const ty = small ? 24 : 36;
     if (s.duel) this.drawDuel(s, s.duel, cam, { ...info, u, small, wide, tx, ty, nose });
     // --- コース ---
     if (co.gates.length) {
@@ -164,6 +174,11 @@ export class Hud extends Paint {
       }
     }
     if (info.warn && Math.floor(info.time * 5) % 2 === 0) this.tag('引き起こせ', w / 2, info.touch && h > w ? mid.y + 90 : h * 0.68, 32 * u, WARN);
+  }
+
+  /** 警告を出す高さ。縦向きのスマホでは、照準のすぐ上の、レーダーと高度の間 */
+  private high(o: View) {
+    return o.wide ? 0.13 * this.h : o.small ? this.mid.y - 120 : 0.17 * this.h;
   }
 
   /** マウスで指した向き。機首がここへ向かって動くので、離れている間は線でつなぐ */
@@ -236,6 +251,7 @@ export class Hud extends Paint {
       this.right = parseFloat(css.getPropertyValue('--right')) || 0;
       this.pads = this.buttons();
     }
+    this.war.tick(dt);
     this.hitT -= dt;
     this.glowT -= dt;
     this.pickT = Math.max(0, this.pickT - dt / 0.4);
@@ -307,17 +323,12 @@ export class Hud extends Paint {
     const me = d.player, foe = d.enemy, blink = Math.floor(o.time * 8) % 2 === 0;
 
     // スマホでは、お知らせやレーダーの場所を空けるため、名前と時間を1行に収める
-    const tight = small && o.touch, run = s.run;
-    const many = d.foes.length > 1, left = d.live.length;
-    const clock = `${Math.floor(d.time / 60)}:${(d.time % 60).toFixed(1).padStart(4, '0')}`;
-    this.text(`${run ? `${run.n}  ` : ''}${d.def.name}${many ? ` ×${left || 1}` : tight ? '' : `  ${d.def.rank}`}`, tx, ty, 19 * u, 'left', MAIN);
-    if (run) this.tally(run, d, o);
-    if (tight && run) { /* 時間の代わりに、得点を出す(tally) */ }
-    else if (tight) this.text(clock, tx + 184 * u, ty, 27 * u, 'right', MAIN, 700);
-    else this.text(clock, tx, ty + 31 * u, 34 * u, 'left', MAIN, 700);
+    const tight = small && o.touch, run = s.run, war = s.battle;
+    const many = d.foes.length > 1;
+    if (!war) this.versus(d, run, o);
 
     // --- 自機の耐久 ---
-    const hy = ty + (tight ? 26 : 58) * u, hp = me.hp / me.maxHp;
+    const hy = war ? this.war.head(s, war, o) : ty + (tight ? 26 : 58) * u, hp = me.hp / me.maxHp;
     this.text('機体', tx, hy + 4 * u, 15 * u, 'left', DIM);
     this.bar(tx + 36 * u, hy, 118 * u, 8 * u, hp, hp < 0.35 ? WARN : MAIN);
     this.text(String(Math.ceil(me.hp)), tx + 162 * u, hy + 4 * u, 17 * u, 'left', hp < 0.35 ? WARN : MAIN);
@@ -347,34 +358,49 @@ export class Hud extends Paint {
       g.fillStyle = m.side === 'enemy' ? WARN : MAIN;
       g.fillRect(p.x - 2, p.y - 2, 4, 4);
     }
+    if (war) {
+      this.war.radar(war, plot, hd, u);
+      this.war.ships(s, war, cam, o);
+    }
     // 大技の予告が始まったら、名乗りより予告を見せる
     if (this.card && !d.foeUlt?.phase) this.banner(this.card, o);
-    if (!d.active || d.down) return;
+    // 母艦戦では、次の敵が来るまで、狙う相手がいないことがある
+    if (!d.active || d.down || d.focus.down) return;
     if (d.foeUlt) this.boss(d, o);
     /** 後ろを取っている敵。狙っていない敵なら、赤で知らせる */
     const six = d.onSix, other = six && six !== d.focus ? six : null;
     // 狙っている敵は、ほかの敵の印に隠れないよう、最後に描く
     for (const x of [...d.foes.filter((v) => v !== d.focus && v.alive), d.focus]) {
-      const f = x.fighter, main = x === d.focus, z = (main ? 1 : 0.8) * u;
-      if (f.hidden || x.down) continue;
+      const f = x.fighter, main = x === d.focus, z = (main ? 1 : 0.8) * u, { role } = x.def, torpedo = role === 'torpedo';
+      // 敵艦の部位は、船の印で分かる
+      if (f.hidden || x.down || (x.gear && !torpedo && !main)) continue;
       const p = plot(f.viewPos);
       g.save();
       g.translate(p.x, p.y);
       g.rotate(f.craft.heading - hd);
-      g.fillStyle = main ? MARK : x === other ? WARN : MAIN;
+      g.fillStyle = main ? MARK : x === other || torpedo ? WARN : role === 'strike' ? HEAT : MAIN;
       g.beginPath();
-      g.moveTo(0, -7 * z);
-      g.lineTo(5 * z, 5 * z);
-      g.lineTo(0, 2.5 * z);
-      g.lineTo(-5 * z, 5 * z);
+      if (x.gear) {
+        // 対艦ミサイルと砲台は、機体と見分けられるよう、ひし形にする
+        g.moveTo(0, -5 * z);
+        g.lineTo(4 * z, 0);
+        g.lineTo(0, 5 * z);
+        g.lineTo(-4 * z, 0);
+      } else {
+        g.moveTo(0, -7 * z);
+        g.lineTo(5 * z, 5 * z);
+        g.lineTo(0, 2.5 * z);
+        g.lineTo(-5 * z, 5 * z);
+      }
       g.fill();
       g.restore();
     }
     if (many) this.others(d, s, cam, o, other);
+    if (war) this.war.torpedoes(d, cam, o);
 
     // --- 敵の枠 ---
     const dist = foe.viewPos.distanceTo(s.viewPos);
-    const label = dist >= 1000 ? `${(dist / 1000).toFixed(1)} km` : `${Math.round(dist / 10) * 10} m`;
+    const label = war ? this.war.label(d.focus, dist) : meters(dist);
     const p = this.project(foe.viewPos, cam);
     const px = p.x, py = p.y;
     const seen = (this.seen = foe.hidden || !p.behind && px > 30 && px < w - 30 && py > 40 && py < h - 40);
@@ -446,8 +472,7 @@ export class Hud extends Paint {
 
     // --- 危険 ---
     const inc = d.incoming('player'), omen = d.foeUlt;
-    // 縦向きのスマホでは、照準のすぐ上の、レーダーと高度の間に出す
-    const top = o.wide ? 0.13 * h : small ? this.mid.y - 120 : 0.17 * h;
+    const top = this.high(o);
     if (omen && this.warns(omen, d)) this.omen(omen, d, s, top, o);
     else if (inc) {
       // 曲がり始めると左右の見え方が変わるので、避けどきに入ったら向きを固定する
@@ -479,11 +504,14 @@ export class Hud extends Paint {
       else this.circle(m.x, m.y, 13 * u, WARN, 2.4);
     } else {
       const locking = d.live.some(({ fighter: f }) => f.lock > 0.35 && f.missiles > 0);
-      if (me.hidden) this.tag('敵から見えていない', w / 2, top, 21 * u, MAIN);
-      else if (foe.hidden) this.tag('敵が姿を消している', w / 2, top, 21 * u, WARN);
-      else if (six) this.tag(other ? '別の敵が後ろにいる' : '後ろを取られている', w / 2, top, 23 * u, WARN);
-      else if (locking && blink) this.tag('捕捉されている', w / 2, top, 23 * u, WARN);
-      else if (d.missiles.some((m) => m.side === 'player' && m.spec.guide === 'nose')) this.tag('機首で操る', w / 2, top, 21 * u, MAIN);
+      // 対艦ミサイルの警告があれば、自機への警告はその下に出す
+      const above = !!war && this.war.alarm(d, top, o, blink), top2 = above ? top + 34 * u : top;
+      if (above && !six && !locking) { /* 1つで足りる */ }
+      else if (me.hidden) this.tag('敵から見えていない', w / 2, top2, 21 * u, MAIN);
+      else if (foe.hidden) this.tag('敵が姿を消している', w / 2, top2, 21 * u, WARN);
+      else if (six) this.tag(other ? '別の敵が後ろにいる' : '後ろを取られている', w / 2, top2, 23 * u, WARN);
+      else if (locking && blink) this.tag('捕捉されている', w / 2, top2, 23 * u, WARN);
+      else if (d.missiles.some((m) => m.side === 'player' && m.spec.guide === 'nose')) this.tag('機首で操る', w / 2, top2, 21 * u, MAIN);
     }
 
     // --- 撃たれた方向 ---
@@ -504,9 +532,15 @@ export class Hud extends Paint {
     const shown = d.dying < 0 && !d.enemy.hidden ? [this.project(d.enemy.viewPos, cam)] : [];
     for (const x of d.foes) {
       const f = x.fighter;
-      if (x === d.focus || !x.alive || f.hidden) continue;
-      const p = this.project(f.viewPos, cam), dist = f.viewPos.distanceTo(s.viewPos), c = x === six ? WARN : DIM;
-      if (p.behind || p.x < 20 || p.x > w - 20 || p.y < 30 || p.y > h - 30) {
+      if (x === d.focus || !x.alive || f.hidden || f.sealed || x.def.role === 'torpedo') continue;
+      const p = this.project(f.viewPos, cam), dist = f.viewPos.distanceTo(s.viewPos), tone = toneOf(x), c = x === six ? WARN : tone.color, out = p.behind || p.x < 20 || p.x > w - 20 || p.y < 30 || p.y > h - 30;
+      // 敵艦の部位は、近くで見えているものだけに、小さな印を付ける
+      if (x.gear) {
+        const k = 6 * u;
+        if (!out && dist < 2600) this.line([p.x - k, p.y - k, p.x + k, p.y - k, p.x + k, p.y - k, p.x + k, p.y + k, p.x + k, p.y + k, p.x - k, p.y + k, p.x - k, p.y + k, p.x - k, p.y - k], x.def.role === 'bridge' ? MARK : DIM, 1.3);
+        continue;
+      }
+      if (out) {
         this.arrow(p, '', c, u * (x === six ? 0.95 : 0.7), 0.3);
         continue;
       }
@@ -514,8 +548,19 @@ export class Hud extends Paint {
       this.line([p.x - r, p.y + r - k, p.x - r, p.y + r, p.x - r, p.y + r, p.x - r + k, p.y + r, p.x + r, p.y - r + k, p.x + r, p.y - r, p.x + r, p.y - r, p.x + r - k, p.y - r], c, 1.4);
       if (shown.some((q) => !q.behind && Math.abs(q.x - p.x) < 78 * u && Math.abs(q.y - p.y) < 62 * u)) continue;
       shown.push(p);
-      this.text(dist >= 1000 ? `${(dist / 1000).toFixed(1)} km` : `${Math.round(dist / 10) * 10} m`, p.x, p.y + r + 11 * u, 14 * u, 'center', c);
+      this.text(tone.name ? `${tone.name} ${meters(dist)}` : meters(dist), p.x, p.y + r + 11 * u, 14 * u, 'center', c);
     }
+  }
+
+  /** 左上の、相手の名前と時間。連戦では得点も出す */
+  private versus(d: Duel, run: Gauntlet | null, o: View) {
+    const { u, tx, ty } = o, tight = o.small && o.touch, many = d.foes.length > 1;
+    const clock = `${Math.floor(d.time / 60)}:${(d.time % 60).toFixed(1).padStart(4, '0')}`;
+    this.text(`${run ? `${run.n}  ` : ''}${d.def.name}${many ? ` ×${d.live.length || 1}` : tight ? '' : `  ${d.def.rank}`}`, tx, ty, 19 * u, 'left', MAIN);
+    if (run) this.tally(run, d, o);
+    if (tight && run) { /* 時間の代わりに、得点を出す(tally) */ }
+    else if (tight) this.text(clock, tx + 184 * u, ty, 27 * u, 'right', MAIN, 700);
+    else this.text(clock, tx, ty + 31 * u, 34 * u, 'left', MAIN, 700);
   }
 
   /** 連戦で1機倒した */

@@ -212,7 +212,8 @@ export class Duel {
 
   /** 敵がひとりもいない間、focus に置いておくもの。もう墜ちた扱いにする */
   private nobody() {
-    const x = new Foe(TARGET, 1, () => 0.5, 1);
+    // 練習用の的のままだと、補充やゲージが訓練の速さになる
+    const x = new Foe({ ...TARGET, target: false }, 1, () => 0.5, 1);
     x.fighter.hp = 0;
     x.down = true;
     return x;

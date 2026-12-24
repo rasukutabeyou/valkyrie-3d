@@ -14,7 +14,7 @@ export interface View { touch: boolean; time: number; u: number; small: boolean;
 export type Shown = { x: number; y: number; behind: boolean; vx: number; vy: number };
 
 /** 計器に出る言葉。ここにない文字が出ても困らないが、初めて出る瞬間に少し止まることがある */
-const WORDS = 'ミサイル接近今左右へ急旋回またはフレア引きつけて捕捉されている後ろを取敵が姿消している見えない機首で操る遠い近好麻痺ひるみ鈍り撃冷却中溜め発動もう一度来る別いULT×.0123456789,機体';
+const WORDS = 'ミサイル接近今左右へ急旋回またはフレア引きつけて捕捉されている後ろを取敵が姿消している見えない機首で操る遠い近好麻痺ひるみ鈍り撃冷却中溜め発動もう一度来る別いULT×.0123456789,機体母艦残り砲台を壊す橋守時間へ戻って乗換撃対大型着弾まで秒%:km敵攻';
 let warmed = '';
 /**
  * 計器の文字を、出撃前の暗転の間に一度書いておく。
