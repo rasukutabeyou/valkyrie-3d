@@ -7,9 +7,9 @@ import { HULLS, hullHit } from './hull';
 import { clamp, damp } from './noise';
 import type { Beam, UltState } from './ult';
 
-/** 出会ってから、最初に使うまで(秒) */
-const FIRST = 5;
-/** 耐久がこの割合を切ると、次に使うまでが早くなる */
+/** 現れてから、最初に使うまで(秒)。向かい合って近づいてくるところで、まず見せる */
+const FIRST = 2.4;
+/** 耐久がこの割合を切ると、すぐに1回使い、そのあとも次までが早くなる */
 const RAGE = { hp: 0.45, rate: 1.5 };
 /** 間合いが合わないまま、これだけ過ぎたら、合わなくても使う(秒) */
 const PATIENCE = 3;
@@ -44,6 +44,7 @@ export class FoeUlt implements UltState {
   private turn = 0;
   private tick = 0;
   private burn = 0;
+  private angry = false;
   /** 閃光砲の狙い。撃つ少し前に止まるので、横へ動いていれば外れる */
   readonly aim = new Vector3();
 
@@ -89,7 +90,7 @@ export class FoeUlt implements UltState {
     /** 相手が遠ざかる速さ */
     const away = d.player.craft.vel.dot(to) / (dist || 1);
     switch (kind as UltKind) {
-      case 'laser': return off < 0.8 && dist > 250 && dist < reach * 0.8;
+      case 'laser': return off < 0.8 && dist > 250 && dist < reach * 0.88;
       // 追いつける間合いからだけ撃つ
       case 'barrage': return off < 1.2 && dist > 350 && dist < Math.min(reach, (640 - away) * 3.4);
       case 'bird': return off < 1 && dist > 400 && dist < (reach - away) * (time - charge * 0.5) * 0.8;
@@ -106,9 +107,15 @@ export class FoeUlt implements UltState {
     }
     const stunned = foe.shocked > 0 || foe.dazed > 0;
     if (!this.phase) {
+      if (!this.angry && foe.hp < foe.maxHp * RAGE.hp) {
+        this.angry = true;
+        this.wait = 0;
+        // 追い詰められたら、息切れからも立ち直る
+        d.pilot.recover();
+      }
       if (stunned || (this.wait -= dt * (foe.hp < foe.maxHp * RAGE.hp ? RAGE.rate : 1)) > 0) return;
       const { mode } = d.pilot;
-      if (mode === 'rest' || mode === 'evade') return;
+      if (mode === 'rest') return;
       this.late += dt;
       if (!this.fits(d)) {
         // なかなか合わなければ、まっすぐ狙いに行く。どこからでも効くものは、そのまま使う

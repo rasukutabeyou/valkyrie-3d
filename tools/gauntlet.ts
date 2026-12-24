@@ -22,21 +22,22 @@ export interface Run {
   last: string;
   cause: string;
   /** 相手ごとの、戦った時間と受けた損害 */
-  bouts: { id: string; n: number; time: number; hurt: number; won: boolean }[];
+  bouts: { id: string; n: number; time: number; hurt: number; won: boolean; ults: number }[];
 }
 
 export function gauntlet(skill: Skill, seed: number, device: Device = 'thumb', loadout: Partial<Loadout> = {}, limit = 900): Run {
   const run = new Gauntlet(seed), s = new FlightSession(STAGES[seed % 3], computeBuild({ ...DEFAULT_LOADOUT, ...loadout }), { assist: true, sensitivity: 1, aimAssist: 1 }, { smoke: 0, booster: 0 }, run.first, seed, run);
   s.skipLaunch();
   const h = new Human(skill, seed * 13 + 5, device), d = s.duel!, bouts: Run['bouts'] = [];
-  let cause = '', at = { t: 0, hurt: 0, n: 1, id: run.first.id }, think = 0;
-  const close = (won: boolean) => bouts.push({ id: at.id, n: at.n, time: d.time - at.t, hurt: d.taken - at.hurt, won });
+  let cause = '', ults = 0, at = { t: 0, hurt: 0, n: 1, id: run.first.id }, think = 0;
+  const close = (won: boolean) => bouts.push({ id: at.id, n: at.n, time: d.time - at.t, hurt: d.taken - at.hurt, won, ults });
   for (let t = 0; t < limit && s.phase !== 'crashed'; t += DT) {
     for (const e of s.update(h.drive(s, DT), DT)) {
       if (e.type === 'crash') cause = e.what;
+      if (e.type === 'duel' && e.e.type === 'foeUlt' && e.e.phase === 'start') ults++;
       if (e.type !== 'run') continue;
       if (e.e.type === 'kill') close(true);
-      if (e.e.type === 'next') at = { t: d.time, hurt: d.taken, n: e.e.n, id: d.def.id };
+      if (e.e.type === 'next') ults = 0, at = { t: d.time, hurt: d.taken, n: e.e.n, id: d.def.id };
     }
     if (run.choices && (think += DT) > 1) {
       // 傷ついていれば直し、そうでなければ並びの先頭を選ぶ
@@ -84,7 +85,7 @@ if (/^(boss|\d+)$/.test(arg)) {
     console.log('相手ごと(普通と上手)');
     for (const o of [...ROSTER, ...BOSSES]) {
       const b = all.filter((x) => x.id === o.id);
-      if (b.length) console.log(' ', o.name.padEnd(8, '　'), `${b.length}戦`.padStart(5), `勝 ${((b.filter((x) => x.won).length / b.length) * 100).toFixed(0).padStart(3)}%  ${(b.reduce((a, x) => a + x.time, 0) / b.length).toFixed(0).padStart(3)}秒  受けた損害 ${(b.reduce((a, x) => a + x.hurt, 0) / b.length).toFixed(0).padStart(3)}`);
+      if (b.length) console.log(' ', o.name.padEnd(8, '　'), `${b.length}戦`.padStart(5), `勝 ${((b.filter((x) => x.won).length / b.length) * 100).toFixed(0).padStart(3)}%  ${(b.reduce((a, x) => a + x.time, 0) / b.length).toFixed(0).padStart(3)}秒  受けた損害 ${(b.reduce((a, x) => a + x.hurt, 0) / b.length).toFixed(0).padStart(3)}`, o.ults ? ` ULT ${(b.reduce((a, x) => a + x.ults, 0) / b.length).toFixed(1)}回(使わずじまい ${b.filter((x) => !x.ults).length}戦)` : '');
     }
   }
 }

@@ -286,6 +286,12 @@ export class Pilot {
     this.focus = secs;
   }
 
+  /** 息切れをやめて、すぐ動けるようにする */
+  recover() {
+    if (this.mode === 'rest') this.start('attack', 0);
+    this.tired = 0;
+  }
+
   /** 相手の真後ろへ跳んだ。すぐに攻めに移るが、hold 秒は撃たない */
   pounce(hold: number) {
     this.tired = this.run = this.burstT = 0;
