@@ -3,12 +3,14 @@ import { duelKey, save } from '../data/save';
 import { OPPONENTS } from '../data/opponents';
 import { STAGES } from '../data/stages';
 import { fmt, fmtTime, h, panelScreen } from '../ui/dom';
+import { bestText, fleetRows } from '../ui/fleet';
 import { ExtrasBase } from './extras';
 
 export class RecordsScreen extends ExtrasBase {
   readonly el: HTMLElement;
   constructor(app: App) {
     super(app);
+    const fleets = fleetRows(save.data.fleets);
     this.el = panelScreen(app, 'extras/records', {
       body: [
         h('h2', { text: '空中戦' }),
@@ -25,6 +27,9 @@ export class RecordsScreen extends ExtrasBase {
           return h('div', { class: 'card item record' }, h('div', {}, h('b', { text: s.name }), h('span', { text: r ? `最多 ${r.kills}機　挑戦 ${r.tries}回` : 'まだ挑戦していません' })),
             h('em', { class: 'num', text: r ? fmt(r.best) : '—' }));
         })),
+        h('h2', { text: '母艦戦' }),
+        h('div', { class: 'cards' }, ...(fleets.length ? fleets.map(({ title, stage, op, r }) => h('div', { class: 'card item record' }, h('div', {}, h('b', { text: title }), h('span', { text: `${stage}　成功 ${r.wins} / ${r.tries}回` })),
+          h('em', { class: 'num', text: bestText(op, r.best) ?? '—' }))) : [h('div', { class: 'card item record' }, h('div', {}, h('span', { text: 'まだ挑戦していません' })))])),
         h('h2', { text: 'コース飛行' }),
         h('div', { class: 'cards' }, ...STAGES.map((s) => {
         const r = save.data.records[s.id];

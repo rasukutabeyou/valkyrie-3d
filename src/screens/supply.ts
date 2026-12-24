@@ -3,6 +3,7 @@ import { partById, PARTS, SLOTS, type PartDef } from '../data/parts';
 import { save } from '../data/save';
 import { SUPPLIES } from '../data/supplies';
 import { arrowFocus, fmt, h, panelScreen, tabGrid } from '../ui/dom';
+import { planeTabs } from '../ui/planes';
 import { HangarBacked } from './base';
 import { customAt, swatch } from './custom';
 
@@ -21,6 +22,7 @@ export class SupplyScreen extends HangarBacked {
   /** 並べる品物。買ったものも、項目を開き直すまでは残しておく */
   private stock: PartDef[] = [];
   private readonly tabs;
+  private readonly planes;
   private readonly credits;
   private readonly list = h('div', { class: 'goods' });
 
@@ -37,6 +39,8 @@ export class SupplyScreen extends HangarBacked {
     });
     p.panel.classList.add('picker');
     p.body.before(this.tabs.el);
+    this.planes = planeTabs(app, () => this.paint());
+    p.panel.append(this.planes.el);
     arrowFocus(p.panel);
     this.credits = p.credits;
     this.el = p.el;
@@ -44,6 +48,7 @@ export class SupplyScreen extends HangarBacked {
 
   enter() {
     super.enter();
+    customAt.from = null;
     this.open(this.tab);
   }
 
@@ -64,7 +69,7 @@ export class SupplyScreen extends HangarBacked {
 
   private paint(refocus?: string) {
     const { tab, stock } = this, rows: Node[] = [];
-    if (stock.length) rows.push(h('p', { class: 'lead', text: '名前を押すと、カスタムで試着できます。' }));
+    if (stock.length) rows.push(h('p', { class: 'lead' }, '1つ買えば、3機とも付けられます。', h('br'), '名前を押すと、カスタムで試着できます。'));
     if (tab === 'all' || tab === 'consumable') rows.push(h('h2', { text: '消耗品' }), ...SUPPLIES.map((s) => this.supply(s)));
     for (const s of SLOTS) {
       const list = stock.filter((p) => slotOf(p) === s.id);
@@ -81,6 +86,7 @@ export class SupplyScreen extends HangarBacked {
     }
     if (!rows.length) rows.push(h('p', { class: 'lead', text: 'この項目のパーツは、全部そろっています。' }));
     this.list.replaceChildren(...rows);
+    this.planes.paint();
     this.tabs.note((id) => {
       if (id === 'consumable') return `${SUPPLIES.reduce((n, s) => n + save.data.supplies[s.id], 0)}個`;
       const n = missing(id).length;

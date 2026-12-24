@@ -1,14 +1,18 @@
 import type { App } from '../app/app';
 import type { Screen } from '../app/screen';
+import { LEVELS, opById, OPS, PLANES } from '../data/fleet';
 import { BOSSES, CHOICES, opponentById } from '../data/opponents';
 import { partById } from '../data/parts';
-import { duelKey, MISSIONS, save, type Mission } from '../data/save';
+import { duelKey, fleetKey, MISSIONS, save, type Mission } from '../data/save';
 import { stageById, STAGES, type StageDef } from '../data/stages';
 import { SUPPLIES } from '../data/supplies';
 import { EVERY } from '../sim/gauntlet';
 import { fmt, fmtTime, h, panelScreen, segmented } from '../ui/dom';
+import { bestText, gearNote } from '../ui/fleet';
 import { stageMap } from '../ui/map';
+import { armsList, planeArt } from '../ui/planes';
 import { OverviewBackdrop } from './backdrop';
+import { customAt } from './custom';
 
 const LEVEL = ['練習', '初級', '中級', '上級'];
 
@@ -20,6 +24,12 @@ export class SortieScreen implements Screen {
   private readonly bg: OverviewBackdrop;
   private readonly list = h('div', { class: 'stages' });
   private readonly detail = h('div');
+  private readonly notice = h('p', { class: 'notice' }, h('b', { text: '上級者向け' }), '敵が多く、3機を乗り換えながら戦います。装備を整えてから挑んでください。');
+  private readonly body;
+  private readonly start = h('button', { class: 'btn go', attrs: { 'data-autofocus': '' }, onclick: () => {
+    this.app.audio.confirm();
+    void this.app.go('sortie/launch');
+  } });
   private loading = false;
   private readonly maps = new Map<string, HTMLCanvasElement>();
 
@@ -34,15 +44,16 @@ export class SortieScreen implements Screen {
       this.paint();
     }, '任務');
     mission.classList.add('mission');
-    const p = panelScreen(app, 'sortie', {
-      body: [mission, h('h2', { text: '空域' }), this.list, this.detail],
-      footer: [h('button', { class: 'btn go', text: '出撃', attrs: { 'data-autofocus': '' }, onclick: () => {
-        app.audio.confirm();
-        void app.go('sortie/launch');
-      } })],
-    });
+    const p = panelScreen(app, 'sortie', { body: [mission, this.notice, h('h2', { text: '空域' }), this.list, this.detail], footer: [this.start] });
     this.el = p.el;
+    this.body = p.body;
     this.paint();
+  }
+
+  enter() {
+    // 装備を替えて戻ったら、機体の札を見ていた所から続ける
+    if (customAt.from) this.body.scrollTop = customAt.from.scroll;
+    customAt.from = null;
   }
 
   prepare() {
@@ -72,11 +83,15 @@ export class SortieScreen implements Screen {
   }
 
   private paint() {
-    const { lastMission } = save.data, course = lastMission === 'course';
+    const { lastMission } = save.data, course = lastMission === 'course', fleet = lastMission === 'fleet';
     this.list.replaceChildren(...STAGES.map((s) =>
       h('button', { onclick: () => this.pick(s), attrs: { 'aria-pressed': String(s === this.stage) } },
         h('span', { class: 'num', text: s.time }), h('b', { text: s.name }), course ? h('em', { text: LEVEL[s.level] }) : null)));
     this.detail.className = course ? 'stage-detail' : '';
+    // 母艦戦は選ぶものが多いので、空域は横に並べて短くし、作戦まで見えるようにする
+    this.list.classList.toggle('three', fleet);
+    this.notice.hidden = !fleet;
+    this.start.textContent = `${PLANES[save.data.plane]}で出撃`;
     this.detail.replaceChildren(...{ duel: () => this.duelDetail(), gauntlet: () => this.runDetail(), fleet: () => this.fleetDetail(), course: () => this.courseDetail() }[lastMission]());
   }
 
@@ -132,8 +147,51 @@ export class SortieScreen implements Screen {
     ];
   }
 
-  private fleetDetail(): HTMLElement[] {
-    return [];
+  private fleetDetail() {
+    const d = save.data, op = opById(d.lastOp), r = d.fleets[fleetKey(op.id, this.stage.id, d.fleetLevel)];
+    /** 選び直したら保存して書き直し、押した所に焦点を戻す */
+    const redo = (group: string) => {
+      save.commit();
+      this.app.audio.move();
+      this.paint();
+      this.detail.querySelector<HTMLElement>(`[aria-label="${group}"] [aria-pressed="true"]`)?.focus({ preventScroll: true });
+    };
+    const ride = (i: number) => {
+      save.choosePlane(i);
+      this.app.applyLoadout();
+    };
+    const cards = d.planes.map((l, i) => h('div', {},
+      h('button', { class: 'pick', attrs: { 'aria-pressed': String(i === d.plane) }, onclick: () => {
+        ride(i);
+        redo('最初に乗る機体');
+      } }, h('span', { class: 'name' }, h('b', { text: PLANES[i] }), h('span', { text: partById(l.body).name })), planeArt(l), armsList(l)),
+      h('button', { class: 'btn quiet', text: '装備を替える', attrs: { 'aria-label': `${PLANES[i]}の装備を替える` }, onclick: () => {
+        ride(i);
+        customAt.from = { path: 'sortie', scroll: this.body.scrollTop };
+        this.app.audio.confirm();
+        void this.app.go('hangar/custom');
+      } })));
+    const warn = gearNote(d.planes), best = bestText(op.id, r?.best);
+    return [
+      h('h2', { text: OPS.length > 1 ? '作戦' : op.name }),
+      ...(OPS.length > 1 ? [segmented(OPS, op.id, (id) => {
+        d.lastOp = id;
+        redo('作戦');
+      }, '作戦')] : []),
+      h('p', { class: 'op-desc', text: op.desc }),
+      h('dl', { class: 'terms' }, h('dt', { text: '勝ち' }), h('dd', { text: op.win }), h('dt', { class: 'lose', text: '負け' }), h('dd', { text: op.lose })),
+      h('h2', { text: '難しさ' }),
+      segmented(LEVELS, d.fleetLevel, (id) => {
+        d.fleetLevel = id;
+        redo('難しさ');
+      }, '難しさ'),
+      h('dl', { class: 'facts' },
+        ...this.fact('成功', r ? `${r.wins} / ${r.tries}回` : 'まだ挑んでいません'),
+        ...this.fact('自己ベスト', best ? `${op.id === 'guard' ? '母艦の耐久 ' : ''}${best}` : 'なし')),
+      h('h2', { text: '最初に乗る機体' }),
+      h('p', { class: 'op-desc' }, '墜とされても、次の機体を選んで、すぐ母艦から飛び立てます。墜ちた機体は、1分ほどで直ります。', warn ? h('b', { text: warn }) : null),
+      h('div', { class: 'plane-cards', attrs: { role: 'group', 'aria-label': '最初に乗る機体' } }, ...cards),
+    ];
   }
 
   private courseDetail() {

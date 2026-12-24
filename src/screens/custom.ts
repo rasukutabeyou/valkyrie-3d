@@ -2,6 +2,7 @@ import type { App } from '../app/app';
 import { computeBuild, modsOf, partById, PARTS, SLOTS, statsFor, type Loadout, type PartDef, type PartSlot } from '../data/parts';
 import { save } from '../data/save';
 import { arrowFocus, fmt, foldable, h, panelScreen, statBars, tabGrid } from '../ui/dom';
+import { planeTabs } from '../ui/planes';
 import { ultStats } from '../ui/ult-stats';
 import { HangarBacked } from './base';
 import { unlockRow } from './settings';
@@ -9,8 +10,8 @@ import { unlockRow } from './settings';
 type Slot = Exclude<PartSlot, 'mod'>;
 interface Tile { p: PartDef; el: HTMLButtonElement; state: HTMLElement }
 
-/** 次に開くときの項目と、試着するパーツ。格納庫と備品調達は、これを決めてから開く */
-export const customAt: { slot: Slot; part: PartDef | null } = { slot: 'body', part: null };
+/** 次に開くときの項目と、試着するパーツ。格納庫と備品調達は、これを決めてから開く。from は、戦闘準備から開いたときの戻り先と、そこで見ていた位置 */
+export const customAt: { slot: Slot; part: PartDef | null; from: { path: string; scroll: number } | null } = { slot: 'body', part: null, from: null };
 
 /** 装備できるか。改造は、その ULT も持っていないと付けられない */
 export const usable = (p: PartDef) => save.owns(p.id) && (!p.of || save.owns(p.of));
@@ -28,6 +29,7 @@ export class CustomScreen extends HangarBacked {
   private mods: Tile[] = [];
   private thanks = 0;
   private readonly tabs;
+  private readonly planes;
   private readonly credits;
   private readonly list = h('div', { class: 'tiles' });
   private readonly modHead = h('h2');
@@ -49,6 +51,8 @@ export class CustomScreen extends HangarBacked {
     p.panel.classList.add('picker');
     p.body.before(this.tabs.el);
     p.body.after(this.modBox, this.detail);
+    this.planes = planeTabs(app, () => this.swapped());
+    p.panel.append(this.planes.el);
     arrowFocus(p.panel);
     this.credits = p.credits;
     this.el = p.el;
@@ -67,6 +71,14 @@ export class CustomScreen extends HangarBacked {
     this.app.applyLoadout();
   }
 
+  /** 戦闘準備から来たときは、格納庫を通らずに戻る */
+  onBack() {
+    if (!customAt.from) return false;
+    this.app.audio.back();
+    void this.app.go(customAt.from.path);
+    return true;
+  }
+
   private get shown() {
     return this.trial ?? save.data.loadout;
   }
@@ -80,6 +92,15 @@ export class CustomScreen extends HangarBacked {
     this.modBox.hidden = slot !== 'ult';
     this.focus(slot);
     this.show(null);
+  }
+
+  /** 機体を切り替えたとき。試着はやめて、その機体の装備を見せる(3D は planeTabs が替えている) */
+  private swapped() {
+    clearTimeout(this.thanks);
+    this.thanks = 0;
+    this.before = { ...save.data.loadout };
+    this.trial = null;
+    this.paint();
   }
 
   /** p を付けた仮の構成。ULT と改造は、いつも組にする(ULT を替えたら、改造はその標準) */
@@ -174,6 +195,7 @@ export class CustomScreen extends HangarBacked {
       const mod = partById(on.mod);
       return partById(on[id]).name + (id === 'ult' && mod.price ? ` ${mod.name}` : '');
     });
+    this.planes.paint();
     this.paintDetail(slot, l);
     this.paintAction();
   }

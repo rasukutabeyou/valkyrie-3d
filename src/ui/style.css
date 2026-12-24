@@ -86,7 +86,7 @@ em { font-style: normal; }
 .btn.wide { width: 100%; text-align: center; margin-top: 10px; white-space: normal; }
 
 .seg { display: flex; background: var(--paper-2); }
-.seg button { flex: 1; text-align: center; padding: 9px 8px; min-height: 42px; font-size: 14px; font-weight: 600; white-space: nowrap; }
+.seg button { flex: 1; text-align: center; padding: 9px 8px; min-height: 44px; font-size: 14px; font-weight: 600; white-space: nowrap; }
 .seg button:hover { background: rgba(18, 24, 29, .08); }
 .seg button[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
 
@@ -120,6 +120,19 @@ em { font-style: normal; }
 .stats s { position: absolute; inset: 0 auto 0 var(--lo); width: calc(var(--hi) - var(--lo)); background: var(--green); }
 .stats s.down { background: var(--red); }
 
+/* ---- 3機の切り替え ----
+   板の縁から出た見出し札。板の中の並びを変えず、3D の機体のすぐ横で選べる */
+.plane-art { display: block; stroke-linejoin: round; }
+.plane-art .skin { stroke: var(--ink); stroke-width: .55; }
+.plane-art .bands { fill: none; stroke-width: .75; }
+.plane-art .glass { fill: var(--ink); }
+.plane-tabs { position: absolute; left: 100%; top: 14px; display: grid; gap: 2px; }
+.plane-tabs button { display: grid; justify-items: center; align-content: center; gap: 3px; width: 74px; height: 66px; padding: 0; background: var(--paper); transition: background-color .12s; }
+.plane-tabs button[aria-pressed="true"] { background: var(--yellow); }
+.plane-tabs .plane-art { height: 38px; }
+.plane-tabs b { font-size: 13px; line-height: 1.1; }
+@media (hover: hover) { .plane-tabs button:not([aria-pressed="true"]):hover { background: #d2d6cc; } }
+
 /* ---- パーツを選ぶ画面(カスタム、備品調達) ---- */
 .tabs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-rows: 1fr; gap: 2px; }
 .tabs button { display: grid; align-content: center; min-height: 48px; padding: 3px 4px; text-align: center; background: var(--paper-2); line-height: 1.2; word-break: keep-all; }
@@ -140,6 +153,8 @@ em { font-style: normal; }
 @media (hover: hover) { .tile:hover { background: #d2d6cc; } }
 .tile[aria-pressed="true"] { background: var(--yellow); box-shadow: none; }
 .tile[aria-pressed="true"] span { color: var(--ink); }
+
+.tiles + .lead { margin-top: 8px; }
 
 /* ULT と改造は名前が短いので、値段を横に並べて低くする */
 .tile.slim { display: flex; align-items: center; justify-content: space-between; gap: 4px; min-height: 42px; }
@@ -209,6 +224,10 @@ input[type="range"]::-moz-range-thumb { width: 14px; height: 26px; background: v
 .stages em { font-size: 13px; }
 .stages button:hover { background: #d2d6cc; }
 .stages button[aria-pressed="true"] { background: var(--yellow); }
+.stages.three { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 3px; }
+.stages.three button { display: grid; gap: 0; padding: 7px 8px 9px; }
+.stages.three .num { font-size: 16px; line-height: 1.3; }
+.stages.three b { font-size: 14px; line-height: 1.4; }
 .stage-detail { display: grid; grid-template-columns: minmax(130px, 42%) 1fr; gap: 18px; margin-top: 18px; align-items: start; }
 .stage-detail p { font-size: 14px; }
 .map { width: 100%; aspect-ratio: 1; display: block; }
@@ -224,13 +243,43 @@ input[type="range"]::-moz-range-thumb { width: 14px; height: 26px; background: v
 .foe-detail { margin-top: 14px; font-size: 14px; }
 .mouse { display: inline-block; font-size: 12px; white-space: nowrap; }
 
+/* ---- 母艦戦の準備 ---- */
+.notice { padding: 10px 14px; background: var(--paper-2); font-size: 14px; }
+.notice b { margin-right: 8px; padding: 2px 8px; background: var(--ink); color: var(--paper); font-size: 12.5px; }
+.notice + h2 { margin-top: 20px; }
+.op-desc { font-size: 14px; }
+.seg + .op-desc { margin-top: 10px; }
+.op-desc b { display: block; }
+.terms { display: grid; grid-template-columns: auto 1fr; gap: 4px 10px; align-items: center; margin-top: 10px; }
+.terms dt { padding: 1px 8px; background: var(--green); color: #fff; font-size: 12.5px; font-weight: 700; }
+.terms dt.lose { background: var(--red); }
+.terms dd { font-size: 15px; font-weight: 600; }
+
+/* 3機の札。形、武器、ULT を同じ高さにそろえ、横に見比べられるようにする */
+.plane-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 3px; margin-top: 12px; }
+.plane-cards > div { display: grid; grid-template: 1fr auto / minmax(0, 1fr); gap: 3px; }
+.plane-cards .pick { display: grid; align-content: start; padding: 10px 8px 12px; background: var(--paper-2); transition: background-color .12s; }
+.pick .name { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 6px; line-height: 1.3; }
+.pick .name b { font-size: 16px; }
+.pick .name span { font-size: 12.5px; color: var(--ink-2); }
+.plane-cards .plane-art { height: 78px; margin: 8px auto; }
+.plane-cards .btn { padding: 0 4px; min-height: 44px; font-size: 13.5px; text-align: center; }
+.plane-cards .pick[aria-pressed="true"] { background: var(--yellow); }
+.pick[aria-pressed="true"] .name span { color: var(--ink); }
+@media (hover: hover) { .plane-cards .pick:not([aria-pressed="true"]):hover { background: #d2d6cc; } }
+.kit { display: grid; gap: 5px; font-size: 12.5px; line-height: 1.25; }
+.kit li { display: grid; grid-template-columns: 17px 1fr; gap: 5px; align-items: center; word-break: keep-all; }
+.kit .icon { width: 17px; height: 17px; }
+.kit li:last-child { font-size: 13.5px; font-weight: 700; }
+.kit small { display: block; font-size: 11.5px; font-weight: 400; }
+
 /* ---- 結果 ---- */
 .verdict { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 12px 14px; background: var(--paper-2); }
 .verdict b { font-size: 19px; }
 .verdict span { font-size: 14px; }
 .verdict.good { background: var(--green); color: #fff; }
 .verdict.bad { background: var(--red); color: #fff; }
-.time { display: flex; align-items: baseline; gap: 14px; margin: 16px 0 4px; }
+.time { display: flex; align-items: baseline; align-items: last baseline; gap: 14px; margin: 16px 0 4px; }
 .time .num { font-size: 72px; line-height: .95; font-weight: 700; }
 .time em { font-weight: 700; }
 
@@ -255,6 +304,12 @@ kbd { display: inline-block; font: 600 15px/1 var(--num); padding: 4px 7px; marg
   .seg button { font-size: 13px; padding: 9px 4px; }
   .row { grid-template-columns: 1fr; gap: 6px; }
   .title-block h1 { font-size: 23vw; }
+
+  /* 縦に短いぶん、札は画面の左端に積む。横に並べるより、機体を大きく見せられる */
+  .plane-tabs { left: 0; top: auto; bottom: calc(100% + 6px); }
+  .plane-tabs button { width: 54px; height: 44px; gap: 1px; }
+  .plane-tabs .plane-art { height: 27px; }
+  .plane-tabs b { font-size: 11px; }
 
   /* 格納庫: メニューを横に並べ、いまの構成が見えるようにする */
   .panel:has(.menu.two) { height: min(72%, 600px); }
@@ -302,12 +357,19 @@ kbd { display: inline-block; font: 600 15px/1 var(--num); padding: 4px 7px; marg
   .panel .menu.two { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; margin-bottom: 0; background: none; }
   .menu.two button { padding-block: 9px; border: 0; background: var(--paper-2); }
   .menu.two + h2 { margin-top: 14px; }
+  .plane-cards .plane-art { height: 56px; margin: 4px auto; }
+  .plane-cards .pick { padding-block: 7px 8px; }
+  .plane-tabs { top: 8px; }
+  .plane-tabs button { width: 56px; height: 44px; gap: 1px; }
+  .plane-tabs .plane-art { height: 27px; }
+  .plane-tabs b { font-size: 11px; }
 
   /* 左で触り、右で見る。項目は左端に縦に並べ、説明と性能は機体の下に重ねる */
   .picker { display: grid; grid-template: auto minmax(0, 1fr) auto auto / 92px minmax(0, 1fr); width: clamp(360px, 49vw, 460px); }
   /* 備品調達は10項目あるので2列にし、一覧を広く取る */
   .picker:has(.ten) { grid-template-columns: 126px minmax(0, 1fr); width: clamp(390px, 60vw, 560px); }
   .picker > * { grid-column: 2; }
+  .picker > .plane-tabs { grid-area: auto; }
   .picker > h1, .picker > .lead { display: none; }
   .picker > .tabs { grid-area: 1 / 1 / -1 / 2; grid-template-columns: 1fr; gap: 1px; margin: 0; }
   .picker > .tabs.ten { grid-template-columns: 1fr 1fr; }
@@ -357,3 +419,62 @@ kbd { display: inline-block; font: 600 15px/1 var(--num); padding: 4px 7px; marg
 .bosses b { flex: 1; font-size: 16px; }
 .bosses em { font-size: 13px; }
 .bosses .unknown { color: var(--ink-2); opacity: .7; }
+
+/* ---- 母艦戦: 乗り換える機体を選ぶ板 ----
+   戦いは続いているので、画面の下に寄せて、戦場を見えるままにする。並びは 1〜3 のキーと、パッドの左右に合わせる */
+.plane-board { position: absolute; inset: auto 0 0; display: grid; justify-items: center; gap: 8px; padding: 44px max(12px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left)); background: radial-gradient(75% 100% at 50% 100%, rgba(12, 18, 23, .82) 45%, transparent); animation: board-in .2s ease-out; }
+@keyframes board-in { from { opacity: 0; transform: translateY(18px); } }
+.plane-board h2 { color: #fff; font-size: 18px; line-height: 1.3; text-shadow: 0 1px 6px rgba(0, 0, 0, .6); }
+.plane-board > p { margin-top: -6px; color: #ffd21f; font-size: 13.5px; font-weight: 600; }
+.plane-board > p:empty { display: none; }
+.plane-board > div { display: grid; grid-template-columns: repeat(3, minmax(0, 270px)); gap: 8px; width: 100%; justify-content: center; }
+.plane-board button { position: relative; display: grid; grid-template: auto auto 1fr / 84px minmax(0, 1fr); column-gap: 12px; padding: 12px 14px; background: var(--paper); color: var(--ink); transition: transform .12s, background-color .12s; }
+.plane-board .name { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 7px; line-height: 1.3; }
+.plane-board .name b { font-size: 18px; }
+.plane-board .name span { font-size: 12.5px; color: var(--ink-2); }
+.plane-board .shape { grid-area: 1 / 1 / -1 / 2; display: grid; place-items: center; }
+.plane-board .shape > * { grid-area: 1 / 1; }
+.plane-board .plane-art { height: 96px; }
+.plane-board .kit { margin-top: 6px; }
+.plane-board small { color: var(--red); font-size: 12px; font-weight: 600; line-height: 1.4; }
+.plane-board .kit small { color: inherit; font-weight: 400; }
+.plane-board kbd { position: absolute; right: 8px; top: 8px; margin: 0; }
+.plane-board .wait { display: none; justify-items: center; font-size: 12px; font-weight: 700; line-height: 1.2; color: #fff; text-shadow: 0 0 6px var(--ink); }
+.plane-board .wait strong { font-size: 44px; line-height: .95; }
+@media (hover: hover) { .plane-board button:hover:not(:disabled) { background: var(--yellow); } }
+.plane-board button.sel:not(:disabled), .keys .plane-board button:focus-visible { background: var(--yellow); outline: 0; }
+.plane-board button:active:not(:disabled) { transform: scale(.97); background: var(--yellow); }
+
+/* 修理中。紙の札ではなく、暗い枠だけにして、押せないことを形でも見せる */
+.plane-board button:disabled { background: rgba(18, 24, 29, .66); color: #aeb8bd; box-shadow: inset 0 0 0 1.5px rgba(236, 238, 232, .3); }
+.plane-board button:disabled .name span, .plane-board button:disabled small { color: inherit; }
+.plane-board button:disabled .wait { display: grid; }
+.plane-board button:disabled .skin { fill: rgba(120, 134, 142, .32); stroke: rgba(174, 184, 189, .7); }
+.plane-board button:disabled .glass, .plane-board button:disabled .bands { display: none; }
+.plane-board button.sel:disabled { box-shadow: inset 0 0 0 2.5px #fff; }
+.plane-board button.first:disabled { box-shadow: inset 0 0 0 2.5px #ffd21f; }
+.plane-board button.first:disabled .wait { color: #ffd21f; }
+.plane-board button.back { animation: board-back .7s ease-out; }
+@keyframes board-back { 0%, 45% { background: var(--yellow); } }
+@media (orientation: portrait) and (max-width: 760px) {
+  .plane-board > div { gap: 5px; }
+  .plane-board button { grid-template: auto auto auto 1fr / minmax(0, 1fr); padding: 9px 9px 10px; }
+  .plane-board .name b { font-size: 16px; }
+  .plane-board .shape { grid-area: 2 / 1; }
+  .plane-board .plane-art { height: 70px; margin: 4px auto; }
+}
+@media (max-height: 480px) and (orientation: landscape) {
+  .plane-board { gap: 6px; padding-top: 30px; }
+  .plane-board > div { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+  .plane-board button { grid-template-columns: 58px minmax(0, 1fr); column-gap: 8px; padding: 8px 10px; }
+  .plane-board .name b { font-size: 16px; }
+  .plane-board .plane-art { height: 70px; }
+  .plane-board .kit { gap: 2px; margin-top: 3px; }
+  .plane-board .wait strong { font-size: 38px; }
+}
+/* 板が出ている間も一時停止できるので、そちらを上に重ねる */
+.flight > .pause { z-index: 1; }
+/* 知らせは、板に隠れない高さへ上げる(縦向きのスマホでは、もともと右上に出る) */
+.flight:has(> .plane-board) .flight-msg { bottom: 214px; }
+@media (max-height: 480px) and (orientation: landscape) { .flight.touching:has(> .plane-board) .flight-msg { left: 0; right: 0; bottom: 186px; } }
+@media (orientation: portrait) { .flight.touching:has(> .plane-board) .flight-msg { bottom: auto; } }

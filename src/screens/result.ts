@@ -4,8 +4,31 @@ import { partById } from '../data/parts';
 import { save } from '../data/save';
 import { opponentById } from '../data/opponents';
 import { stageById } from '../data/stages';
+import type { FleetResult } from '../sim/session';
 import { fmt, fmtTime, h, panelScreen } from '../ui/dom';
+import { bestText, opTitle, verdictOf } from '../ui/fleet';
 import { OverviewBackdrop } from './backdrop';
+
+const fact = (k: string, v: string) => [h('dt', { text: k }), h('dd', { class: 'num', text: v })];
+
+/** 母艦戦の結果。大きく出すのは、自己ベストで比べる値(母艦防衛は母艦の耐久、敵艦強襲は時間) */
+function fleetHead(f: FleetResult, stage: string) {
+  const [text, tone] = verdictOf(f), guard = f.op === 'guard', ship = `${Math.ceil(f.ship * 100)}%`, best = bestText(f.op, f.best);
+  const mark = f.newBest ? '自己ベスト更新' : best ? `自己ベスト ${best}` : '';
+  return [
+    h('p', { class: `verdict ${tone}` }, h('b', { text }), h('span', { text: opTitle(f.op, f.level) })),
+    f.won ? h('p', { class: 'time' }, h('span', { class: 'num', text: guard ? ship : fmtTime(f.time) }), h('em', {}, ...(guard ? ['母艦に残った耐久', h('br')] : []), mark)) : null,
+    h('dl', { class: 'facts' },
+      ...fact('空域', stage),
+      ...(f.ship > 0 && !(f.won && guard) ? fact('母艦に残った耐久', ship) : []),
+      ...(f.parts ? fact('敵艦の壊した部位', `${f.parts.done} / ${f.parts.all}`) : []),
+      ...fact('撃墜', `${f.kills}機`),
+      ...fact('撃ち落とした対艦ミサイル', `${f.stopped}発`),
+      ...fact('失った機体', `${f.lost}機`),
+      ...(f.won && !guard ? [] : fact('かかった時間', fmtTime(f.time))),
+      ...(f.won || !best ? [] : fact('自己ベスト', best))),
+  ];
+}
 
 export class ResultScreen implements Screen {
   readonly view = 'world' as const;
@@ -21,9 +44,8 @@ export class ResultScreen implements Screen {
       return;
     }
     const s = stageById(r.stageId);
-    const fact = (k: string, v: string) => [h('dt', { text: k }), h('dd', { class: 'num', text: v })];
     const run = r.run, d = r.duel, foe = d ? opponentById(d.opponentId) : null, won = d?.outcome === 'win';
-    const head = run ? [
+    const head = r.fleet ? fleetHead(r.fleet, s.name) : run ? [
       h('p', { class: `verdict ${run.kills ? 'good' : 'bad'}` }, h('b', { text: `${run.kills}機を撃墜` }), h('span', { text: s.name })),
       h('p', { class: 'time' }, h('span', { class: 'num', text: fmt(run.score) }), h('em', { text: run.newBest ? '最高得点を更新' : `最高 ${fmt(run.best)}` })),
       h('dl', { class: 'facts' },
