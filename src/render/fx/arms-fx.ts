@@ -101,7 +101,7 @@ export class ArmsFx {
     this.bullets(d, lag);
     // 操縦席からは、発射炎が照準をふさぐので小さくする
     this.flash(d, d.player, jet, cockpit ? 0.3 : 1, dt);
-    for (const { foe, jet: j } of foes) if (foe) this.flash(d, foe.fighter, j.object, 1, dt);
+    for (const { foe, jet: j } of foes) if (foe && j) this.flash(d, foe.fighter, j.object, 1, dt);
     this.missiles.begin();
     for (const m of d.missiles) {
       this.missile(m, lag * d.paceOf(m.side), m.spec === d.ult.swarm || d.foes.some((x) => x.ult?.swarm === m.spec));

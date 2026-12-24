@@ -19,7 +19,7 @@ export class BarrageFx implements Fx {
     const { kit, color, jet } = g, vel = g.me.craft.vel;
     if (e.type === 'ult' && e.phase === 'start') {
       // 敵が何機もいれば、届く敵すべてに輪を出す
-      const at = g.side === 'enemy' ? [{ o: g.foe.object, vel: g.opp.craft.vel }] : g.foes.filter(({ foe: x, jet: j }) => x?.alive && j.object.visible && (x === g.d.focus || x.fighter.craft.pos.distanceTo(g.me.craft.pos) < g.spec.reach)).map(({ foe: x, jet: j }) => ({ o: j.object, vel: x!.fighter.craft.vel }));
+      const at = g.side === 'enemy' ? [{ o: g.foe.object, vel: g.opp.craft.vel }] : g.foes.filter(({ foe: x, object: j }) => x?.alive && j.visible && (x === g.d.focus || x.fighter.craft.pos.distanceTo(g.me.craft.pos) < g.spec.reach)).map(({ foe: x, object: j }) => ({ o: j, vel: x!.fighter.craft.vel }));
       for (const { o, vel: v } of at) {
         const s = g.side === 'enemy' ? 0.5 : near(g, o);
         for (let i = 0; i < 2; i++) kit.flashes.add(o.position, v, (46 - i * 14) * s, 11 * s, color, 0.55 + i * 0.15, 0.8, RING);

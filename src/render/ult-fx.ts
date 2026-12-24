@@ -51,7 +51,7 @@ export class UltFx {
   private pulse = 0;
 
   /** jet は使う側、foe は相手の機体。敵は入れ替わるので、そのつど聞く。foes は、敵すべて */
-  constructor(private readonly side: Side, private readonly kit: Kit, private readonly arms: ArmsFx, private readonly jet: () => JetModel, private readonly foe: () => JetModel, private readonly foes: readonly FoeView[], private readonly camera: PerspectiveCamera, private readonly screen: Stage['screen']) {
+  constructor(private readonly side: Side, private readonly kit: Kit, private readonly arms: ArmsFx, private readonly jet: () => JetModel, private readonly foe: () => { readonly object: Object3D }, private readonly foes: readonly FoeView[], private readonly camera: PerspectiveCamera, private readonly screen: Stage['screen']) {
     this.group.add(this.aura.mesh);
   }
 

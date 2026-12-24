@@ -66,7 +66,7 @@ export class ChronoFx implements Fx {
   }
   prepare(g: Stage) {
     this.dispose();
-    this.trails = g.foes.filter((x) => x.foe).map(({ jet }) => new Trail(jet));
+    this.trails = g.foes.flatMap((x) => (x.foe && x.jet ? [new Trail(x.jet)] : []));
     for (const t of this.trails) this.group.add(t.shades.mesh);
   }
   clear() {

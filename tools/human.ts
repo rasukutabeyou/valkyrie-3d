@@ -91,6 +91,10 @@ export class Human {
   /** いま追っている敵と、別の敵に後ろを取られてからの秒数 */
   private chased: Foe | null = null;
   private sixFor = 0;
+  /** 対艦ミサイルに気づいてからの秒数 */
+  private alertFor = 0;
+  /** 船を攻めたあと、離れていくところか */
+  private leaving = false;
   private handX = 0;
   private handY = 0;
 
@@ -103,7 +107,8 @@ export class Human {
     const d = s.duel!, k = this.skill, c = s.craft;
     const input = neutralInput();
     this.t += dt;
-    if (!d.active || d.down || !d.enemy.alive) return input;
+    if (s.battle && s.phase !== 'flight') return input;
+    if (!d.active || d.down || !d.enemy.alive) return s.battle ? this.loiter(s) : input;
     // 狙う敵が替わったら、見えていたものは忘れて、探し直す
     if (this.chased !== d.focus) {
       if (d.foes.length > 1) this.seen.length = 0;
@@ -122,6 +127,19 @@ export class Human {
     const pitch = (Math.asin(clamp(dir.y, -1, 1)) - c.pitch) * DEG;
     const visible = Math.abs(yaw) < 46 && Math.abs(pitch) < 33;
     this.lostFor = visible ? 0 : this.lostFor + dt;
+
+    // 動かない的(砲台、艦橋)は、通り過ぎたら、いったん離れてから攻め直す。近くで回り続けても、機首は向かない
+    if (d.focus.gear && !d.focus.def.torpedo) {
+      if (now.dist < 420 && Math.abs(yaw) > 40) this.leaving = true;
+      else if (now.dist > 1250) this.leaving = false;
+    } else this.leaving = false;
+    if (this.leaving) {
+      this.lostFor = 0;
+      input.boost = c.speed < 380;
+      input.roll = clamp(Math.sin(this.t * 0.8) * 0.12, -1, 1);
+      input.pitch = clamp((240 - c.pos.y) / 260 - c.pitch * 1.5, -0.6, 0.8);
+      return this.clear(s, input);
+    }
 
     if (this.t >= this.next) {
       this.next = this.t + k.tick * (0.8 + this.rand() * 0.4);
@@ -168,6 +186,13 @@ export class Human {
       this.dodgeKey = now.dodge;
       this.dodgeUntil = this.t + 1.5;
       input.flare = this.plan === 'flare';
+    }
+    // 対艦ミサイルの警報を聞いたら、狙いを切り替えて止めに行く
+    const torpedo = s.battle && d.focus.def.role !== 'torpedo' && d.foes.some((x) => x.def.role === 'torpedo' && x.alive && !x.def.torpedo!.big);
+    this.alertFor = torpedo ? this.alertFor + dt : 0;
+    if (this.alertFor > k.react + k.find) {
+      input.next = this.rand() < 0.35 + k.craft * 0.6;
+      this.alertFor = input.next ? 0 : -1.5;
     }
     let dodging = this.plan === 'dodge' && this.t < this.dodgeUntil;
     // ボスの ULT: 予告を見て、画面の指示どおりに急旋回する
@@ -226,8 +251,29 @@ export class Human {
       input.roll = this.ax.update(rollKey, dt, this.bankCap / (MAX_BANK * DEG), strong);
       input.pitch = this.ay.update(pitchKey, dt, 1, strong);
     }
+    if (s.battle) this.clear(s, input);
     input.boost = this.boost && !dodging;
     input.brake = this.brake && !dodging;
+    return input;
+  }
+
+  /** 母艦戦では、低く飛んで船を狙うので、行く手の島や船を見て上へ避ける */
+  private clear(s: FlightSession, input: ControlInput) {
+    const c = s.craft, rise = Math.max(...[1, 1.8, 2.8].map((t) => s.terrain.heightAt(c.pos.x + c.vel.x * t, c.pos.z + c.vel.z * t) + 70 - c.pos.y - c.vel.y * t * 0.6));
+    if (rise > 0) input.pitch = Math.max(input.pitch, clamp(0.4 + rise / 120, 0, 1));
+    return input;
+  }
+
+  /** 母艦戦で敵がいない間は、母艦のまわりを回って待つ */
+  private loiter(s: FlightSession) {
+    const c = s.craft, input = neutralInput(), far = Math.hypot(c.pos.x, c.pos.z), h = c.heading;
+    this.seen.length = 0;
+    this.chased = null;
+    // 母艦を右に見て、1500m の輪に沿って飛ぶ
+    const x = -c.pos.x / (far || 1), z = -c.pos.z / (far || 1), k = clamp((far - 1500) / 800, -1, 1), wx = x * k + z, wz = z * k - x;
+    const yaw = Math.atan2(wx * Math.cos(h) + wz * Math.sin(h), wx * Math.sin(h) - wz * Math.cos(h));
+    input.roll = clamp(yaw * 1.6, -0.8, 0.8);
+    input.pitch = clamp((600 - c.pos.y) / 400 - c.pitch * 2, -0.5, 0.5);
     return input;
   }
 

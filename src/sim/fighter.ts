@@ -2,6 +2,7 @@ import { Quaternion, Vector3 } from 'three';
 import type { BodyId, CombatSpec } from '../data/parts';
 import type { Aircraft } from './aircraft';
 import type { GunSpec, MissileSpec } from './arms';
+import { HULLS, type Hull } from './hull';
 import { clamp } from './noise';
 
 /** 急旋回で外せる間合い。届くまでの残り時間(秒) */
@@ -61,6 +62,11 @@ export class Fighter {
   /** 時間の進み方。1 がふつう */
   pace = 1;
 
+  /** 装甲に覆われていて、撃ってもはじかれる(敵艦の艦橋) */
+  sealed = false;
+  /** ミサイルが爆発する距離に足す、的の太さ(m)。砲台や艦橋は、中心まで届く前に当たる */
+  girth = 0;
+
   /** 直前ステップの位置(当たり判定と補間に使う) */
   readonly prevPos = new Vector3();
   readonly prevQuat = new Quaternion();
@@ -70,7 +76,7 @@ export class Fighter {
   readonly accel = new Vector3();
   private readonly lastVel = new Vector3();
 
-  constructor(readonly side: Side, readonly craft: Aircraft, readonly gun: GunSpec, readonly missile: MissileSpec, readonly kit: CombatSpec, readonly body: BodyId = 'std') {
+  constructor(readonly side: Side, readonly craft: Aircraft, readonly gun: GunSpec, readonly missile: MissileSpec, readonly kit: CombatSpec, readonly body: BodyId = 'std', readonly hull: Hull = HULLS[body]) {
     this.hp = this.maxHp = kit.hp;
     this.missiles = this.maxMissiles = missile.count > 0 ? Math.max(1, missile.count + kit.missiles) : 0;
     this.flares = kit.flares;

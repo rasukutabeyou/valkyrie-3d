@@ -4,7 +4,7 @@ import type { FoeUltSpec, MissileSpec, UltKind } from './arms';
 import type { Duel, DuelEvent } from './duel';
 import type { Foe } from './foe';
 import { HULL_GROW } from './fighter';
-import { HULLS, hullHit } from './hull';
+import { hullHit } from './hull';
 import { clamp, damp } from './noise';
 import type { Beam, UltState } from './ult';
 
@@ -108,6 +108,8 @@ export class FoeUlt implements UltState {
       return;
     }
     const stunned = foe.shocked > 0 || foe.dazed > 0;
+    // 自機が発艦するまでは、大技を使わない
+    if (d.away && !this.phase) return;
     if (!this.phase) {
       if (!this.angry && foe.hp < foe.maxHp * RAGE.hp) {
         this.angry = true;
@@ -209,7 +211,7 @@ export class FoeUlt implements UltState {
           }
         }
       }
-      m.hit = !me.immune && hullHit(HULLS[me.body], a.subVectors(m.from, me.craft.pos), b.copy(m.dir).multiplyScalar(m.len), me.craft.quat, m.size + HULL_GROW.player) >= 0;
+      m.hit = !me.immune && hullHit(me.hull, a.subVectors(m.from, me.craft.pos), b.copy(m.dir).multiplyScalar(m.len), me.craft.quat, m.size + HULL_GROW.player) >= 0;
       if (m.hit) {
         this.hit = true;
         // 知らせと音が細切れにならないよう、0.1秒ぶんずつまとめる
@@ -227,7 +229,7 @@ export class FoeUlt implements UltState {
       }
     } else if (s.kind === 'bird' && this.uses > 0) {
       const move = a.subVectors(c.pos, foe.prevPos).sub(b.subVectors(me.craft.pos, me.prevPos));
-      if (!me.immune && me.grace <= 0 && hullHit(HULLS[me.body], b.subVectors(foe.prevPos, me.prevPos), move, me.craft.quat, s.size) >= 0) {
+      if (!me.immune && me.grace <= 0 && hullHit(me.hull, b.subVectors(foe.prevPos, me.prevPos), move, me.craft.quat, s.size) >= 0) {
         this.hit = true;
         this.uses--;
         out.push({ type: 'ram', side: 'enemy', foe: this.foe, pos: me.craft.pos.clone() });

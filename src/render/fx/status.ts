@@ -24,7 +24,7 @@ export class StatusFx {
   /** eye: カメラの位置。遠くの敵ほど大きく描く */
   update(d: Duel, foes: readonly FoeView[], eye: Vector3, dt: number) {
     this.time += dt;
-    for (const { foe, jet: { object: o } } of foes) {
+    for (const { foe, object: o } of foes) {
       if (!foe || !o.visible || foe.dying >= 0) continue;
       const e = foe.fighter, s = clamp(o.position.distanceTo(eye) / 260, 1, 4);
       if (e.jam > 0.01) this.jammed(d, e, o, s, e.jam / JAM_MAX, dt);

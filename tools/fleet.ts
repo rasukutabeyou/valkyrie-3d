@@ -1,0 +1,72 @@
+/**
+ * 母艦戦を自動で遊び、守りきれる割合や、沈めるまでの時間を測る。
+ *   npx vite-node tools/fleet.ts guard 20 [難しさ 1〜3、省くと全部] [thumb / keys / mouse]
+ *   npx vite-node tools/fleet.ts raid 20
+ */
+import { LEVELS, OPS, type LevelId, type OpId } from '../src/data/fleet';
+import { DEFAULT_LOADOUT, type Loadout } from '../src/data/parts';
+import { STAGES } from '../src/data/stages';
+import { Battle } from '../src/sim/battle';
+import { computeBuild } from '../src/data/parts';
+import { neutralInput } from '../src/sim/aircraft';
+import { FlightSession } from '../src/sim/session';
+import { GOOD } from './bout';
+import { Human, SKILLS, type Device, type Skill } from './human';
+
+const DT = 1 / 60;
+const SETS: Record<string, Partial<Loadout>[]> = {
+  初期装備: [{}, {}, {}],
+  よい装備: [
+    { ...GOOD },
+    { body: 'body-eagle', engine: 'eng-high', wing: 'wing-wide', tank: 'tank-conformal', gun: 'gun-rapid', missile: 'msl-bee', ult: 'ult-barrage', mod: 'barrage-std' },
+    { engine: 'eng-dash', wing: 'wing-steady', tank: 'tank-cool', gun: 'gun-heavy', missile: 'msl-flower', ult: 'ult-laser', mod: 'laser-sweep' },
+  ],
+};
+
+export interface War {
+  won: boolean;
+  ship: number;
+  time: number;
+  kills: number;
+  stopped: number;
+  lost: number;
+  parts: number;
+  /** 対艦ミサイルが母艦に当たった数 */
+  impacts: number;
+  /** 自機を失った原因 */
+  causes: string[];
+}
+
+/** skill に null を渡すと、何もせずに飛び続ける(敵の攻撃の、素の強さが分かる) */
+export function war(op: OpId, level: LevelId, skill: Skill | null, seed: number, sets: Partial<Loadout>[], device: Device = 'thumb', limit = 480): War {
+  const planes = sets.map((l) => ({ ...DEFAULT_LOADOUT, ...l })), b = new Battle(op, level, planes);
+  const s = new FlightSession(STAGES[seed % 3], computeBuild(planes[0]), { assist: true, sensitivity: 1, aimAssist: 1 }, { smoke: 0, booster: 0 }, null, seed, null, b);
+  s.skipLaunch();
+  const h = skill && new Human(skill, seed * 13 + 5, device), causes: string[] = [];
+  let impacts = 0, idle = 0;
+  for (let t = 0; t < limit && !b.outcome; t += DT) {
+    for (const e of s.update(h ? h.drive(s, DT) : { ...neutralInput(), roll: 0.3 }, DT)) {
+      if (e.type === 'crash') causes.push(e.what);
+      if (e.type === 'duel' && e.e.type === 'impact') impacts++;
+    }
+    // 墜とされたら、少し迷ってから、出られる機体を選ぶ
+    if (s.phase === 'crashed' || s.phase === 'aboard') {
+      const i = b.planes.findIndex((p) => p.repair <= 0);
+      if (i >= 0 && (idle += DT) > 2.4) s.sortie(i);
+    } else idle = 0;
+  }
+  return { won: b.outcome === 'win', ship: b.hp, time: b.time, kills: b.kills, stopped: b.stopped, lost: b.lost, parts: b.target ? b.target.parts.filter((x) => !x.alive).length : 0, impacts, causes };
+}
+
+const [op, n, a3, a4] = process.argv.slice(2);
+if (OPS.some((o) => o.id === op)) {
+  const N = Number(n ?? 20), levels = LEVELS.filter((l) => !Number(a3) || l.id === Number(a3)), device = (a4 ?? 'thumb') as Device;
+  for (const l of levels) for (const [name, sets] of Object.entries(SETS)) {
+    const row = [null, ...Object.values(SKILLS)].filter((k) => k || name === '初期装備').map((k) => {
+      const r = Array.from({ length: N }, (_, i) => war(op as OpId, l.id, k, 700 + i * 7, sets, device)), mean = (f: (x: War) => number) => r.reduce((x, y) => x + f(y), 0) / N;
+      const shot = r.flatMap((x) => x.causes), why = (w: string) => shot.filter((x) => x === w).length;
+      return `${(k?.name ?? '放置').padEnd(3, '　')} 成功${`${Math.round((r.filter((x) => x.won).length / N) * 100)}%`.padStart(4)} 母艦${`${Math.round(mean((x) => x.ship) * 100)}%`.padStart(4)} ${mean((x) => x.time).toFixed(0).padStart(3)}秒 撃墜${mean((x) => x.kills).toFixed(1)} 迎撃${mean((x) => x.stopped).toFixed(1)} 被弾${mean((x) => x.impacts).toFixed(1)} 喪失${mean((x) => x.lost).toFixed(1)}(撃${why('shot')} 他${shot.length - why('shot')})${op === 'raid' ? ` 部位${mean((x) => x.parts).toFixed(1)}` : ''}`;
+    });
+    console.log(`${l.name} ${name}\n  ${row.join('\n  ')}`);
+  }
+}

@@ -6,7 +6,7 @@ import type { MissileSpec, UltKind, UltSpec } from './arms';
 import type { Duel, DuelEvent } from './duel';
 import type { Foe } from './foe';
 import { HULL_GROW, type Fighter } from './fighter';
-import { HULLS, hullHit } from './hull';
+import { hullHit } from './hull';
 import { clamp, damp, lerp, smoothstep } from './noise';
 
 /**
@@ -160,7 +160,9 @@ export class Ult implements UltState {
 
   step(d: Duel, pressed: boolean, dt: number, out: DuelEvent[]) {
     const me = d.player, p = POWERS[this.spec.kind];
-    if (!me.alive || !d.enemy.alive || d.outcome) {
+    /** 狙える敵がいない。母艦戦では、次の敵が来るまでの間に起きる */
+    const none = !d.enemy.alive;
+    if (!me.alive || d.outcome || (none && (!d.open || this.flying))) {
       if (this.phase) this.stop(d, out);
       return;
     }
@@ -169,10 +171,10 @@ export class Ult implements UltState {
       a.subVectors(d.enemy.craft.pos, me.craft.pos);
       const dist = a.length();
       a.divideScalar(dist || 1);
-      const behind = dist < 1200 && a.dot(me.craft.fwd) > 0.7 && a.dot(d.enemy.craft.fwd) > 0.2;
+      const behind = !none && dist < 1200 && a.dot(me.craft.fwd) > 0.7 && a.dot(d.enemy.craft.fwd) > 0.2;
       this.gain((GAIN.idle + (behind ? GAIN.chase : 0) + (me.craft.boosting ? me.kit.abCharge : 0)) * dt, d, out);
       if (!pressed) return;
-      if (this.gauge < 1) {
+      if (this.gauge < 1 || none) {
         out.push({ type: 'deny', what: 'ult' });
         return;
       }
@@ -310,7 +312,7 @@ const POWERS: Record<UltKind, Power> = {
         for (const x of m.on) out.push({ type: 'hit', pos: x.fighter.craft.pos.clone(), by: 'ult', foe: x });
       }
       // 光は突き抜けるので、並んだ敵にまとめて当たる
-      m.on = d.live.filter(({ fighter: f }) => hullHit(HULLS[f.body], a.subVectors(m.from, f.craft.pos), b.copy(m.dir).multiplyScalar(m.len), f.craft.quat, m.size + HULL_GROW.enemy) >= 0);
+      m.on = d.live.filter(({ fighter: f }) => hullHit(f.hull, a.subVectors(m.from, f.craft.pos), b.copy(m.dir).multiplyScalar(m.len), f.craft.quat, m.size + HULL_GROW.enemy) >= 0);
       m.hit = m.on.length > 0;
       for (const x of m.on) {
         u.hit = true;
@@ -356,7 +358,7 @@ const POWERS: Record<UltKind, Power> = {
       const me = d.player, foe = d.enemy;
       const touch = (f: Fighter) => {
         const move = a.subVectors(me.craft.pos, me.prevPos).sub(b.subVectors(f.craft.pos, f.prevPos));
-        return hullHit(HULLS[f.body], b.subVectors(me.prevPos, f.prevPos), move, f.craft.quat, u.spec.size) >= 0;
+        return hullHit(f.hull, b.subVectors(me.prevPos, f.prevPos), move, f.craft.quat, u.spec.size) >= 0;
       };
       const ram = (x: Foe) => {
         u.hit = true;
@@ -428,14 +430,14 @@ const POWERS: Record<UltKind, Power> = {
       }
     },
     step(u, d, dt, out) {
-      const me = d.player, foe = d.enemy, n = u.bits.length, mode = u.spec.extra;
+      const me = d.player, foe = d.enemy, n = u.bits.length, here = foe.alive, mode = u.spec.extra;
       u.tick -= dt;
       u.bits.forEach((x, i) => {
         if (!x.alive) return;
         x.prev.copy(x.pos);
         x.wait -= dt;
         x.fire = false;
-        const side = i % 2 ? 1 : -1, home = mode === 0 || x.diving ? foe.craft : me.craft, pace = home === foe.craft ? foe.pace : 1;
+        const side = i % 2 ? 1 : -1, home = here && (mode === 0 || x.diving) ? foe.craft : me.craft, pace = home === foe.craft ? foe.pace : 1;
         const goal = a.copy(home.pos);
         if (mode === 0) {
           // 互い違いの向きと高さで、敵のまわりを回る
@@ -457,12 +459,12 @@ const POWERS: Record<UltKind, Power> = {
         const toFoe = c3.subVectors(foe.craft.pos, x.pos), dist = toFoe.length();
         if (mode === 2) {
           // 間を置いて、1機ずつ飛び込む
-          if (!x.diving && x.wait <= 0 && u.tick <= 0) {
+          if (!x.diving && here && x.wait <= 0 && u.tick <= 0) {
             x.diving = true;
             u.tick = (u.spec.time * 0.55) / n;
           }
           x.dir.copy(x.vel).normalize();
-          if (x.diving && dist < 14) {
+          if (x.diving && here && dist < 14) {
             x.alive = false;
             u.hit = true;
             out.push({ type: 'boom', pos: x.pos.clone(), hit: true });
@@ -482,7 +484,7 @@ const POWERS: Record<UltKind, Power> = {
           return;
         }
         x.dir.lerp(toFoe.divideScalar(dist || 1), damp(12, dt)).normalize();
-        const near = mode === 0 ? dist < 190 : dist < 900 && toFoe.dot(me.craft.fwd) > 0.86;
+        const near = here && (mode === 0 ? dist < 190 : dist < 900 && toFoe.dot(me.craft.fwd) > 0.86);
         // 半分の時間だけ、互い違いに撃つ
         if (near && x.wait <= 0 && (u.t * 1.25 + i / n) % 1 < 0.5) {
           x.fire = true;
@@ -507,7 +509,7 @@ const POWERS: Record<UltKind, Power> = {
       jump(u, d, out);
     },
     again(u, d, out) {
-      if (u.ready) jump(u, d, out);
+      if (u.ready && d.enemy.alive) jump(u, d, out);
     },
   },
 

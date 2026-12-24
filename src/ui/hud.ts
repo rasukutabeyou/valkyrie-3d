@@ -7,53 +7,11 @@ import type { Foe } from '../sim/foe';
 import type { FoeUlt } from '../sim/foe-ult';
 import type { Gauntlet } from '../sim/gauntlet';
 import type { FlightSession } from '../sim/session';
+import { DIM, face, HEAT, INK, MAIN, MARK, Paint, PLATE, WARN, type Spot, type View } from './paint';
 import { missileCue, ultView } from './status';
 
-const FONT = '"Barlow Condensed", "Hiragino Sans", "Noto Sans JP", "Yu Gothic UI", sans-serif';
-const MAIN = '#e6fff0', DIM = 'rgba(236,255,244,.82)', MARK = '#ffd21f', WARN = '#ff7a5c', PLATE = 'rgba(14,20,26,.62)', INK = '#12181d', HEAT = '#ffb648';
-
-/** 書体の指定。大きさごとに用意の時間がかかるので、整数にそろえて種類を減らす */
-const face = (weight: number, size: number) => `${weight} ${Math.round(size)}px ${FONT}`;
-
-interface Spot { x: number; y: number; r: number }
-/** 画面の大きさと置き場所。wide は横向きのスマホ */
-interface View { touch: boolean; time: number; u: number; small: boolean; wide: boolean; tx: number; ty: number; nose: { x: number; y: number; behind: boolean } }
-
-/** 計器に出る言葉。ここにない文字が出ても困らないが、初めて出る瞬間に少し止まることがある */
-const WORDS = 'ミサイル接近今左右へ急旋回またはフレア引きつけて捕捉されている後ろを取敵が姿消している見えない機首で操る遠い近好麻痺ひるみ鈍り撃冷却中溜め発動もう一度来る別いULT×.0123456789,機体';
-let warmed = '';
-/**
- * 計器の文字を、出撃前の暗転の間に一度書いておく。
- * 初めて使う漢字やカタカナは、書体を探すのに数十ミリ秒かかり、戦闘中に止まって見えることがある
- */
-export function warmText(names: string[]) {
-  const text = [...new Set(WORDS + names.join(''))].join('');
-  if (text === warmed) return;
-  warmed = text;
-  const c = document.createElement('canvas'), g = c.getContext('2d')!, small = Math.min(innerWidth, innerHeight) < 520, u = small ? 0.8 : clamp(innerHeight / 860, 0.85, 1.25);
-  c.width = c.height = 64;
-  for (const [weight, size] of [[600, 14], [600, 15], [600, 17], [600, 18], [600, 19], [600, 20], [700, 17], [700, 21], [700, 23], [700, 25], [700, 26], [700, 40]]) {
-    g.font = face(weight, size * u);
-    g.fillText(text, 0, 40);
-    g.strokeText(text, 0, 40);
-  }
-}
-
 /** 飛行中の計器。Canvas 2D で画面に重ねる */
-export class Hud {
-  readonly el = document.createElement('canvas');
-  private readonly g = this.el.getContext('2d')!;
-  private readonly v = new Vector3();
-  private w = 0;
-  private h = 0;
-  /** 切り欠きで隠れる左右の幅(px)と、操作ボタンが占めるところ */
-  private left = 0;
-  private right = 0;
-  private pads: Spot[] = [];
-  /** 縦向きのスマホの、速度と高度の数字。矢印を重ねない */
-  private readonly nums: Spot[] = [];
-  /** カメラの正面が映るところ(px)。スマホの縦向きでは、画面の真ん中より上にある */
-  private readonly mid = { x: 0, y: 0 };
+export class Hud extends Paint {
   /** 敵が画面に見えているか。見えない間は、注視のボタンを目立たせる */
   seen = true;
   /** 狙う敵が替わった直後の、枠が寄っていく動き(残り 0..1) */
@@ -65,99 +23,12 @@ export class Hud {
 
   /** arms は、選んだ機関銃とミサイルの名前。buttons は、操作ボタンの位置を返す(スマホだけ) */
   constructor(private readonly arms: { gun: string; missile: string }, private readonly buttons: () => Spot[]) {
+    super();
     this.el.className = 'hud';
   }
 
-  private fit() {
-    const d = Math.min(devicePixelRatio, 2);
-    if (this.w !== innerWidth || this.h !== innerHeight || this.el.width !== Math.round(innerWidth * d)) {
-      this.w = innerWidth;
-      this.h = innerHeight;
-      this.el.width = Math.round(this.w * d);
-      this.el.height = Math.round(this.h * d);
-      this.checkT = 0;
-    }
-    this.g.setTransform(d, 0, 0, d, 0, 0);
-    this.g.clearRect(0, 0, this.w, this.h);
-  }
-
-  private text(s: string, x: number, y: number, size: number, align: CanvasTextAlign = 'left', color = MAIN, weight = 600) {
-    const g = this.g;
-    g.font = face(weight, size);
-    g.textAlign = align;
-    g.textBaseline = 'middle';
-    g.lineJoin = 'round';
-    g.lineWidth = Math.max(2, size * 0.11);
-    g.strokeStyle = 'rgba(8,20,28,.5)';
-    g.strokeText(s, x, y);
-    g.fillStyle = color;
-    g.fillText(s, x, y);
-  }
-
-  /** 数字と、小さな単位。side は、そろえる側 */
-  private pair(value: string, unit: string, x: number, y: number, size: number, side: 'left' | 'right', color: string) {
-    const g = this.g, small = Math.max(12, size * 0.35), left = side === 'left';
-    g.font = face(700, left ? size : small);
-    const gap = g.measureText(left ? value : unit).width + size * 0.12, far = left ? x + gap : x - gap;
-    this.text(value, left ? x : far, y, size, side, color, 700);
-    this.text(unit, left ? far : x, y + size * 0.17, small, side, DIM);
-  }
-
-  /** 暗い板を敷いた文字。赤い警告は、夕焼けの空の上だと板がないと読めない */
-  private tag(s: string, x: number, y: number, size: number, color: string) {
-    const g = this.g;
-    g.font = face(700, size);
-    const w = g.measureText(s).width + size * 0.9, h = size * 1.45;
-    g.fillStyle = PLATE;
-    g.fillRect(x - w / 2, y - h / 2, w, h);
-    this.text(s, x, y, size, 'center', color, 700);
-  }
-
-  private line(pts: number[], color = MAIN, width = 1.6) {
-    const g = this.g;
-    for (const [c, w] of [['rgba(8,20,28,.35)', width + 2], [color, width]] as const) {
-      g.strokeStyle = c;
-      g.lineWidth = w;
-      g.lineCap = 'round';
-      g.beginPath();
-      for (let i = 0; i < pts.length; i += 4) {
-        g.moveTo(pts[i], pts[i + 1]);
-        g.lineTo(pts[i + 2], pts[i + 3]);
-      }
-      g.stroke();
-    }
-  }
-
-  private circle(x: number, y: number, r: number, color = MAIN, width = 1.6) {
-    const g = this.g;
-    for (const [c, w] of [['rgba(8,20,28,.35)', width + 2], [color, width]] as const) {
-      g.strokeStyle = c;
-      g.lineWidth = w;
-      g.beginPath();
-      g.arc(x, y, r, 0, 7);
-      g.stroke();
-    }
-  }
-
-  /** 十字の脇に添える弧。下から上へ k だけ満ちる。side は -1 が左、1 が右 */
-  private arc(x: number, y: number, side: 1 | -1, k: number, color: string, u: number, width: number) {
-    const g = this.g, half = 0.72, from = side > 0 ? half : Math.PI - half;
-    g.lineCap = 'butt';
-    for (const [c, w, end] of [['rgba(8,20,28,.42)', width + 2, 1], [color, width, clamp(k, 0, 1)]] as const) {
-      g.strokeStyle = c;
-      g.lineWidth = w;
-      g.beginPath();
-      g.arc(x, y, 54 * u, from, from - side * half * 2 * end, side > 0);
-      g.stroke();
-    }
-  }
-
-  private project(p: Vector3, cam: PerspectiveCamera) {
-    this.v.copy(p).applyMatrix4(cam.matrixWorldInverse);
-    const behind = this.v.z > -0.1;
-    const { x: vx, y: vy } = this.v;
-    this.v.applyMatrix4(cam.projectionMatrix);
-    return { x: (this.v.x * 0.5 + 0.5) * this.w, y: (-this.v.y * 0.5 + 0.5) * this.h, behind, vx, vy };
+  protected resized() {
+    this.checkT = 0;
   }
 
   clear() {
@@ -295,48 +166,6 @@ export class Hud {
     if (info.warn && Math.floor(info.time * 5) % 2 === 0) this.tag('引き起こせ', w / 2, info.touch && h > w ? mid.y + 90 : h * 0.68, 32 * u, WARN);
   }
 
-  /** 画面の外にあるものの方向を矢印で示す */
-  private arrow(p: { vx: number; vy: number }, label: string, color: string, u: number, k = 0.36, lock?: { k: number; tag: string }) {
-    const g = this.g, { w, h } = this;
-    const a = Math.atan2(-p.vy, p.vx);
-    // 横向きのスマホでは、下のお知らせに隠れないよう、上下を少しつぶした円に沿わせる
-    const flat = h < 520 && w > h ? 0.74 : 1;
-    let R = Math.min(w, h) * k, x = 0, y = 0;
-    // 操作ボタンに隠れるところなら、同じ向きのまま、中央へ寄せる
-    do {
-      x = this.mid.x + Math.cos(a) * R;
-      y = this.mid.y + Math.sin(a) * R * flat;
-      R -= 6;
-    } while (R > 40 && this.pads.some((b) => Math.hypot(b.x - x, b.y - y) < b.r + 17 * u) || this.nums.some((b) => Math.hypot(b.x - x, b.y - y) < b.r));
-    g.save();
-    g.translate(x, y);
-    g.rotate(a);
-    g.beginPath();
-    g.moveTo(16 * u, 0);
-    g.lineTo(-8 * u, 11 * u);
-    g.lineTo(-3 * u, 0);
-    g.lineTo(-8 * u, -11 * u);
-    g.closePath();
-    g.lineWidth = 4;
-    g.strokeStyle = 'rgba(8,20,28,.45)';
-    g.stroke();
-    g.fillStyle = color;
-    g.fill();
-    g.restore();
-    const lx = x - Math.cos(a) * (lock ? 48 : 34) * u, ly = y - Math.sin(a) * (lock ? 38 : 26) * u;
-    if (label) this.text(label, lx, ly, 17 * u, 'center', color);
-    if (!lock) return;
-    // 残り火: 後ろの敵の捕捉。矢印を囲む輪が満ちたら撃てる
-    this.circle(x, y, 23 * u, 'rgba(236,255,244,.4)', 2);
-    g.strokeStyle = WARN;
-    g.lineWidth = 4 * u;
-    g.lineCap = 'butt';
-    g.beginPath();
-    g.arc(x, y, 23 * u, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * lock.k);
-    g.stroke();
-    if (lock.tag) this.tag(lock.tag, lx, ly + (Math.sin(a) < -0.3 ? 25 : -25) * u, 17 * u, WARN);
-  }
-
   /** マウスで指した向き。機首がここへ向かって動くので、離れている間は線でつなぐ */
   private pointed(s: FlightSession, cam: PerspectiveCamera, nose: { x: number; y: number; behind: boolean }, reach: number, u: number) {
     const g = this.g, { w, h } = this, p = this.project(this.tmp.copy(s.pointer.dir).multiplyScalar(reach).add(s.viewPos), cam);
@@ -382,14 +211,6 @@ export class Hud {
       const p = 9 * u, q = 20 * u;
       this.line([x - q, y - q, x - p, y - p, x + q, y - q, x + p, y - p, x - q, y + q, x - p, y + p, x + q, y + q, x + p, y + p], '#ffffff', 3);
     }
-  }
-
-  private bar(x: number, y: number, w: number, h: number, k: number, color: string) {
-    const g = this.g;
-    g.fillStyle = 'rgba(8,20,28,.45)';
-    g.fillRect(x - 1, y - 1, w + 2, h + 2);
-    g.fillStyle = color;
-    g.fillRect(x, y, w * clamp(k, 0, 1), h);
   }
 
   /** 命中と被弾の表示時間 */

@@ -9,7 +9,7 @@ import { damp, smoothstep } from '../sim/noise';
 import { Gauntlet } from '../sim/gauntlet';
 import { FlightSession } from '../sim/session';
 import { h } from '../ui/dom';
-import { warmText } from '../ui/hud';
+import { warmText } from '../ui/paint';
 
 const UP = new Vector3(0, 1, 0);
 

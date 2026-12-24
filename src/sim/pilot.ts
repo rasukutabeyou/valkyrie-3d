@@ -42,23 +42,23 @@ export class Pilot {
   /** 攻めてよいか、ミサイルを撃ってよいか。敵が2機以上のとき、Duel が番を回す */
   free = true;
   armed = true;
-  private left = 0;
-  private tired = 0;
+  protected left = 0;
+  protected tired = 0;
   private gunThreat = 0;
   private run = 0;
   private stale = 0;
-  private side = 1;
+  protected side = 1;
   private flip = 0;
   private vertical = 0;
   private barrel = 0;
   private headOn = false;
   private merging = false;
   private effort = 0;
-  private avoiding = false;
+  protected avoiding = false;
   /** 大技に集中していて、狙いを変えない残り秒数 */
   private focus = 0;
   /** 相手の大技に気づいて、避け始めるまでの残り秒数 */
-  private alarmT = 0;
+  protected alarmT = 0;
   private lastAz = 0;
   private lastEl = 0;
   private rateAz = 0;
@@ -67,17 +67,17 @@ export class Pilot {
   private pauseT = 1.5;
   private lockHold = 0;
   private missileT: number;
-  private flaresLeft = 0;
+  protected flaresLeft = 0;
   /** いま対処しているミサイルと、その対処 */
-  private shot: { ref: object; seen: number; plan: 'flare' | 'turn' | 'early' | 'late'; done: boolean } | null = null;
-  private t = 0;
+  protected shot: { ref: object; seen: number; plan: 'flare' | 'turn' | 'early' | 'late'; done: boolean } | null = null;
+  protected t = 0;
   private readonly foeFwd = new Vector3();
-  private readonly to = new Vector3();
-  private readonly want = new Vector3();
-  private readonly v = new Vector3();
-  private readonly flat = new Vector3();
+  protected readonly to = new Vector3();
+  protected readonly want = new Vector3();
+  protected readonly v = new Vector3();
+  protected readonly flat = new Vector3();
 
-  constructor(readonly def: OpponentDef, private readonly rand: () => number, private readonly seed = 1) {
+  constructor(readonly def: OpponentDef, protected readonly rand: () => number, protected readonly seed = 1) {
     // 出会い頭に撃ってくるとは限らない
     this.missileT = rand() < def.opening ? 1.4 + rand() * 0.9 : 7 + rand() * 4;
   }
@@ -326,7 +326,7 @@ export class Pilot {
     if ((kind === 'laser' || kind === 'bird') && this.rand() < this.def.evasion * 0.75) this.alarmT = this.def.react + 0.15;
   }
 
-  private start(m: Mode, secs: number) {
+  protected start(m: Mode, secs: number) {
     this.mode = m;
     this.left = secs;
     this.stale = 0;
@@ -339,7 +339,7 @@ export class Pilot {
   }
 
   /** ミサイルへの対処。プレイヤーと同じ避け方しかできず、腕が悪いと早すぎたり遅すぎたりする */
-  private watchMissile(m: Incoming | null, dt: number) {
+  protected watchMissile(m: Incoming | null, dt: number) {
     if (!m) {
       this.shot = null;
       return;
@@ -383,7 +383,7 @@ export class Pilot {
   }
 
   /** このまま進むとぶつかりそうなら、すれ違う側へ逃げる */
-  private avoidFoe(want: Vector3, p: Vector3, vel: Vector3, q: Vector3, qv: Vector3) {
+  protected avoidFoe(want: Vector3, p: Vector3, vel: Vector3, q: Vector3, qv: Vector3) {
     const r = this.v.subVectors(q, p), v = this.miss.subVectors(qv, vel);
     const vv = v.lengthSq();
     if (vv < 1) return;
@@ -397,7 +397,7 @@ export class Pilot {
   private readonly miss = new Vector3();
 
   /** 進む先に地面があれば上へ、崖なら低いほうへ避ける */
-  private avoidGround(want: Vector3, p: Vector3, vel: Vector3, height: number, terrain: Terrain) {
+  protected avoidGround(want: Vector3, p: Vector3, vel: Vector3, height: number, terrain: Terrain) {
     this.avoiding = false;
     want.normalize();
     let worst = 0;
@@ -420,7 +420,7 @@ export class Pilot {
     if (p.y > 2700) want.y = Math.min(want.y, -0.1);
   }
 
-  private steer(input: ControlInput, me: Fighter, want: Vector3, limit: number, dt: number) {
+  protected steer(input: ControlInput, me: Fighter, want: Vector3, limit: number, dt: number) {
     const c = me.craft, h = c.heading;
     const right = want.x * Math.cos(h) + want.z * Math.sin(h);
     const ahead = want.x * Math.sin(h) - want.z * Math.cos(h);

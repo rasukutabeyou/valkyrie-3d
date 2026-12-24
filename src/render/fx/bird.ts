@@ -266,7 +266,7 @@ export class BirdFx implements Fx {
     // 貫いた: 前方に火の花が開き、その真ん中をくぐり抜ける
     this.bloom = 0;
     this.blastIn = 0.1;
-    this.hit = { jet: (g.foes.find((x) => x.foe === e.foe)?.jet ?? g.foe).object, vel: e.foe.fighter.craft.vel };
+    this.hit = { jet: (g.foes.find((x) => x.foe === e.foe) ?? g.foe).object, vel: e.foe.fighter.craft.vel };
     g.kit.sparks.burst(e.pos, this.v.copy(g.me.craft.vel).multiplyScalar(0.8), 24, 150, g.color, { life: 0.6, width: 2 });
   }
 

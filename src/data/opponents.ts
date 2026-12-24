@@ -1,10 +1,14 @@
 import type { FoeUltSpec, GunSpec, MissileSpec } from '../sim/arms';
+import type { Hull } from '../sim/hull';
 import { FOE_ULTS } from './foe-ults';
 import { ENEMY_GUN } from './guns';
 import type { Loadout } from './parts';
 
 /** 防御の手。値は選ばれやすさ */
 export type Trick = 'break' | 'scissors' | 'dive' | 'climb' | 'overshoot';
+
+/** 母艦戦に出る、自機を追う戦闘機ではないもの。strike: 母艦を狙う攻撃機  torpedo: 対艦ミサイル  gun / sam / bridge: 敵艦の対空砲、発射機、艦橋 */
+export type Role = 'strike' | 'torpedo' | 'gun' | 'sam' | 'bridge';
 
 export interface OpponentDef {
   id: string;
@@ -58,6 +62,19 @@ export interface OpponentDef {
   ults?: FoeUltSpec[];
   /** 連戦で、何機目から出てくるか */
   from?: number;
+  /** 母艦戦での役。書かなければ、自機を追う戦闘機 */
+  role?: Role;
+  /** 機体の形をしていないものの、当たり判定 */
+  hull?: Hull;
+  /** 狙う敵を選ぶときの優先度。大きいほど先に選ばれる(1 で、1rad または 2.5km ぶん近いのと同じ) */
+  heed?: number;
+  /** 対艦ミサイル。攻撃機なら、撃つもの。big は、敵艦が撃つ大型 */
+  torpedo?: { damage: number; speed: number; hp: number; big: boolean };
+  /** 攻撃機: 1回の攻撃で撃つ数と、後ろへ撃ち返す銃座の有無 */
+  load?: number;
+  tail?: boolean;
+  /** 絵の大きさの倍率。書かなければ、敵機の標準(1.3) */
+  scale?: number;
 }
 
 /** 射撃訓練では、ミサイルの補充と ULT ゲージがこの倍の速さで進む。標的は、撃たれずに healWait 秒たつと1秒に heal ずつ直る */

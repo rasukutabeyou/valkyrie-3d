@@ -119,7 +119,7 @@ export class LaserFx implements Fx {
     this.burn = toward(this.burn, b?.hit ? 1 : 0, 9, dt);
     U.uPass.value = 1 - 0.72 * this.burn;
     // 何機にも当たっているときは、いちばん奥の敵より先を弱める
-    if (b?.hit) this.burned = foe ? [g.foe.object.position] : b.on.map((x) => (g.foes.find((v) => v.foe === x)?.jet ?? g.foe).object.position);
+    if (b?.hit) this.burned = foe ? [g.foe.object.position] : b.on.map((x) => (g.foes.find((v) => v.foe === x) ?? g.foe).object.position);
     U.uStop.value = this.burn > 0 && this.burned.length ? Math.max(...this.burned.map((p) => this.v.subVectors(p, U.uFrom.value).dot(U.uDir.value))) : 1e5;
 
     const from = U.uFrom.value;

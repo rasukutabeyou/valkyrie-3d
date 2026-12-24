@@ -3,11 +3,43 @@ import { fbm, ridged, smoothstep } from './noise';
 
 export const SEABED = -60;
 
+/** 船の甲板と、その上に立つもの(艦橋)。座標は船から見たもので、艦首が -Z、右舷が +X */
+export interface Deck {
+  x: number;
+  z: number;
+  heading: number;
+  /** 半分の幅と長さ、甲板の高さ */
+  w: number;
+  l: number;
+  h: number;
+  /** 艦橋の範囲 [x0, x1, z0, z1] と高さ */
+  tower: [number, number, number, number];
+  towerH: number;
+}
+export function deckHeight(d: Deck, x: number, z: number) {
+  const dx = x - d.x, dz = z - d.z;
+  if (dx * dx + dz * dz > d.l * d.l + d.w * d.w) return SEABED;
+  const c = Math.cos(d.heading), s = Math.sin(d.heading), u = dx * c + dz * s, v = -dx * s + dz * c, [x0, x1, z0, z1] = d.tower;
+  if (u > x0 && u < x1 && v > z0 && v < z1) return d.towerH;
+  return Math.abs(u) < d.w && Math.abs(v) < d.l ? d.h : SEABED;
+}
+
 /** 島の高さ。当たり判定と描画メッシュの両方がこの関数を使う。 */
 export class Terrain {
+  /** 浮かんでいる船。ぶつかる高さと、避ける高さに使う(絵や波打ち際には関わらない) */
+  readonly decks: Deck[] = [];
+
   constructor(readonly islands: IslandDef[], readonly seed: number) {}
 
+  /** 船の上なら甲板や艦橋の高さ、そうでなければ島の高さ */
   heightAt(x: number, z: number): number {
+    let h = this.land(x, z);
+    for (const d of this.decks) h = Math.max(h, deckHeight(d, x, z));
+    return h;
+  }
+
+  /** 島の高さ。海の中なら SEABED */
+  land(x: number, z: number): number {
     let h = SEABED;
     for (let i = 0; i < this.islands.length; i++) {
       const v = this.islandHeight(this.islands[i], i, x, z);

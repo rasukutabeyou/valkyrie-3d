@@ -53,6 +53,9 @@ export const HULLS: Record<BodyId, Hull> = {
   ),
 };
 
+/** 大きさだけを変えた当たり判定 */
+export const scaleHull = (h: Hull, k: number): Hull => ({ bars: h.bars.map(({ a, b, r }) => ({ a: a.clone().multiplyScalar(k), b: b.clone().multiplyScalar(k), r: r * k })), reach: h.reach * k });
+
 const p = new Vector3();
 const d = new Vector3();
 const q = new Quaternion();

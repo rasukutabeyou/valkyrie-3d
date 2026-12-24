@@ -86,7 +86,7 @@ export class EmpFx implements Fx {
       this.u.uX.value.set(1, 0, 0).applyQuaternion(o.quaternion);
       this.u.uY.value.set(0, 1, 0).applyQuaternion(o.quaternion);
     } else if (e.type === 'shock') {
-      const o = (g.foes.find((x) => x.foe === e.foe)?.jet ?? g.foe).object, at = o.position, vel = e.foe.fighter.craft.vel, s = near(g, o);
+      const o = (g.foes.find((x) => x.foe === e.foe) ?? g.foe).object, at = o.position, vel = e.foe.fighter.craft.vel, s = near(g, o);
       g.kit.flashes.add(at, vel, 4 * s, 17 * s, g.color, 0.4, 0.9);
       g.kit.flashes.add(at, vel, 5 * s, 34 * s, g.color, 0.5, 0.9, RING);
       g.kit.sparks.burst(at, vel, 26, 120, g.color, { life: 0.6, width: 1.6 });
@@ -110,13 +110,13 @@ export class EmpFx implements Fx {
     }
     this.spark += dt / 0.32;
     if (this.spark < 1) this.radiate(g);
-    const caught = g.foes.filter((x) => x.foe && x.foe.fighter.shocked > 0 && x.jet.object.visible);
+    const caught = g.foes.filter((x) => x.foe && x.foe.fighter.shocked > 0 && x.object.visible);
     if (!caught.length) return;
     this.crawl(caught[0].foe!.fighter, dt);
     if (g.spec.power > 0) this.emit += dt * 34;
     const embers = Math.floor(this.emit);
     this.emit -= embers;
-    for (const x of caught) this.bind(g, x.foe!.fighter, x.jet.object, embers);
+    for (const x of caught) this.bind(g, x.foe!.fighter, x.object, embers);
   }
 
   /** 球が海面に触れているところを走る輪。どこまで届いたかが分かる */

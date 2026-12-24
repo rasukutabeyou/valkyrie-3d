@@ -27,9 +27,9 @@ export interface Stage {
   spec: UltSpec;
   color: Color;
   readonly jet: JetModel;
-  /** 相手の機体。自機の ULT では、いま狙っている敵 */
-  readonly foe: JetModel;
-  /** 敵それぞれの機体 */
+  /** 相手。自機の ULT では、いま狙っている敵 */
+  readonly foe: { readonly object: Object3D };
+  /** 敵それぞれの絵 */
   readonly foes: readonly FoeView[];
   terrain: Terrain;
   /** 機首の少し先(機体から見た座標)。光が集まるところ */
@@ -45,10 +45,11 @@ export interface Stage {
   at(x: number, y: number, z: number, out: Vector3): Vector3;
 }
 
-/** 敵1機と、その絵 */
+/** 敵1つと、その絵。対艦ミサイルや砲台のように、機体の形をしていないものは jet が null */
 export interface FoeView {
   foe: Foe | null;
-  jet: JetModel;
+  readonly object: Object3D;
+  readonly jet: JetModel | null;
 }
 
 /** ULT 1種類の演出 */
