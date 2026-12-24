@@ -86,13 +86,14 @@ export function lavaMaterial(uniforms: Record<string, IUniform>) {
         heat *= 1.0 - cold;
 
         // --- 殻の色。遠い空と月を、鈍く映す ---
-        float h = min(a.r * 3.0, 1.0) * 0.7 + b.a * 0.5 + min(b.r * 3.0, 1.0) * 0.22 + press * b.r * 1.6;
+        float grit = texture2D(uNoise, p / 21.0).g;
+        float h = min(a.r * 3.0, 1.0) * 0.7 + b.a * 0.5 + min(b.r * 3.0, 1.0) * 0.22 + press * b.r * 1.6 + grit * 0.16;
         vec3 dx = dFdx(vP), dz = dFdy(vP);
         float det = dx.x * dz.z - dx.z * dz.x;
         vec2 slope = vec2(dFdx(h) * dz.z - dFdy(h) * dx.z, dFdy(h) * dx.x - dFdx(h) * dz.x) / (abs(det) + 1e-4) * sign(det);
         vec3 N = normalize(vec3(-clamp(slope * 2.2, -1.4, 1.4) * (1.0 - farK), 1.0).xzy);
         float F = 0.03 + 0.5 * pow(1.0 - clamp(dot(N, V), 0.0, 1.0), 4.0);
-        vec3 crust = vec3(0.021, 0.0165, 0.0165) * (0.55 + 0.9 * a.g) * (0.6 + 0.8 * b.a);
+        vec3 crust = vec3(0.021, 0.0165, 0.0165) * (0.55 + 0.9 * a.g) * (0.35 + 0.8 * b.a + 0.5 * grit);
         vec3 col = crust * (uSunColor * max(dot(N, uSunDir), 0.0) * 1.3 + uZenith * 2.0 + uUnder * 0.6) + skyColor(reflect(-V, N)) * F * 0.45;
 
         // 遠くは、割れ目が見分けられないので、平均の明るさにする

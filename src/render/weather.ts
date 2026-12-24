@@ -38,7 +38,7 @@ export class Motes {
           c.y = mix(c.y, rise * 140.0 + 1.0, uEmber);
           c += vec3(sin(t * 0.9 + aP.w * 40.0), 0.4 * sin(t * 1.3 + aP.x * 40.0), cos(t * 0.7 + aP.z * 40.0)) * mix(0.7, 2.6, uEmber);
           vec4 mv = viewMatrix * vec4(c, 1.0);
-          float d = length(mv.xyz), r = max(mix(0.035, 0.16, uEmber) * (0.6 + 0.8 * aP.w), d * uPx * mix(0.7, 0.9, uEmber));
+          float d = length(mv.xyz), r = max(mix(0.05, 0.26, uEmber) * (0.6 + 0.8 * aP.w), d * uPx * mix(1.1, 1.3, uEmber));
           vQ = position.xy;
           vHeat = 1.0 - rise;
           vA = smoothstep(B * 0.5, B * 0.3, d) * smoothstep(mix(2.0, 16.0, uEmber), mix(9.0, 50.0, uEmber), d) * mix(0.75, vHeat * (0.55 + 0.45 * sin(t * (2.0 + aP.w * 2.0) + aP.x * 50.0)), uEmber);
@@ -50,7 +50,7 @@ export class Motes {
         ${ATMO_GLSL} ${HEAT_GLSL}
         void main() {
           float a = smoothstep(1.0, 0.25, length(vQ)) * vA * uA;
-          vec3 snow = uHorizon * 0.7 + uZenith * 0.9 + uSunColor * 0.09;
+          vec3 snow = vec3(0.46, 0.51, 0.62) + uSunColor * 0.06;
           gl_FragColor = vec4(mix(snow * a, heatColor(0.45 + 0.5 * vHeat) * a, uEmber), a * mix(1.0, 0.35, uEmber));
         }`,
     });

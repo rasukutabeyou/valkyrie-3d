@@ -16,8 +16,8 @@ import { CARRIER_SPOTS, ENEMY_SPOTS, muzzleBlast, pointDefense, ShipDamage, Torp
 import { Pipeline } from '../render/pipeline';
 import { World } from '../render/world';
 
-/** 船を置く場所。どの空域でも、島のない海 */
-const SPOT = new Vector3(0, 0, 5500);
+/** 船を置く場所。どの空域でも島がなく、溶岩湖では外輪山の内側になる */
+const SPOT = new Vector3(0, 0, 2600);
 const STEP = 1 / 60;
 
 export function shipView(renderer: WebGLRenderer, q: URLSearchParams, cam: Vector3, at: Vector3) {

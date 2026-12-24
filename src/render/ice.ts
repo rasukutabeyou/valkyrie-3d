@@ -80,7 +80,7 @@ export const iceMaterial = () =>
         float c0 = cliffTex(vWPos, sc, wn).g;
         vec3 cd = vec3(cliffTex(vWPos + vec3(e, 0.0, 0.0), sc, wn).g, cliffTex(vWPos + vec3(0.0, e, 0.0), sc, wn).g, cliffTex(vWPos + vec3(0.0, 0.0, e), sc, wn).g);
         // 割れ落ちた面ごとに、壁の向きを少しずつ変える
-        vec3 tilt = side * (iceFace.g - 0.5) * 0.95 + vec3(0.0, fract(iceFace.g * 7.3) - 0.42, 0.0) * 0.4;
+        vec3 tilt = side * (iceFace.g - 0.5) * 0.7 + vec3(0.0, fract(iceFace.g * 7.3) - 0.42, 0.0) * 0.4;
         vec3 bump = mix(vec3(g0 - gx, 0.0, g0 - gz) * 1.9 * fade, tilt + (c0 - cd) * 1.8 * fade, iceWall);
         normal = normalize(normal + (viewMatrix * vec4(bump, 0.0)).xyz);
       }`,
