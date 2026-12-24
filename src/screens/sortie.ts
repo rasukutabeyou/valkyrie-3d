@@ -77,7 +77,7 @@ export class SortieScreen implements Screen {
       h('button', { onclick: () => this.pick(s), attrs: { 'aria-pressed': String(s === this.stage) } },
         h('span', { class: 'num', text: s.time }), h('b', { text: s.name }), course ? h('em', { text: LEVEL[s.level] }) : null)));
     this.detail.className = course ? 'stage-detail' : '';
-    this.detail.replaceChildren(...{ duel: () => this.duelDetail(), gauntlet: () => this.runDetail(), course: () => this.courseDetail() }[lastMission]());
+    this.detail.replaceChildren(...{ duel: () => this.duelDetail(), gauntlet: () => this.runDetail(), fleet: () => this.fleetDetail(), course: () => this.courseDetail() }[lastMission]());
   }
 
   private readonly fact = (k: string, v: string) => [h('dt', { text: k }), h('dd', { class: 'num', text: v })];
@@ -130,6 +130,10 @@ export class SortieScreen implements Screen {
         return h('li', { class: met ? '' : 'unknown' }, h('span', { class: 'num', text: `${n}機目` }), h('b', { text: met ? b.name : '？？？' }), h('em', { text: met ? b.ults![0].name : '' }));
       })),
     ];
+  }
+
+  private fleetDetail(): HTMLElement[] {
+    return [];
   }
 
   private courseDetail() {

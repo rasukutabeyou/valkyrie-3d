@@ -13,8 +13,8 @@ import { warmText } from '../ui/hud';
 
 const UP = new Vector3(0, 1, 0);
 
-/** これから飛ぶ任務の相手。コース飛行なら null。連戦では、出てくる相手の代表を返す */
-export const foeOf = (app: App) => (app.training ? TARGET : { duel: opponentById(save.data.lastOpponent), gauntlet: ROSTER[0], course: null }[save.data.lastMission]);
+/** これから飛ぶ任務の相手。コース飛行なら null。連戦と母艦戦では、出てくる相手の代表を返す */
+export const foeOf = (app: App) => (app.training ? TARGET : { duel: opponentById(save.data.lastOpponent), gauntlet: ROSTER[0], fleet: ROSTER[0], course: null }[save.data.lastMission]);
 
 /** 新しい出撃を用意する。飛行画面を直接開いたときにも使う */
 export function newSession(app: App) {

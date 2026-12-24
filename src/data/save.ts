@@ -1,3 +1,4 @@
+import { LEVELS, OPS, PLANES, type LevelId, type OpId } from './fleet';
 import { DEFAULT_LOADOUT, findPart, modsOf, PARTS, SLOTS, partById, type Loadout, type PartDef } from './parts';
 import { SUPPLIES, type SupplyId } from './supplies';
 
@@ -52,21 +53,34 @@ export interface RunRecord {
   tries: number;
 }
 
-export type Mission = 'course' | 'duel' | 'gauntlet';
-export const MISSIONS: { id: Mission; name: string }[] = [{ id: 'duel', name: '空中戦' }, { id: 'gauntlet', name: '連戦' }, { id: 'course', name: 'コース飛行' }];
+/** 母艦戦の戦績。best は、母艦防衛では守りきったときの母艦の耐久(%)、敵艦強襲では沈めるまでの時間(秒) */
+export interface FleetRecord {
+  wins: number;
+  tries: number;
+  best: number | null;
+}
+
+export type Mission = 'course' | 'duel' | 'gauntlet' | 'fleet';
+export const MISSIONS: { id: Mission; name: string }[] = [{ id: 'duel', name: '空中戦' }, { id: 'gauntlet', name: '連戦' }, { id: 'fleet', name: '母艦戦' }, { id: 'course', name: 'コース飛行' }];
 
 /** 戦績を分けて残すための名前。2機以上は、数ごとに別の記録にする */
 export const duelKey = (id: string, n: number) => (n > 1 ? `${id}*${n}` : id);
+/** 母艦戦の戦績は、作戦、空域、難しさごとに分ける */
+export const fleetKey = (op: OpId, stage: string, level: number) => `${op}:${stage}:${level}`;
 
 export interface SaveData {
   version: 2;
   credits: number;
   owned: string[];
+  /** いま選んでいる機体の装備。planes[plane] と同じもの(片方を書き換えれば、もう片方も変わる) */
   loadout: Loadout;
+  /** 3機ぶんの装備と、いま選んでいる機体(0〜2)。母艦戦では3機とも使い、ほかの任務では選んでいる1機で飛ぶ */
+  planes: Loadout[];
+  plane: number;
   /** ULT ごとに、最後に選んだ改造 */
   mods: Record<string, string>;
   /** 「全パーツを試す」を入れる前の装備と改造。切ったときに、ここへ戻す */
-  kept: Pick<SaveData, 'loadout' | 'mods'> | null;
+  kept: (Pick<SaveData, 'loadout' | 'mods'> & { planes?: Loadout[] }) | null;
   supplies: Record<SupplyId, number>;
   settings: Settings;
   records: Record<string, StageRecord>;
@@ -78,17 +92,29 @@ export interface SaveData {
   lastOpponent: string;
   /** 空中戦で、同時に戦う敵の数 */
   foeCount: number;
+  /** 母艦戦: 選んだ作戦と難しさ、戦績(fleetKey ごと) */
+  lastOp: OpId;
+  fleetLevel: LevelId;
+  fleets: Record<string, FleetRecord>;
 }
 
 const KEY = 'valkyrie-3d-v2';
 
+/** loadout と planes[plane] を、同じ1つのものにする */
+function share(d: SaveData) {
+  d.planes[d.plane] = d.loadout;
+  return d;
+}
+
 const coarse = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
 
-export const defaultSave = (): SaveData => ({
+export const defaultSave = (): SaveData => share({
   version: 2,
   credits: 1500,
   owned: PARTS.filter((p) => p.price === 0).map((p) => p.id),
   loadout: { ...DEFAULT_LOADOUT },
+  planes: PLANES.map(() => ({ ...DEFAULT_LOADOUT })),
+  plane: 0,
   mods: {},
   kept: null,
   supplies: { smoke: 2, booster: 1 },
@@ -100,6 +126,9 @@ export const defaultSave = (): SaveData => ({
   lastMission: 'duel',
   lastOpponent: 'lark',
   foeCount: 1,
+  lastOp: 'guard',
+  fleetLevel: 1,
+  fleets: {},
 });
 
 /** 壊れた・古いセーブでも起動できるよう、知っている項目だけを拾う */
@@ -125,11 +154,22 @@ export function parseSave(raw: string | null): SaveData {
       const usable = (id: unknown, slot: string): id is string => typeof id === 'string' && findPart(id)?.slot === slot && (all || d.owned.includes(id));
       for (const { id } of SLOTS) if (usable(from.loadout?.[id], id)) loadout[id] = from.loadout![id];
       for (const [ult, mod] of Object.entries(from.mods ?? {})) if (usable(mod, 'mod') && partById(mod).of === ult) mods[ult] = mod;
-      loadout.mod = mods[loadout.ult] ?? modsOf(loadout.ult)[0].id;
+      // 同じ ULT に違う改造を付けた機体があるので、機体ごとの記録を先に見る
+      const own = from.loadout?.mod;
+      loadout.mod = usable(own, 'mod') && partById(own).of === loadout.ult ? own : mods[loadout.ult] ?? modsOf(loadout.ult)[0].id;
       return { loadout, mods };
     };
+    /** 3機ぶん。前の版のセーブには無いので、選んでいた装備を3機とも付けておく */
+    const three = (from: { planes?: unknown; mods?: Record<string, string> }, main: Loadout, all: boolean) =>
+      PLANES.map((_, i) => (Array.isArray(from.planes) && from.planes[i] ? read({ loadout: from.planes[i], mods: from.mods }, all).loadout : { ...main }));
     Object.assign(d, read(s, d.settings.unlockAll));
-    if (d.settings.unlockAll && s.kept) d.kept = read(s.kept, false);
+    if ([0, 1, 2].includes(s.plane!)) d.plane = s.plane!;
+    d.planes = three(s, d.loadout, d.settings.unlockAll);
+    share(d);
+    if (d.settings.unlockAll && s.kept) {
+      const was = read(s.kept, false);
+      d.kept = { ...was, planes: three(s.kept, was.loadout, false) };
+    }
     if (s.records && typeof s.records === 'object') {
       d.records = s.records;
       // 版2でコースと機体性能が変わったので、以前のタイムとは比べられない
@@ -141,6 +181,9 @@ export function parseSave(raw: string | null): SaveData {
     if (MISSIONS.some((m) => m.id === s.lastMission)) d.lastMission = s.lastMission!;
     if (typeof s.lastOpponent === 'string') d.lastOpponent = s.lastOpponent;
     if ([1, 2, 3].includes(s.foeCount!)) d.foeCount = s.foeCount!;
+    if (OPS.some((o) => o.id === s.lastOp)) d.lastOp = s.lastOp!;
+    if (LEVELS.some((l) => l.id === s.fleetLevel)) d.fleetLevel = s.fleetLevel!;
+    if (s.fleets && typeof s.fleets === 'object') d.fleets = s.fleets;
   } catch {
     /* 読めないセーブは初期値で始める */
   }
@@ -181,19 +224,30 @@ class SaveStore {
     this.commit();
     return true;
   }
+  /** 乗る機体を選ぶ。以後、装備の付け替えは、この機体に効く */
+  choosePlane(i: number) {
+    const d = this.data;
+    d.plane = i;
+    d.loadout = d.planes[i];
+    this.commit();
+  }
   /** 「全パーツを試す」の切り替え。切ると、買っていない装備だけが、入れる前のものに戻る */
   tryAll(on: boolean) {
-    const d = this.data, { loadout, mods } = d;
-    if (on && !d.settings.unlockAll) d.kept = { loadout: { ...loadout }, mods: { ...mods } };
+    const d = this.data, { mods } = d;
+    if (on && !d.settings.unlockAll) d.kept = { loadout: { ...d.loadout }, mods: { ...mods }, planes: d.planes.map((l) => ({ ...l })) };
     d.settings.unlockAll = on;
     if (!on) {
       const was = d.kept ?? { loadout: DEFAULT_LOADOUT, mods: {} };
-      for (const { id } of SLOTS) if (!this.owns(loadout[id])) loadout[id] = this.owns(was.loadout[id]) ? was.loadout[id] : DEFAULT_LOADOUT[id];
       for (const [ult, mod] of Object.entries(mods)) if (!this.owns(mod)) {
         if (was.mods[ult]) mods[ult] = was.mods[ult];
         else delete mods[ult];
       }
-      loadout.mod = mods[loadout.ult] ?? modsOf(loadout.ult)[0].id;
+      d.planes.forEach((l, i) => {
+        const old = was.planes?.[i] ?? was.loadout;
+        for (const { id } of SLOTS) if (!this.owns(l[id])) l[id] = this.owns(old[id]) ? old[id] : DEFAULT_LOADOUT[id];
+        if (this.owns(l.mod) && partById(l.mod).of === l.ult) return;
+        l.mod = this.owns(old.mod) && partById(old.mod).of === l.ult ? old.mod : mods[l.ult] ?? modsOf(l.ult)[0].id;
+      });
       d.kept = null;
     }
     this.commit();

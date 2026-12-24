@@ -1,5 +1,6 @@
 import { Quaternion, Vector3 } from 'three';
 import type { Build } from '../data/parts';
+import type { LevelId, OpId } from '../data/fleet';
 import type { OpponentDef } from '../data/opponents';
 import type { StageDef } from '../data/stages';
 import type { SupplyId } from '../data/supplies';
@@ -38,6 +39,25 @@ export type SessionEvent =
   | { type: 'supply'; id: SupplyId }
   | { type: 'mach' };
 
+/** 母艦戦の結果 */
+export interface FleetResult {
+  op: OpId;
+  level: LevelId;
+  won: boolean;
+  /** 残った母艦の耐久 0..1 */
+  ship: number;
+  /** 敵艦の、壊した部位と全部の数(敵艦強襲だけ) */
+  parts: { done: number; all: number } | null;
+  time: number;
+  /** 倒した敵機の数、撃ち落とした対艦ミサイルの数、失った自機の数 */
+  kills: number;
+  stopped: number;
+  lost: number;
+  /** この作戦、空域、難しさでの自己ベスト(FleetRecord.best と同じ単位)。勝ったことがなければ null */
+  best: number | null;
+  newBest: boolean;
+}
+
 export interface FlightResult {
   stageId: string;
   completed: boolean;
@@ -56,6 +76,7 @@ export interface FlightResult {
   /** count は敵の数、kills は倒した数 */
   duel?: { opponentId: string; count: number; kills: number; outcome: 'win' | 'lose' | 'trade' | 'left'; by: Duel['by']; time: number; accuracy: number; hp: number; foeHp: number };
   run?: RunResult;
+  fleet?: FleetResult;
 }
 
 /** 操縦と照準の好み。ゲーム設定から渡す */
