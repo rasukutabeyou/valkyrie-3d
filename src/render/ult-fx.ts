@@ -9,6 +9,7 @@ import { type ArmsFx, tint } from './fx/arms-fx';
 import { Aura } from './fx/aura';
 import { BarrageFx } from './fx/barrage';
 import { BirdFx } from './fx/bird';
+import { BlessFx } from './fx/bless';
 import { BlinkFx } from './fx/blink';
 import { ChronoFx } from './fx/chrono';
 import { DronesFx } from './fx/drones';
@@ -34,7 +35,7 @@ const MAKE: Record<UltKind, () => Fx> = {
   frenzy: () => new FrenzyFx(),
   chrono: () => new ChronoFx(),
   shield: () => new ShieldFx(),
-  bless: () => PLAIN,
+  bless: () => new BlessFx(),
   leech: () => PLAIN,
   over: () => PLAIN,
 };
