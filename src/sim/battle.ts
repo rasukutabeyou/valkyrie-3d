@@ -32,7 +32,7 @@ const MAX_JETS = 4;
 /** 敵が現れる距離(m)。母艦から見た攻撃機と、自機から見た戦闘機 */
 const FAR = { strike: 7600, hunt: 4300 };
 /** 敵艦の大型ミサイル */
-const BIG = { damage: 140, speed: 270, hp: 115, big: true };
+const BIG = { damage: 130, speed: 270, hp: 100, big: true };
 /** 作戦に合わせた空域。敵艦強襲では、敵艦のまわりの島を除く。同じ空域なら同じものを返す */
 export function stageFor(s: StageDef, op: OpId): StageDef {
   if (op === 'guard') return s;
@@ -94,8 +94,9 @@ export class Battle {
   after = 0;
   /** 母艦の近接防御。撃っている相手と、撃ち始めてからの秒数 */
   readonly flak = { foe: null as Foe | null, t: 0, on: 0, off: 0 };
-  /** 敵艦が大型ミサイルを撃つまで(秒) */
+  /** 敵艦が大型ミサイルを撃つまで(秒)と、続けて撃つ残りの数 */
   big = 14;
+  private volley = { left: 0, t: 0 };
   private wave: Wave | null = null;
   /** 波で来るはずの、まだ現れていない敵 */
   private due = { strike: 0, big: 0, ace: false };
@@ -373,6 +374,12 @@ export class Battle {
 
     if ((this.big -= dt) <= 0) {
       this.big = g.every;
+      this.volley = { left: g.salvo, t: 0 };
+    }
+    // 難しいほど、続けて撃ってくる
+    if (this.volley.left && (this.volley.t -= dt) <= 0) {
+      this.volley.left--;
+      this.volley.t = 1.5;
       const s = Math.sin(T.heading), c = Math.cos(T.heading), damage = Math.round(BIG.damage * g.torpedo);
       // 船首から斜め上へ打ち出す
       d.join(torpedoOf({ ...BIG, damage, weave: g.weave * 0.5 }), V(T.pos.x + s * 60 * SCALE.foe, 40 * SCALE.foe, T.pos.z - c * 60 * SCALE.foe), Math.atan2(-T.pos.x, T.pos.z), 90, events, 0.7);

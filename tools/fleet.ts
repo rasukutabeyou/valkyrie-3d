@@ -41,9 +41,9 @@ export interface War {
 }
 
 /** skill に null を渡すと、何もせずに飛び続ける(敵の攻撃の、素の強さが分かる) */
-export function war(op: OpId, level: LevelId, skill: Skill | null, seed: number, sets: Partial<Loadout>[], device: Device = 'thumb', limit = 480): War {
+export function war(op: OpId, level: LevelId, skill: Skill | null, seed: number, sets: Partial<Loadout>[], device: Device = 'thumb', limit = 480, stage = STAGES[seed % STAGES.length]): War {
   const planes = sets.map((l) => ({ ...DEFAULT_LOADOUT, ...l })), b = new Battle(op, level, planes);
-  const s = new FlightSession(STAGES[seed % 3], computeBuild(planes[0]), { assist: true, sensitivity: 1, aimAssist: 1 }, { smoke: 0, booster: 0 }, null, seed, null, b);
+  const s = new FlightSession(stage, computeBuild(planes[0]), { assist: true, sensitivity: 1, aimAssist: 1 }, { smoke: 0, booster: 0 }, null, seed, null, b);
   s.skipLaunch();
   const h = skill && new Human(skill, seed * 13 + 5, device), causes: string[] = [];
   let impacts = 0, idle = 0;

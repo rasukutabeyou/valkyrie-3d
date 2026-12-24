@@ -486,7 +486,7 @@ describe('敵艦強襲', () => {
     const w = start('raid');
     w.go(16, {}, () => w.role('torpedo').length > 0);
     const [t] = w.role('torpedo');
-    expect(t.fighter.maxHp).toBeGreaterThan(100);
+    expect(t.fighter.maxHp).toBeGreaterThan(80);
     w.kill(t);
     w.go(0.2);
     expect([w.b.stopped, w.b.hp]).toEqual([1, 1]);
