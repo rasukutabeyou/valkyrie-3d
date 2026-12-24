@@ -126,7 +126,7 @@ export const ULTS: UltDef[] = [
   {
     // count: 防げる回数  power: 防いだ攻撃を返すときの、損害の倍率(0 なら返さない)  extra: 1 なら、寒さや熱の影響も受けない
     id: 'ult-shield', kind: 'shield', name: '結界', price: 2900,
-    desc: '光の壁で機体を包み、どんな攻撃も、決まった回数だけ完全に防ぐ。続けて当たる機銃は、まとめて1回と数える。',
+    desc: '光の壁で、どんな攻撃も、決まった回数だけ完全に防ぐ。続けて当たる機銃は、まとめて1回。使い残しは、次のゲージに回る。',
     base: { fill: 1, charge: 0, time: 12, power: 0, size: 0, reach: 0, count: 3, extra: 0, color: 0x5cc8ff },
     mods: [
       std('shield-std', '12秒の間、3回まで防ぐ。'),
@@ -151,11 +151,11 @@ export const ULTS: UltDef[] = [
     // extra: 与えた損害1ごとに、砲身が冷え、加速のタンクが戻る割合
     id: 'ult-leech', kind: 'leech', name: '魂喰い', price: 3100,
     desc: '敵に与えた損害を吸い取り、自分の耐久に変える。攻め続けるほど治る。当てられなければ、何も起きない。',
-    base: { fill: 1, charge: 0.2, time: 9, power: 0.4, size: 1, reach: 0, count: 1, extra: 0, color: 0xff4452 },
+    base: { fill: 1.1, charge: 0.2, time: 10, power: 0.5, size: 1, reach: 0, count: 1, extra: 0, color: 0xff4452 },
     mods: [
-      std('leech-std', '9秒の間、与えた損害の4割が耐久に戻る。'),
-      { id: 'leech-rage', name: '血の昂り', desc: '治らないかわりに、与えた損害のぶんだけ、威力・連射・旋回が上がり続ける。', price: 1800, set: { power: 0, size: 1.6, reach: 110, color: 0xf0143c } },
-      { id: 'leech-feast', name: '貪り', desc: '治りは2割。当てるたびに砲身が冷え、加速のタンクも戻るので、休まず攻め続けられる。', price: 1700, set: { power: 0.2, extra: 0.012, color: 0xff8a3a } },
+      std('leech-std', '10秒の間、与えた損害の半分が耐久に戻る。'),
+      { id: 'leech-rage', name: '血の昂り', desc: '治らないかわりに、与えた損害のぶんだけ、威力・連射・旋回が上がり続ける。', price: 1800, set: { power: 0, size: 1.8, reach: 70, color: 0xf0143c } },
+      { id: 'leech-feast', name: '貪り', desc: '治りは3割。当てるたびに砲身が冷え、加速のタンクも戻るので、休まず攻め続けられる。', price: 1700, set: { power: 0.3, extra: 0.016, color: 0xff8a3a } },
     ],
   },
   {
