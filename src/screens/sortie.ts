@@ -8,8 +8,9 @@ import { stageById, STAGES, type StageDef } from '../data/stages';
 import { SUPPLIES } from '../data/supplies';
 import { EVERY } from '../sim/gauntlet';
 import { fmt, fmtTime, h, panelScreen, segmented } from '../ui/dom';
+import { bestText, gearNote } from '../ui/fleet';
 import { stageMap } from '../ui/map';
-import { armsList, gearNote, planeArt } from '../ui/planes';
+import { armsList, planeArt } from '../ui/planes';
 import { OverviewBackdrop } from './backdrop';
 import { customAt } from './custom';
 
@@ -170,7 +171,7 @@ export class SortieScreen implements Screen {
         this.app.audio.confirm();
         void this.app.go('hangar/custom');
       } })));
-    const warn = gearNote(d.planes);
+    const warn = gearNote(d.planes), best = bestText(op.id, r?.best);
     return [
       h('h2', { text: OPS.length > 1 ? '作戦' : op.name }),
       ...(OPS.length > 1 ? [segmented(OPS, op.id, (id) => {
@@ -186,7 +187,7 @@ export class SortieScreen implements Screen {
       }, '難しさ'),
       h('dl', { class: 'facts' },
         ...this.fact('成功', r ? `${r.wins} / ${r.tries}回` : 'まだ挑んでいません'),
-        ...this.fact('自己ベスト', !r || r.best === null ? 'なし' : op.id === 'guard' ? `母艦の耐久 ${r.best}%` : fmtTime(r.best))),
+        ...this.fact('自己ベスト', best ? `${op.id === 'guard' ? '母艦の耐久 ' : ''}${best}` : 'なし')),
       h('h2', { text: '最初に乗る機体' }),
       h('p', { class: 'op-desc' }, '墜とされても、次の機体を選んで、すぐ母艦から飛び立てます。墜ちた機体は、1分ほどで直ります。', warn ? h('b', { text: warn }) : null),
       h('div', { class: 'plane-cards', attrs: { role: 'group', 'aria-label': '最初に乗る機体' } }, ...cards),

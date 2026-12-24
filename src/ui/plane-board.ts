@@ -2,16 +2,11 @@ import type { Action } from '../app/input';
 import { PLANES } from '../data/fleet';
 import { partById, type Loadout } from '../data/parts';
 import { h, watch } from './dom';
+import { repairView } from './fleet';
 import { armsList, planeArt } from './planes';
 
 /** 出た瞬間に、操縦していた指で選んでしまわないようにする(ミリ秒) */
 const GUARD = 380;
-
-/** 直るまでの秒(切り上げ。0 なら出られる)と、3機とも修理中のときに、いちばん早く直る機体(そうでなければ -1) */
-export function repairView(repair: number[]) {
-  const left = repair.map((t) => Math.max(0, Math.ceil(t)));
-  return { left, first: left.every(Boolean) ? repair.indexOf(Math.min(...repair)) : -1 };
-}
 
 /** 乗り換える機体を選ぶ板。飛行画面に重ねて出す。選んでいる間も時間は進むので、修理の残りは update で書き換える */
 export function planeBoard(o: {

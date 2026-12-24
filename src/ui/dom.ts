@@ -2,6 +2,9 @@ import type { App } from '../app/app';
 import { childrenOf, ROUTES, trail } from '../app/routes';
 import type { Stat } from '../data/parts';
 import { save } from '../data/save';
+import { fmt } from './format';
+
+export { fmt, fmtTime } from './format';
 
 type Child = Node | string | null | undefined | false;
 type Props = { class?: string; text?: string; onclick?: (e: MouseEvent) => void; attrs?: Record<string, string>; disabled?: boolean };
@@ -26,8 +29,6 @@ export const watch = <T>(write: (v: T) => void) => {
   };
 };
 
-export const fmt = (n: number) => n.toLocaleString('ja-JP');
-export const fmtTime = (t: number) => `${Math.floor(t / 60)}:${(t % 60).toFixed(2).padStart(5, '0')}`;
 /** 長い名前を、漢字とカタカナの境目で折り返せるようにする */
 export const foldable = (name: string) => name.replace(/([一-龠])([ァ-ヴ])/g, '$1\n$2').split('\n').flatMap((s, i) => (i ? [h('wbr'), s] : [s]));
 

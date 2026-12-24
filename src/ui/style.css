@@ -270,8 +270,8 @@ input[type="range"]::-moz-range-thumb { width: 14px; height: 26px; background: v
 .kit { display: grid; gap: 5px; font-size: 12.5px; line-height: 1.25; }
 .kit li { display: grid; grid-template-columns: 17px 1fr; gap: 5px; align-items: center; word-break: keep-all; }
 .kit .icon { width: 17px; height: 17px; }
-.kit b { font-size: 13.5px; }
-.kit small { display: block; font-size: 11.5px; }
+.kit li:last-child { font-size: 13.5px; font-weight: 700; }
+.kit small { display: block; font-size: 11.5px; font-weight: 400; }
 
 /* ---- 結果 ---- */
 .verdict { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 12px 14px; background: var(--paper-2); }
@@ -279,7 +279,7 @@ input[type="range"]::-moz-range-thumb { width: 14px; height: 26px; background: v
 .verdict span { font-size: 14px; }
 .verdict.good { background: var(--green); color: #fff; }
 .verdict.bad { background: var(--red); color: #fff; }
-.time { display: flex; align-items: baseline; gap: 14px; margin: 16px 0 4px; }
+.time { display: flex; align-items: baseline; align-items: last baseline; gap: 14px; margin: 16px 0 4px; }
 .time .num { font-size: 72px; line-height: .95; font-weight: 700; }
 .time em { font-weight: 700; }
 
