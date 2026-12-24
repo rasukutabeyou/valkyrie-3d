@@ -170,8 +170,8 @@ export class GameAudio implements Synth {
     const now = this.ctx?.currentTime ?? 0;
     if (now - this.lastClank < 0.07) return;
     this.lastClank = now;
-    this.tone(1900 + Math.random() * 500, 0, 0.09, 0.07, 'triangle', 1500);
-    this.tone(2900, 0, 0.05, 0.04, 'square', 2500);
+    this.tone(1900 + Math.random() * 500, 0, 0.12, 0.2, 'triangle', 1500);
+    this.tone(2900, 0, 0.06, 0.08, 'square', 2500);
   }
   private lastClank = -1;
   /** 敵艦の対空砲。近いものだけ聞こえる */
@@ -179,7 +179,7 @@ export class GameAudio implements Synth {
     const now = this.ctx?.currentTime ?? 0, v = 1 / (1 + dist / 320);
     if (now - this.lastFlak < 0.06 || v < 0.13) return;
     this.lastFlak = now;
-    this.burst('lowpass', 620 + Math.random() * 160, 110, 0.16, 0.5 * v, 0.004);
+    this.burst('lowpass', 760 + Math.random() * 200, 120, 0.2, 1.5 * v, 0.004);
   }
   private lastFlak = -1;
   complete() { [523, 659, 784, 1047].forEach((f, i) => this.tone(f, i * 0.12, 0.6, 0.15, 'triangle')); }
