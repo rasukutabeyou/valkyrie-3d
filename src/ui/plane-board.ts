@@ -17,10 +17,11 @@ export function planeBoard(o: {
   choose(i: number): void;
 }) {
   const born = performance.now(), keys = !matchMedia('(pointer: coarse)').matches, all = h('p');
-  /** update が来るまでは、どの機体も選べない */
+  /** sel: パッドで指している札  picked: 直前に pick が呼ばれた  fresh: まだ update が来ていない */
   let sel = -1, picked = false, fresh = true;
   const cards = o.planes.map((l, i) => {
     const left = h('strong', { class: 'num' }), note = h('small');
+    // 直っているか分からないうちは、押せないようにしておく
     const el = h('button', { onclick: () => pick(i), disabled: true },
       h('span', { class: 'name' }, h('b', { text: PLANES[i] }), h('span', { text: partById(l.body).name })),
       h('span', { class: 'shape' }, planeArt(l), h('span', { class: 'wait' }, left, '秒で直る')),
@@ -37,20 +38,34 @@ export function planeBoard(o: {
       note: watch<string>((v) => { note.textContent = v; }),
     };
   });
+  const el = h('div', { class: 'plane-board', attrs: { role: 'dialog', 'aria-label': '乗り換える機体を選ぶ' } }, h('h2', { text: o.title }), all, h('div', {}, ...cards.map((c) => c.el)));
   const say = watch<string>((v) => { all.textContent = v; });
+  const calm = () => performance.now() - born > GUARD;
   const mark = () => cards.forEach((c, i) => c.el.classList.toggle('sel', i === sel));
 
   function pick(i: number) {
     picked = true;
-    if (performance.now() - born <= GUARD || !cards[i]) return;
+    if (!calm() || !cards[i]) return;
     if (!cards[i].el.disabled) return o.choose(i);
     // まだ直っていなければ、印だけを付ける。直ったら、パッドの決定ですぐに乗れる
     sel = i;
     mark();
   }
 
+  // Safari は、画面の端から指を滑らせると、前のページへ戻ってしまう。触れた瞬間に断ると click が来なくなるので、指は、離した所の札で受ける
+  let held = false;
+  el.addEventListener('touchstart', (e) => {
+    e.preventDefault();
+    held = calm();
+  }, { passive: false });
+  el.addEventListener('touchend', (e) => {
+    const { clientX, clientY } = e.changedTouches[0], at = document.elementFromPoint(clientX, clientY);
+    const i = cards.findIndex((c) => !c.el.disabled && c.el.contains(at));
+    if (held && i >= 0) pick(i);
+  });
+
   return {
-    el: h('div', { class: 'plane-board', attrs: { role: 'dialog', 'aria-label': '乗り換える機体を選ぶ' } }, h('h2', { text: o.title }), all, h('div', {}, ...cards.map((c) => c.el))),
+    el,
     /** 出られる機体なら選ぶ(数字キー 1〜3 から呼ばれる) */
     pick,
     /** ゲームパッド: 十字の左右(発煙剤と補助ブースターの割り当て)で選び、× / A で決める */
