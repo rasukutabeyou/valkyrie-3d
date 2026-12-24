@@ -21,6 +21,8 @@ export interface Deck {
   readonly hud: Hud;
   readonly touch: boolean;
   say(text: string, secs?: number): void;
+  /** 使い方を教えている最中でも、割り込んで知らせる */
+  tell(text: string, secs: number): void;
   /** 初めてのときだけ、使い方を伝える。もう伝えたものなら false */
   teach(id: string, text: string, secs: number): boolean;
   /** 撃墜の瞬間、時間をゆっくりにする(秒) */
@@ -217,8 +219,8 @@ export class BattleFlow {
     else a.crash();
     if (won && b.op === 'guard') {
       if (this.flying) deck.hud.announce('母艦を守りきった', `残った耐久 ${Math.ceil(b.hp * 100)}%`, MARK);
-      else deck.say('母艦を守りきった', 9);
-    } else deck.say(won ? '艦橋を破壊。敵艦が沈んでいく' : '母艦が沈んだ', 12);
+      else deck.tell('母艦を守りきった', 9);
+    } else deck.tell(won ? '艦橋を破壊。敵艦が沈んでいく' : '母艦が沈んだ', 12);
   }
 
   /** 空中戦の出来事のうち、母艦戦では扱いが違うもの。受け持ったら true */

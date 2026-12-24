@@ -225,7 +225,7 @@ export class Battle {
       this.seen.add(x);
       if (x.spent) continue;
       const { role } = x.def;
-      if (role === 'torpedo') this.stopped++;
+      if (role === 'torpedo') this.stopped += x.by === 'ship' ? 0 : 1;
       else if (role === 'gun' || role === 'sam') out.push({ type: 'part', foe: x, left: this.guns });
       else if (role !== 'bridge') this.kills++;
     }
@@ -311,9 +311,9 @@ export class Battle {
     return d.join(def, p, b + Math.PI, 230, events);
   }
 
-  private hunter(d: Duel, ace: boolean) {
-    const g = this.grade;
-    return ace ? g.ace : g.hunters[Math.floor(d.random() * g.hunters.length)];
+  private hunter(d: Duel) {
+    const { hunters } = this.grade;
+    return hunters[Math.floor(d.random() * hunters.length)];
   }
 
   /** 母艦防衛: 決めた時刻に、攻撃機の波を出す。戦闘機は、決めた数になるよう補う */
@@ -335,6 +335,14 @@ export class Battle {
     if (this.left < 10) return;
     const jets = d.live.filter((x) => !x.gear), hunt = jets.filter((x) => x.hunter).length, home = this.ship.craft.pos, near = () => this.bearing + (d.random() - 0.5) * 0.7;
     let room = MAX_JETS - jets.length;
+    // 名のある1機は、ほかより先に出す。前の戦闘機が残っていても待たない
+    if (due.ace && room > 0 && !d.away) {
+      const me = d.player.craft;
+      due.ace = false;
+      room--;
+      wait.hunt = 14 + d.random() * 6;
+      out.push({ type: 'wave', what: 'ace', foe: this.enter(d, this.grade.ace, me.pos, me.heading + (d.random() - 0.5) * 1.6, FAR.hunt, me.pos.y + 100, events) });
+    }
     if (due.big && room > 0) {
       due.big--;
       room--;
@@ -348,10 +356,9 @@ export class Battle {
       out.push({ type: 'wave', what: 'strike', foe: this.enter(d, strikerOf(this.grade, false), home, near(), FAR.strike, 480 + d.random() * 240, events) });
     }
     if (hunt < w.hunt && room > 0 && !d.away && (wait.hunt -= dt) <= 0) {
-      const { ace } = due, me = d.player.craft;
+      const me = d.player.craft;
       wait.hunt = 14 + d.random() * 6;
-      due.ace = false;
-      out.push({ type: 'wave', what: ace ? 'ace' : 'hunt', foe: this.enter(d, this.hunter(d, ace), me.pos, me.heading + (d.random() - 0.5) * 1.6, FAR.hunt, me.pos.y + 100, events) });
+      out.push({ type: 'wave', what: 'hunt', foe: this.enter(d, this.hunter(d), me.pos, me.heading + (d.random() - 0.5) * 1.6, FAR.hunt, me.pos.y + 100, events) });
     }
   }
 
@@ -382,7 +389,7 @@ export class Battle {
       this.wait.hunt = g.rest * (0.85 + d.random() * 0.3);
       const to = this.v.subVectors(me.pos, T.pos);
       // 敵艦の甲板から飛び立ってくる
-      const x = d.join(this.hunter(d, false), V(T.pos.x, 130, T.pos.z), Math.atan2(to.x, -to.z), 230, events, 0.25);
+      const x = d.join(this.hunter(d), V(T.pos.x, 130, T.pos.z), Math.atan2(to.x, -to.z), 230, events, 0.25);
       out.push({ type: 'wave', what: 'hunt', foe: x });
     }
   }

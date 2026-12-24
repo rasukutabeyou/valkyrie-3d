@@ -1,4 +1,4 @@
-import { BackSide, Mesh, PMREMGenerator, Scene, ShaderMaterial, SphereGeometry, type Texture, type WebGLRenderer } from 'three';
+import { BackSide, Mesh, PMREMGenerator, Scene, ShaderMaterial, SphereGeometry, type WebGLRenderer, type WebGLRenderTarget } from 'three';
 import { ATMO_GLSL, atmo } from './atmosphere';
 
 /** 空のドーム。太陽と高層の薄雲もここで描く */
@@ -41,12 +41,13 @@ export function createSky() {
   return m;
 }
 
-/** 空から環境マップ(機体の映り込み)を作る */
-export function bakeSkyEnv(renderer: WebGLRenderer): Texture {
-  const s = new Scene();
-  s.add(createSky());
-  const g = new PMREMGenerator(renderer);
-  const t = g.fromScene(s, 0, 0.1, 1000).texture;
+/** 空から環境マップ(機体の映り込み)を作る。要らなくなったら dispose する(texture だけでは、描き先が残る) */
+export function bakeSkyEnv(renderer: WebGLRenderer): WebGLRenderTarget {
+  const s = new Scene(), sky = createSky(), g = new PMREMGenerator(renderer);
+  s.add(sky);
+  const t = g.fromScene(s, 0, 0.1, 1000);
   g.dispose();
+  sky.geometry.dispose();
+  (sky.material as ShaderMaterial).dispose();
   return t;
 }

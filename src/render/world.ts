@@ -1,4 +1,4 @@
-import { Color, DirectionalLight, HalfFloatType, HemisphereLight, type InstancedBufferGeometry, InstancedMesh, Light, type Material, Mesh, Object3D, PerspectiveCamera, Quaternion, Scene, Vector3, type Texture, type WebGLRenderer, WebGLRenderTarget } from 'three';
+import { Color, DirectionalLight, HalfFloatType, HemisphereLight, type InstancedBufferGeometry, InstancedMesh, Light, type Material, Mesh, Object3D, PerspectiveCamera, Quaternion, Scene, Vector3, type WebGLRenderer, WebGLRenderTarget } from 'three';
 import type { OpponentDef } from '../data/opponents';
 import type { Loadout } from '../data/parts';
 import type { Quality } from '../data/save';
@@ -107,14 +107,16 @@ export class World {
   private readonly status = new StatusFx(this.kit);
   private readonly ult = new UltFx('player', this.kit, this.arms, () => this.jet, () => this.foe, this.foes, this.camera, this.screen);
   /** ボスの ULT。画面全体の色は変えない */
-  private readonly foeUlt = new UltFx('enemy', this.kit, this.arms, () => (this.rigOf(this.duel?.boss) as FoeRig).jet, () => this.jet, this.foes, this.camera, { veil: new Color(), amount: 0, mono: 0 });
+  private readonly foeUlt = new UltFx('enemy', this.kit, this.arms, () => this.jetOf(this.master), () => this.jet, this.foes, this.camera, { veil: new Color(), amount: 0, mono: 0 }, () => (this.master ?? this.duel!.focus).fighter);
+  /** foeUlt の演出の持ち主。墜ちたあとも、次のボスが現れるまで替わらない */
+  private master: Foe | null = null;
   private readonly war = new WarScene(this.scene, this.kit, this.carrier.object);
   private readonly streaks = new AirStreaks();
   private readonly cone = new VaporCone();
   private readonly rig = new ChaseRig();
   private readonly target: ChaseTarget = { pos: new Vector3(), quat: new Quaternion(), speed: 0, boosting: false, brake: 0, rolling: false, assist: true };
   private gates: GateRings | null = null;
-  private env: Texture | null = null;
+  private env: WebGLRenderTarget | null = null;
   private detail = 1;
   private detailBuilt = 0;
 
@@ -161,6 +163,10 @@ export class World {
   private rigOf(x?: Foe) {
     return this.foes.find((r) => r.foe === x) ?? this.foes[0];
   }
+  /** 機体の絵。受け持つ絵がもうなければ、どれか1つを返す */
+  private jetOf(x: Foe | null) {
+    return (this.foes.find((r) => r.jet && r.foe === x) ?? this.foes.find((r) => r.jet))!.jet!;
+  }
   /** いま狙っている敵の絵 */
   get foe(): { readonly object: Object3D } {
     return this.rigOf(this.duel?.focus);
@@ -197,8 +203,7 @@ export class World {
     this.ocean.setStage(s, this.terrain);
     this.islands.setStage(s, this.terrain, this.detail);
     this.env?.dispose();
-    this.env = bakeSkyEnv(this.renderer);
-    this.scene.environment = this.env;
+    this.scene.environment = (this.env = bakeSkyEnv(this.renderer)).texture;
     this.scene.environmentIntensity = 0.85;
     this.sun.color.set(s.sun.color);
     this.sun.intensity = s.sun.intensity;
@@ -234,6 +239,7 @@ export class World {
       this.scene.add(this.gates.mesh);
     }
     this.focusFoe = false;
+    this.master = null;
     this.duel = s?.duel ?? null;
     for (const r of this.foes) {
       r.object.visible = false;
@@ -540,7 +546,9 @@ export class World {
   /** 現れた敵に、機体の絵を割り当てる。連戦では、遠くに現れたところで姿を替える */
   private enlist(x: Foe, s: FlightSession) {
     if (this.assign(x)) this.ult.swap();
-    if (x === this.duel!.boss && x.def.ults) this.foeUlt.setup(s, x.def.ults ?? [], () => {});
+    if (x !== this.duel!.boss || !x.def.ults) return;
+    this.master = x;
+    this.foeUlt.setup(s, x.def.ults, () => {});
   }
   /** 次に出す火花の色と、当たった相手の速さ。次の爆発の大きさ */
   private readonly hit = { color: SPARK, vel: new Vector3() };
@@ -643,9 +651,10 @@ export class World {
     this.jet.setControls(0, 0, 0);
   }
 
-  /** カメラを目標へ寄せる。snap なら瞬時に移す */
+  /** カメラを目標へ寄せる。rate を省くと、瞬時に移す */
   aim(pos: Vector3, look: Vector3, up: Vector3, fov: number, dt: number, rate = 0) {
     const cam = this.camera;
+    this.nearBy(1);
     const k = rate ? damp(rate, dt) : 1;
     this.camPos.lerp(pos, k);
     cam.position.copy(this.camPos);
@@ -690,11 +699,7 @@ export class World {
     const c = s.craft, cam = this.camera;
     const cockpit = this.view === 'cockpit' && s.phase !== 'crashed';
     this.jet.setCockpitView(cockpit);
-    const near = cockpit ? 0.12 : 1;
-    if (cam.near !== near) {
-      cam.near = near;
-      cam.updateProjectionMatrix();
-    }
+    this.nearBy(cockpit ? 0.12 : 1);
     this.rig.tilt = this.tilt;
     const foe = this.focusFoe && s.duel?.active && !s.duel.down && !cockpit ? s.duel.enemy.viewPos : null;
     this.rig.update(this.chaseTarget(s), dt, this.lookBack && !foe, foe);
@@ -729,13 +734,17 @@ export class World {
     this.cone.fire();
   }
 
-  /** 機体の外から見る。操縦席の視点だったら、機体の絵と、カメラの手前の限界を戻す */
+  /** カメラの手前の限界(m)。操縦席の中を映すときだけ、近くする。近いままだと、遠くの島と海がちらつく */
+  private nearBy(near: number) {
+    if (this.camera.near === near) return;
+    this.camera.near = near;
+    this.camera.updateProjectionMatrix();
+  }
+
+  /** 機体の外から見る。操縦席の視点だったら、機体の絵を戻す */
   private outside() {
     this.jet.setCockpitView(false);
     this.rush = 0;
-    if (this.camera.near === 1) return;
-    this.camera.near = 1;
-    this.camera.updateProjectionMatrix();
   }
 
   /** 船を、少し離れた所からゆっくり回って見る(母艦戦の乗り換えと決着)。t: 見始めてからの秒数  low: 画面の下に板が出ている */

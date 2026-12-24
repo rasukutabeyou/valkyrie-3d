@@ -2,7 +2,7 @@ import { Group, Vector3, type Object3D, type PerspectiveCamera } from 'three';
 import type { UltKind } from '../sim/arms';
 import type { FoeUltSpec, UltSpec } from '../sim/arms';
 import type { DuelEvent } from '../sim/duel';
-import type { Side } from '../sim/fighter';
+import type { Fighter, Side } from '../sim/fighter';
 import type { FlightSession } from '../sim/session';
 import type { UltState } from '../sim/ult';
 import { type ArmsFx, tint } from './fx/arms-fx';
@@ -50,8 +50,8 @@ export class UltFx {
   /** 操縦席視点の合図。画面をごく薄く色づける(残り 0..1) */
   private pulse = 0;
 
-  /** jet は使う側、foe は相手の機体。敵は入れ替わるので、そのつど聞く。foes は、敵すべて */
-  constructor(private readonly side: Side, private readonly kit: Kit, private readonly arms: ArmsFx, private readonly jet: () => JetModel, private readonly foe: () => { readonly object: Object3D }, private readonly foes: readonly FoeView[], private readonly camera: PerspectiveCamera, private readonly screen: Stage['screen']) {
+  /** jet は使う側、foe は相手の機体。敵は入れ替わるので、そのつど聞く。foes は、敵すべて。user は使う側の状態で、ボスの ULT だけが渡す */
+  constructor(private readonly side: Side, private readonly kit: Kit, private readonly arms: ArmsFx, private readonly jet: () => JetModel, private readonly foe: () => { readonly object: Object3D }, private readonly foes: readonly FoeView[], private readonly camera: PerspectiveCamera, private readonly screen: Stage['screen'], private readonly user: (() => Fighter) | null = null) {
     this.group.add(this.aura.mesh);
   }
 
@@ -64,17 +64,17 @@ export class UltFx {
     }
     this.acts = [];
     if (!s?.duel) return;
-    const d = s.duel, { side, jet, foe } = this;
+    const d = s.duel, { side, jet, foe } = this, me = this.user ?? (() => d.player);
     for (const spec of specs) {
       let fx = this.made.get(spec.kind);
       if (!fx) this.made.set(spec.kind, (fx = MAKE[spec.kind]()));
       if (fx.group) this.group.add(fx.group);
-      const none = idle(spec), body = (side === 'player' ? d.player : d.boss.fighter).body;
+      const none = idle(spec), { body } = me();
       const g: Stage = {
         kit: this.kit, arms: this.arms, s, d, side, spec, color: tint(spec.color), foes: this.foes, terrain: d.terrain, nose: AIRFRAMES[body].mounts.gun.at.clone().add(AHEAD), camera: this.camera, cockpit: false, lag: 0, screen: this.screen,
         get jet() { return jet(); },
         get foe() { return foe(); },
-        get me() { return side === 'player' ? d.player : d.boss.fighter; },
+        get me() { return me(); },
         get opp() { return side === 'player' ? d.enemy : d.player; },
         get u() { return side === 'player' ? d.ult : d.foeUlt?.spec === spec ? d.foeUlt : none; },
         at: (x, y, z, out) => {

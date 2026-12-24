@@ -242,7 +242,8 @@ export class Ult implements UltState {
     const angle = c.fwd.angleTo(to), turn = this.tick > 0 ? 0 : Math.min(angle, s.extra * dt);
     const fwd = b.copy(c.fwd);
     if (angle > 1e-4 && turn > 0) fwd.applyAxisAngle(c3.crossVectors(fwd, to).normalize().lengthSq() > 0.5 ? c3 : UP, turn).normalize();
-    const ground = Math.max(0, d.terrain.heightAt(c.pos.x, c.pos.z), d.terrain.heightAt(c.pos.x + c.vel.x * 0.35, c.pos.z + c.vel.z * 0.35)) + 30;
+    // 避けるのは島だけ。船の甲板まで避けると、砲台に届かない
+    const ground = Math.max(0, d.terrain.land(c.pos.x, c.pos.z), d.terrain.land(c.pos.x + c.vel.x * 0.35, c.pos.z + c.vel.z * 0.35)) + (d.open ? 22 : 30);
     if (c.pos.y < ground) {
       c.pos.y += (ground - c.pos.y) * damp(6, dt);
       fwd.y = Math.max(fwd.y, 0.12);
@@ -384,7 +385,7 @@ const POWERS: Record<UltKind, Power> = {
       c.speed = u.hit ? 340 : 150;
       if (!u.hit) c.ab = 0;
       c.vel.copy(c.fwd).multiplyScalar(c.speed);
-      c.pos.y = Math.max(c.pos.y, Math.max(0, d.terrain.heightAt(c.pos.x, c.pos.z)) + 25);
+      c.pos.y = Math.max(c.pos.y, Math.max(0, d.terrain.land(c.pos.x, c.pos.z)) + 25);
     },
   },
 
@@ -454,7 +455,7 @@ const POWERS: Record<UltKind, Power> = {
         want.multiplyScalar(Math.min(x.diving ? 9 : 5, (x.diving ? 720 : 620) / (gap || 1))).addScaledVector(home.vel, pace);
         x.vel.lerp(want, damp(x.diving ? 14 : 8, dt));
         x.pos.addScaledVector(x.vel, dt);
-        x.pos.y = Math.max(x.pos.y, Math.max(0, d.terrain.heightAt(x.pos.x, x.pos.z)) + 6);
+        x.pos.y = Math.max(x.pos.y, Math.max(0, x.diving ? d.terrain.land(x.pos.x, x.pos.z) : d.terrain.heightAt(x.pos.x, x.pos.z)) + 6);
 
         const toFoe = c3.subVectors(foe.craft.pos, x.pos), dist = toFoe.length();
         if (mode === 2) {
@@ -518,7 +519,7 @@ const POWERS: Record<UltKind, Power> = {
     step(u, d, _dt, out) {
       const c = d.player.craft, n = u.spec.count;
       // 届く敵が何機もいれば、狙っている敵から順に振り分ける
-      const prey = d.foes.length > 1 ? d.live.filter((x) => x !== d.focus && !x.fighter.hidden && x.fighter.craft.pos.distanceTo(c.pos) < u.spec.reach) : [];
+      const prey = d.foes.length > 1 ? d.live.filter((x) => x !== d.focus && !x.fighter.hidden && !x.fighter.sealed && x.fighter.craft.pos.distanceTo(c.pos) < u.spec.reach) : [];
       while (u.uses > 0 && u.t >= ((n - u.uses) / n) * u.spec.time) {
         const i = n - u.uses--, side = i % 2 ? 1 : -1, w = i * 2.4;
         a.copy(c.fwd).addScaledVector(c.right, side * (0.45 + 0.3 * Math.sin(w))).addScaledVector(c.up, 0.35 * Math.cos(w * 1.7) + 0.15);

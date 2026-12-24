@@ -336,7 +336,7 @@ export class FlightSession {
     if (what) {
       this.cause = what;
       this.duel?.lostPlayer();
-      this.battle?.downed();
+      if (!this.battle?.outcome) this.battle?.downed();
       this.setPhase('crashed');
       out.push({ type: 'crash', what });
       return;
@@ -383,6 +383,8 @@ export class FlightSession {
     const p = this.craft.pos;
     if (p.y < 1.5) return 'sea';
     if (this.terrain.land(p.x, p.z) > p.y - 1.5) return 'land';
+    // 神鳥で敵艦を貫いた直後は、船の中を通り抜けている
+    if (this.battle && this.phase === 'flight' && this.duel!.player.grace > 0) return null;
     if (this.terrain.decks.length && this.phase === 'flight' && this.terrain.heightAt(p.x, p.z) > p.y - 1.5) return 'ship';
     if (Math.abs(p.x) < 36 && Math.abs(p.z) < 160 && p.y < DECK_Y + 1 && this.phase === 'flight') return 'ship';
     if (p.x > 22 && p.x < 36 && p.z > 5 && p.z < 62 && p.y < DECK_Y + 34) return 'ship';

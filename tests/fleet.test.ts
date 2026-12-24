@@ -121,6 +121,34 @@ describe('母艦防衛', () => {
     expect(on).toBeLessThan(2);
     expect(w.b.ship.hp).toBeLessThan(1000);
   });
+  it('母艦の砲が落とした対艦ミサイルは、自分の戦果に入れない', () => {
+    const w = start('guard');
+    w.go(60, { roll: 0.3 });
+    const { stopped } = w.b;
+    expect(stopped).toBe(0);
+    w.kill(throwTorpedo(w, 900), 'ship');
+    w.go(DT * 2);
+    expect(w.b.stopped).toBe(0);
+    w.kill(throwTorpedo(w, 900));
+    w.go(DT * 2);
+    expect(w.b.stopped).toBe(1);
+  });
+  it('名のある1機は、前の戦闘機が残っていても、最後の波で現れる', () => {
+    for (const level of [1, 2, 3] as const) {
+      const w = start('guard', { level }), last = GRADES[level].waves.findIndex((x) => x.ace);
+      w.b.ship.hp = 1e9;
+      w.go(30, { roll: 0.3 }, () => w.d.live.some((x) => x.hunter));
+      expect(w.d.live.some((x) => x.hunter)).toBe(true);
+      // 攻撃機は片付けておき、戦闘機だけを残す
+      w.role('strike').forEach((x) => w.kill(x));
+      w.go(2);
+      w.b.time = GRADES[level].waves[last].at - 0.1;
+      w.d.player.hp = 1e6;
+      w.go(1);
+      const ace = w.of('wave').filter((e) => e.what === 'ace');
+      expect(ace.map((e) => e.foe.def.id), `難しさ${level}`).toEqual([GRADES[level].ace.id]);
+    }
+  });
   it('3分守りきれば勝ち。そのあとは、もう傷つかない', () => {
     const w = start('guard');
     w.go(3);
@@ -284,6 +312,16 @@ describe('機体の乗り換え', () => {
     expect(w.b.outcome).toBeNull();
     expect(w.s.sortie(w.b.planes.findIndex((p) => !p.repair))).toHaveLength(1);
   });
+  it('決着のあとに墜ちても、失った機体には数えない', () => {
+    const w = start('guard');
+    w.go(4);
+    w.b.time = GUARD_TIME;
+    w.go(DT * 2);
+    expect(w.b.outcome).toBe('win');
+    down(w);
+    expect([w.s.phase, w.b.lost, w.b.planes[0].repair]).toEqual(['crashed', 0, 0]);
+    expect(w.s.finish(null).lines.map((l) => l.label)).toContain('一度も墜とされなかった');
+  });
   it('決着がついたら、もう飛び立てず、戻ることもできない', () => {
     const w = start('guard');
     w.go(4);
@@ -334,6 +372,84 @@ describe('敵艦強襲', () => {
     w.go(0.1);
     expect(w.of('over')).toEqual([{ type: 'over', won: true }]);
   });
+  /** 砲台を壊して、艦橋の装甲を開く */
+  const open = (w: ReturnType<typeof start>) => {
+    for (const x of parts(w)) if (x !== bridge(w)) w.kill(x);
+    w.go(0.1);
+    w.d.foes = w.d.foes.filter((x) => !x.hunter);
+  };
+  /** 敵艦から見た方角 a、距離 far、高さ y に自機を置き、x のほうを向かせる */
+  const face = (w: ReturnType<typeof start>, x: Foe, a: number, far: number, y: number) => {
+    const p = x.fighter.craft.pos, at = V(p.x + Math.sin(a) * far, y, p.z + Math.cos(a) * far);
+    w.s.craft.place(at, Math.atan2(p.x - at.x, at.z - p.z), Math.atan2(p.y - y, far), 300);
+    w.d.focus = x;
+  };
+  it('装甲の開いた艦橋へのミサイルは、どの向きと高さから撃っても、爆発すれば効く', () => {
+    let booms = 0;
+    for (const missile of ['msl-std', 'msl-bee', 'msl-axe']) for (const y of [120, 300, 600]) for (let i = 0; i < 8; i++) {
+      const w = start('raid', { planes: [{ missile }] });
+      w.go(2);
+      open(w);
+      const x = bridge(w), { hp } = x.fighter;
+      face(w, x, (i / 8) * Math.PI * 2, 1100, y);
+      w.d.launch('player', w.s.craft.pos.clone(), w.s.craft.fwd, 360);
+      w.b.big = 1e9;
+      w.go(6, {}, () => !w.d.missiles.length);
+      expect(w.d.missiles).toHaveLength(0);
+      booms++;
+      expect(x.fighter.hp, `${missile} 高さ${y} 向き${i}`).toBeLessThan(hp);
+    }
+    expect(booms).toBe(72);
+  });
+  it('神鳥は、砲台にも艦橋にも届く。貫いたあと、船の中で墜ちない', () => {
+    for (const id of ['gun-rf', 'sam-f', 'bridge']) for (let i = 0; i < 8; i++) {
+      const w = start('raid', { planes: [{ ult: 'ult-bird', mod: 'bird-std' }] });
+      w.go(2);
+      if (id === 'bridge') open(w);
+      const x = parts(w).find((q) => q.def.id === id)!, { hp } = x.fighter;
+      w.d.ult.gauge = 1;
+      face(w, x, (i / 8) * Math.PI * 2 + 0.2, 900, 260);
+      w.go(DT, { ult: true });
+      w.go(5, {}, () => !w.d.ult.phase);
+      expect(x.fighter.hp, `${id} 向き${i}`).toBeLessThan(hp);
+      w.go(0.9);
+      expect(w.seen.filter((e) => e.type === 'crash'), `${id} 向き${i}`).toHaveLength(0);
+    }
+  });
+  it('飛び込む子機は、艦橋に届く', () => {
+    for (let i = 0; i < 6; i++) {
+      const w = start('raid', { planes: [{ ult: 'ult-bits', mod: 'bits-ram' }] });
+      w.go(2);
+      open(w);
+      const x = bridge(w), { hp } = x.fighter;
+      w.d.ult.gauge = 1;
+      face(w, x, (i / 6) * Math.PI * 2, 700, 300);
+      w.go(DT, { ult: true });
+      w.go(10, { roll: 0.4 }, () => !w.d.ult.phase);
+      expect(x.fighter.hp, `向き${i}`).toBeLessThan(hp);
+    }
+  });
+  it('全弾斉射と、追い直したミサイルは、装甲の閉じた艦橋へ向かわない', () => {
+    const w = start('raid', { planes: [{ ult: 'ult-barrage', mod: 'barrage-std' }] });
+    w.go(2);
+    const x = bridge(w);
+    face(w, parts(w)[0], 0.3, 900, 260);
+    w.d.ult.gauge = 1;
+    w.go(DT, { ult: true });
+    const aimed = new Set<unknown>();
+    w.go(5, {}, () => { w.d.missiles.forEach((m) => { if (m.side === 'player') aimed.add(m.prey); }); return !w.d.ult.phase && !w.d.missiles.length; });
+    expect(aimed.size).toBeGreaterThan(2);
+    expect(aimed.has(x.fighter)).toBe(false);
+    // 狙っていた砲台が先に壊れたとき
+    face(w, parts(w)[1], 0.3, 900, 260);
+    const m = w.d.launch('player', w.s.craft.pos.clone(), w.s.craft.fwd, 400);
+    w.go(0.2);
+    for (const q of parts(w)) if (q !== x) w.kill(q);
+    x.fighter.sealed = true;
+    w.d.foes = w.d.foes.filter((q) => q === x);
+    w.go(DT);
+    expect(m.prey).not.toBe(x.fighter);
+  });
   it('照準の切り替えと補助は、装甲の閉じた艦橋を選ばない', () => {
     const w = start('raid');
     w.go(0.2);
@@ -377,7 +493,8 @@ describe('敵艦強襲', () => {
   });
   it('船にぶつかると墜ちる', () => {
     const w = start('raid'), t = w.b.target!;
-    w.go(0.1);
+    // 発艦の直後は、無敵の猶予がある
+    w.go(2);
     w.s.craft.assist = false;
     w.s.craft.place(V(t.pos.x, 21, t.pos.z), 0, 0, 200);
     w.go(0.2);

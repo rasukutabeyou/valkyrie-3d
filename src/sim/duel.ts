@@ -872,7 +872,7 @@ export class Duel {
   private nextPrey(m: Missile) {
     let near = 1600;
     for (const { fighter: f } of this.foes) {
-      if (!f.alive || f.hidden) continue;
+      if (!f.alive || f.hidden || f.sealed) continue;
       const to = this.v.subVectors(f.craft.pos, m.pos), dist = to.length();
       if (dist < near && to.angleTo(m.dir) < 0.6) [m.prey, near] = [f, dist];
     }
@@ -912,19 +912,20 @@ export class Duel {
       this.dodged(m, out);
       return false;
     };
+    const burst = () => {
+      out.push({ type: 'boom', pos: m.pos.clone(), hit: true });
+      // 全弾斉射の小型ミサイルは、ULT の損害として数える(とどめの記録、報酬、ゲージのたまり方)
+      this.damage(target, s.damage, m.pos, s === this.ult.swarm ? 'ult' : 'missile', out);
+      if (s.shake && target.alive && target.side === 'enemy') this.foeOf(target).pilot.tire(s.shake);
+      return false;
+    };
     if (m.close && this.v.subVectors(target.craft.pos, m.pos).dot(m.dir) < 0) this.dodged(m, out);
     let steered = false;
     if (m.chase) {
       const jet = m.chase === 'jet', goal = jet ? target.craft.pos : (m.chase as Flare).pos;
       const to = this.v.subVectors(goal, m.pos), d = to.length();
       if (jet && d < 380) m.close = true;
-      if (jet && !target.immune && d < s.fuse + target.girth) {
-        out.push({ type: 'boom', pos: m.pos.clone(), hit: true });
-        // 全弾斉射の小型ミサイルは、ULT の損害として数える(とどめの記録、報酬、ゲージのたまり方)
-        this.damage(target, s.damage, m.pos, s === this.ult.swarm ? 'ult' : 'missile', out);
-        if (s.shake && target.alive && target.side === 'enemy') this.foeOf(target).pilot.tire(s.shake);
-        return false;
-      }
+      if (jet && !target.immune && d < s.fuse + target.girth) return burst();
       if (!jet && d < 14) {
         out.push({ type: 'boom', pos: m.pos.clone(), hit: false });
         return lost();
@@ -964,6 +965,8 @@ export class Duel {
     if (w > 1e-5) m.dir.applyAxisAngle(this.w.copy(m.spin).divideScalar(w), w * dt).normalize();
     m.pos.addScaledVector(m.dir, m.speed * dt);
     if (m.pos.y < 0 || this.terrain.heightAt(m.pos.x, m.pos.z) > m.pos.y) {
+      // 敵艦の部位は、船体や艦橋と重なっている。1歩ぶん進んだところで船に触れても、信管の届く近さなら当たり
+      if (m.chase === 'jet' && target.girth && target.alive && m.pos.distanceTo(target.craft.pos) < s.fuse + target.girth) return burst();
       out.push({ type: 'boom', pos: m.pos.clone(), hit: false });
       return lost();
     }

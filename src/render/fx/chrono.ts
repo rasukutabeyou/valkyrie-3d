@@ -66,7 +66,8 @@ export class ChronoFx implements Fx {
   }
   prepare(g: Stage) {
     this.dispose();
-    this.trails = g.foes.flatMap((x) => (x.foe && x.jet ? [new Trail(x.jet)] : []));
+    // まだ受け持つ敵のいない絵にも用意しておく。母艦戦では、戦いの途中で敵に割り当てられる
+    this.trails = g.foes.flatMap((x) => (x.jet ? [new Trail(x.jet)] : []));
     for (const t of this.trails) this.group.add(t.shades.mesh);
   }
   clear() {

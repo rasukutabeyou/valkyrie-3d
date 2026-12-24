@@ -176,6 +176,8 @@ export class App {
     if (!path.startsWith('sortie/')) this.training = false;
     prev?.leave?.();
     prev?.el.remove();
+    // 次の画面が決まるまでの間、片付けの済んだ画面を動かさない(音や演出が残る)
+    this.screen = null;
     this.input.reset();
     if (curtain) await nextPaint();
     if (next.view === 'hangar') void this.hangar;

@@ -130,6 +130,10 @@ export class FlightScreen implements Screen {
       this.flow = new BattleFlow({
         app: this.app, hud: this.hud, touch: this.touch,
         say: (t, secs) => this.say(t, secs),
+        tell: (t, secs) => {
+          this.lessonT = 0;
+          this.say(t, secs);
+        },
         teach: (id, t, secs) => this.teach(id, t, secs),
         slow: (secs) => { this.slow = Math.max(this.slow, secs); },
         overlay: (el) => this.el.insertBefore(el, this.pause),
@@ -360,7 +364,7 @@ export class FlightScreen implements Screen {
       case 'ult':
         a.ult(d.ult.spec, e.phase);
         if (e.phase === 'start' && d.ult.spec.kind === 'blink' && d.ult.spec.count > 1) this.say(`${d.ult.spec.time}秒以内なら、もう一度跳べる`, 2.2);
-        if (e.phase === 'end' && !e.hit && !d.outcome && MISS[e.kind]) this.say(d.ult.spec.name + MISS[e.kind], 2);
+        if (e.phase === 'end' && !e.hit && !d.outcome && d.player.alive && MISS[e.kind]) this.say(d.ult.spec.name + MISS[e.kind], 2);
         break;
       case 'blink':
         a.blink();

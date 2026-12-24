@@ -93,12 +93,16 @@ describe('母艦戦も、でたらめな装備と操作で壊れない', () => {
       const s = new FlightSession(pick(r, STAGES), computeBuild(planes[b.at]), { assist: r() < 0.75, sensitivity: 1, aimAssist: pick(r, [0, 1]) }, { smoke: 1, booster: 1 }, null, seed, null, b);
       s.skipLaunch();
       const act = gamble(r), hz = pick(r, [30, 60, 144]), d = s.duel!, where = (t: number) => `(${t.toFixed(2)}秒、種 ${seed}、${op}${level}、${b.at + 1}番機 ${JSON.stringify(b.plane.loadout)}、${s.phase}、ULT ${d.ult.phase})`;
-      let over = 0, crashes = 0;
+      let over = 0, crashes = 0, open = true;
       for (let t = 0; t < 130 && over < 3; t += 1 / hz) {
         if (!d.ult.phase && r() < 0.02) d.ult.gauge = 1;
         // ときどき、砲台が壊れたことにして、艦橋まで進める
         if (b.target && r() < 0.0015) d.damage(pick(r, b.target.parts).fighter, 1e4, s.craft.pos, 'gun', []);
-        for (const e of s.update(act(1 / hz), 1 / hz)) if (e.type === 'crash') crashes++;
+        // 決着のあとに墜ちたものは、失った機体に数えない
+        for (const e of s.update(act(1 / hz), 1 / hz)) {
+          if (e.type === 'war' && e.e.type === 'over') open = false;
+          if (e.type === 'crash' && open) crashes++;
+        }
         const bad = wrong(s);
         if (bad) throw new Error(bad + where(t));
         const jets = d.live.filter((x) => !x.gear).length;
