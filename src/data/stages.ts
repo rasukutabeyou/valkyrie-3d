@@ -26,6 +26,10 @@ export interface StageDef {
   time: string;
   desc: string;
   level: 1 | 2 | 3;
+  /** 差し色。出撃画面の札に使う。白い文字が読める濃さにする */
+  tint: number;
+  /** 出撃画面で見せるときの、カメラを置く方角(rad。0 で南から北を見る)と高さ、見る先の高さと距離(m)。省くと、南東の上空から見下ろす */
+  view?: { turn: number; eye: number; look: number; far: number };
   /** 機体に及ぶ環境の影響 */
   climate: ClimateId;
   /** 船が浮かんでいるもの。省くと海 */
@@ -64,6 +68,7 @@ export const STAGES: StageDef[] = [
     time: '06:10',
     desc: '島のあいだを低く縫う慣熟コース。ゲートが広く、最初の一本に向いています。',
     level: 1,
+    tint: 0x4d6b3c,
     climate: 'calm',
     seed: 11,
     sun: { azimuth: 38, elevation: 13, color: 0xffd3a0, intensity: 4.2 },
@@ -97,6 +102,7 @@ export const STAGES: StageDef[] = [
     time: '12:30',
     desc: '雲の峰を縦に抜ける高低差のコース。上昇で速度を失うので、降下で取り返します。',
     level: 2,
+    tint: 0x2a66a8,
     climate: 'cloud',
     seed: 27,
     sun: { azimuth: 125, elevation: 52, color: 0xfff3df, intensity: 5.0 },
@@ -125,6 +131,7 @@ export const STAGES: StageDef[] = [
     time: '18:05',
     desc: '高さ300mの岩柱が並ぶ狭い水路。減速とロールで切り返す上級コースです。',
     level: 3,
+    tint: 0xa84e1e,
     climate: 'glare',
     seed: 43,
     sun: { azimuth: -28, elevation: 6.5, color: 0xff9c57, intensity: 4.4 },
@@ -162,6 +169,8 @@ export const STAGES: StageDef[] = [
     time: '14:30',
     desc: '氷山の壁ぎわを低く回り、割れ目を抜けるコース。壁は高いので、早めに向きを変えます。',
     level: 2,
+    tint: 0x11737c,
+    view: { turn: 0.3, eye: 330, look: 430, far: 2600 },
     climate: 'frost',
     seed: 71,
     sun: { azimuth: 232, elevation: 3, color: 0xffc6aa, intensity: 2.7 },
@@ -208,6 +217,8 @@ export const STAGES: StageDef[] = [
     time: '21:10',
     desc: '黒い岩柱のあいだを抜け、溶岩すれすれを飛ぶ上級コース。熱で機体が傷む前に飛び切ります。',
     level: 3,
+    tint: 0xc2390f,
+    view: { turn: -0.3, eye: 620, look: 260, far: 3300 },
     climate: 'heat',
     surface: 'lava',
     seed: 59,
