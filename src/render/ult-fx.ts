@@ -18,12 +18,12 @@ import { FrenzyFx } from './fx/frenzy';
 import type { FoeView, Fx, Stage } from './fx/fx';
 import { RING, type Kit } from './fx/ink';
 import { LaserFx } from './fx/laser';
+import { LeechFx } from './fx/leech';
+import { OverFx } from './fx/over';
 import { ShieldFx } from './fx/shield';
 import { StealthFx } from './fx/stealth';
 import { AIRFRAMES, type JetModel } from './jet';
 
-/** 演出をまだ作っていないもの */
-const PLAIN: Fx = { update() {}, clear() {} };
 const MAKE: Record<UltKind, () => Fx> = {
   laser: () => new LaserFx(),
   stealth: () => new StealthFx(),
@@ -36,8 +36,8 @@ const MAKE: Record<UltKind, () => Fx> = {
   chrono: () => new ChronoFx(),
   shield: () => new ShieldFx(),
   bless: () => new BlessFx(),
-  leech: () => PLAIN,
-  over: () => PLAIN,
+  leech: () => new LeechFx(),
+  over: () => new OverFx(),
 };
 const CENTER = new Vector3(0, 0, 0);
 /** 銃口から見た、光が集まるところ */

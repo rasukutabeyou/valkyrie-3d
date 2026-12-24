@@ -24,8 +24,10 @@ export class Sheen {
         varying vec3 vN, vV, vL;
         void main() {
           vL = position;
-          vec4 w = modelMatrix * vec4(position + normal * 0.09, 1.0);
+          vec4 w = modelMatrix * vec4(position + normal * 0.06, 1.0);
           vN = mat3(modelMatrix) * normal; vV = cameraPosition - w.xyz;
+          // 写し取った形は少し粗いので、手前へ寄せて、機体の面に埋もれないようにする
+          w.xyz += normalize(vV) * 0.45;
           gl_Position = projectionMatrix * viewMatrix * w;
         }`,
       fragmentShader: /* glsl */ `
@@ -35,9 +37,9 @@ export class Sheen {
           float band = uBand * exp(-pow((vL.z - uAt) / uWide, 2.0));
           // 血の筋のような、うねる模様
           float n = texture2D(uNoise, vec2(vL.x * 0.06 + vL.y * 0.05, vL.z * 0.045 - uTime * 0.16)).a, vein = uVein * smoothstep(0.075, 0.0, abs(n - 0.5));
-          float a = uRim * (0.05 + 0.75 * rim) + band * (0.28 + 0.6 * f) + vein * 0.75;
+          float a = uRim * (0.015 + 0.7 * rim * f) + band * (0.12 + 0.5 * f) + vein * (0.3 + 0.35 * f);
           if (a < 0.004) discard;
-          gl_FragColor = vec4(uColor * a * 1.7 + vec3(uRim * rim * rim * 0.55 + band * f * 0.6 + vein * 0.25), min(a, 1.0) * 0.72);
+          gl_FragColor = vec4(uColor * (a * 1.7 - vein * 0.5) + vec3(uRim * rim * rim * 0.55 * (1.0 - min(uVein, 1.0) * 0.7) + band * f * 0.6 + vein * 0.06), min(a, 1.0) * 0.72);
         }`,
     }));
     this.mesh.frustumCulled = false;
