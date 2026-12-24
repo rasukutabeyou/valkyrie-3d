@@ -15,12 +15,13 @@ export function seaMesh(u: ShipUniforms) {
   const m = new Mesh(g, inkMaterial({
     uniforms: { ...atmo, uOpen: u.uOpen, uNight: u.uNight, uBeat: u.uBeat, uTall: u.uTall },
     vertexShader: /* glsl */ `
-      uniform vec3 uSunDir; varying vec3 vShip, vSunS, vP, vEyeS; varying float vK;
+      uniform vec3 uSunDir; varying vec3 vShip, vSunS, vP, vEyeS; varying float vK, vBoil;
       void main() {
         vec4 w = modelMatrix * vec4(position.x, 0.0, position.z, 1.0);
         // 船が傾いても、海面は水平のまま
         w.y = 0.2;
-        vK = smoothstep(-34.0, -10.0, modelMatrix[3].y);
+        vK = smoothstep(-88.0, -58.0, modelMatrix[3].y);
+        vBoil = smoothstep(-2.0, -24.0, modelMatrix[3].y);
         vP = w.xyz; vShip = vec3(position.x, 0.0, position.z);
         vSunS = uSunDir * mat3(modelMatrix); vEyeS = (cameraPosition - w.xyz) * mat3(modelMatrix);
         gl_Position = projectionMatrix * viewMatrix * w;
@@ -30,7 +31,7 @@ export function seaMesh(u: ShipUniforms) {
         if (near.w > 0.1) gl_Position.z = near.z / near.w * gl_Position.w;
       }`,
     fragmentShader: /* glsl */ `
-      varying vec3 vP, vEyeS; varying float vK;
+      varying vec3 vP, vEyeS; varying float vK, vBoil;
       ${ATMO_GLSL} ${SHADE}
       float hit(vec3 p, vec3 d, vec3 lo, vec3 hi) {
         vec3 inv = 1.0 / (d + 1e-5), a = (lo - p) * inv, b = (hi - p) * inv, n = min(a, b), f = max(a, b);
@@ -49,18 +50,20 @@ export function seaMesh(u: ShipUniforms) {
         float width = 23.0 + max(aft, 0.0) * 0.05;
         float wake = smoothstep(width, width * 0.5, abs(q.x)) * smoothstep(-8.0, 12.0, aft) * exp(-max(aft, 0.0) / 210.0);
         float off = length(vec2(max(abs(q.x) - half_, 0.0), max(-157.0 - q.y, 0.0)));
-        float skirt = smoothstep(9.0 + max(bow, 0.0) * 0.02, 0.5, off) * step(q.y, 158.0);
+        // 沈み始めると、進む波は消え、まわりの海が広く泡立つ
+        float skirt = max(smoothstep(9.0 + max(bow, 0.0) * 0.02, 0.5, off) * step(q.y, 158.0), vBoil * smoothstep(64.0, 8.0, off + max(q.y - 150.0, 0.0)) * 0.8);
         float kelvin = smoothstep(0.0, 26.0, bow) * smoothstep(6.0 + bow * 0.035, 0.0, abs(abs(q.x) - (3.0 + bow * 0.3))) * exp(-max(bow, 0.0) / 260.0);
+        wake *= 1.0 - vBoil; kelvin *= 1.0 - vBoil;
         float wf = max(max(wake * 1.2, skirt), kelvin * 0.85);
         float foam = clamp(wf * smoothstep(0.26, 0.62, w1 * 0.55 + w2 * 0.45 + wf * 0.16), 0.0, 1.0) * 0.88;
         // --- 船の映り込み。斜めから見るほど濃い ---
         vec3 V = normalize(vEyeS), N = normalize(vec3((w1 - 0.45) * 0.5, 1.0, (w2 - 0.45) * 0.34)), R = reflect(-V, N);
         R.y = abs(R.y) + 0.03;
         float F = 0.04 + 0.8 * pow(1.0 - clamp(V.y, 0.0, 1.0), 4.0);
-        float mirror = max(hit(vShip, R, vec3(-33.0, 1.0, -148.0), vec3(35.0, 20.0, 156.0)), hit(vShip, R, vec3(13.0, 20.0, 4.0), vec3(31.0, uTall, 24.0))) * F * 0.92;
+        float mirror = max(hit(vShip, R, vec3(-33.0, 1.0, -148.0), vec3(35.0, 20.0, 156.0)), hit(vShip, R, vec3(13.0, 20.0, 4.0), vec3(31.0, uTall, 24.0))) * F * 0.92 * (1.0 - vBoil);
         // --- 影 ---
         vec3 S = normalize(vSunS);
-        float sun = (1.0 - hit(vShip, S, vec3(-33.0, 0.0, -140.0), vec3(35.0, 20.0, 154.0)) * 0.9) * shipSun(vShip, S), shade = (1.0 - sun) * 0.42;
+        float sun = (1.0 - hit(vShip, S, vec3(-33.0, 0.0, -140.0), vec3(35.0, 20.0, 154.0)) * 0.9) * shipSun(vShip, S), shade = (1.0 - sun) * 0.42 * (1.0 - vBoil);
         vec3 light = uHorizon * 0.42 + uSunColor * 0.2 * (0.35 + max(uSunDir.y, 0.0)) * cloudShadow(vP) * mix(0.35, 1.0, sun);
         // 濃さを掛けた色を、泡、映り込み、影の順に重ねる
         vec3 c = vec3(0.012, 0.013, 0.015) * mirror; float a = 1.0 - (1.0 - mirror) * (1.0 - shade);

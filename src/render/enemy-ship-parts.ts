@@ -158,6 +158,7 @@ export function laySam(y: Yard, bones: Bones, part: number, at: Vector3): Mount 
 const PETALS = 8, HINGE_Y = 32.4, HINGE_R = 9.1, PETAL_L = 21.6, LEAN = 0.135;
 export interface Tower {
   petals: { bone: number; axis: Vector3; main: boolean }[];
+  /** 炉心の上半分と、かぶと。壊れると折れて倒れる */
   crown: number;
   radar: number;
 }
@@ -202,6 +203,11 @@ export function layTower(y: Yard, bones: Bones, part: number, at: Vector3): Towe
     frame(k, 32.3, 44);
     k.prism(oct(6.4), 32.3, 33.8, C.dark, oct(5.5));
     k.prism(oct(5.9), 42.3, 44, C.steel);
+  });
+  y.lay({ part, when: WRECK }, (k) => {
+    // 折れ残った芯。上へ裂けた外板が立つ
+    const r = rng(9);
+    for (let i = 0; i < 16; i++) { const a = (i / 16) * 6.28, d = 4.6 + r(), h = 1.5 + r() * 4.5; k.box(1.3 + r(), h, 0.25, i % 3 ? C.dark : C.black, X + Math.sin(a) * d, 43.4 + h / 2, Z - Math.cos(a) * d, -a, (r() - 0.5) * 0.7, (r() - 0.5) * 0.5); }
   });
   y.lay({ part, bone: crown, finish: CORE }, (k) => core(k, 44, 54));
   y.lay({ part, bone: crown }, (k) => {

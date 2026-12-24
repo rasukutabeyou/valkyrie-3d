@@ -1,5 +1,5 @@
 import { Matrix4, Vector3 } from 'three';
-import { rng } from '../sim/noise';
+import { clamp, lerp, rng } from '../sim/noise';
 import type { Kit, P2 } from './carrier-kit';
 import { V } from './geo';
 import { CREST } from './enemy-ship-deck';
@@ -105,7 +105,13 @@ export function layDetails(y: Yard) {
     for (const s of [-1, 1]) crest(k, new Matrix4().makeBasis(new Vector3(0, 0, -s), new Vector3(0, 1, 0), new Vector3(s, 0, 0)).setPosition(23.4 + s * 5.65, 34.4, 60.2).scale(new Vector3(3, 3, 1)));
   });
   y.lay({ finish: PLAIN }, (k) => plain.forEach((f) => f(k)));
-  y.lay({ finish: ARMOR }, (k) => { for (const s of [-1, 1]) for (let i = 0; i < 5; i++) k.box(1.7, 0.4, 3.2, C.rim, s * (29.6 - i * 0.7), 21.7 - i * 0.12, -108 - i * 5.4); });
+  // 牙の背に並ぶ、斜めの段
+  y.lay({ finish: ARMOR }, (k) => {
+    for (const s of [-1, 1]) for (let i = 0; i < 5; i++) {
+      const z = -106 - i * 5, u = clamp((-101 - z) / 30, 0, 1);
+      k.box(lerp(4.4, 2.6, u), 0.5, 2.9, C.rim, s * lerp(30.4, 27, u), lerp(21.5, 20.4, u), z);
+    }
+  });
   y.lay({ finish: GLASS }, (k) => glass.forEach((f) => f(k)));
   y.lay({ finish: PLAIN }, (k) => { hot.push((e) => DRONES.forEach((d) => drone(k, e, ...d))); y.lay({ finish: VENT }, (e) => hot.forEach((f) => f(e))); });
 }

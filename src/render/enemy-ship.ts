@@ -1,6 +1,6 @@
 import { Group, LOD, Mesh, Object3D, Vector3, Vector4 } from 'three';
 import { ENEMY_SHIP } from '../data/fleet';
-import { clamp, smoothstep } from '../sim/noise';
+import { clamp, lerp, smoothstep } from '../sim/noise';
 import { TILE_L, TILE_W } from './enemy-ship-deck';
 import { OCCLUDER_LAYER } from './clouds';
 import { layDetails } from './enemy-ship-details';
@@ -20,10 +20,14 @@ export class EnemyShip {
   private readonly bones = new Bones();
   private readonly mounts: (Mount | null)[] = [];
   private readonly tower: Tower;
+  /** 折れる前の、炉心の上半分の位置 */
+  private readonly stand: Vector3;
   /** 部位ごとの x: 傷み 0..1(1 で残骸) */
   private readonly state = Array.from({ length: ENEMY_SHIP.parts.length + 1 }, () => new Vector4(0, 1, 0, 0));
   private readonly u = { uBone: this.bones.uniform, uPart: { value: this.state }, uOpen: { value: 0 }, uNight: { value: 0 }, uBeat: { value: 0 }, uTall: { value: 64 } };
   private open = 0;
+  /** 艦橋が倒れる進み 0..1。無事なら 0 */
+  private fall = 0;
   private time = 0;
   private turn = 0;
 
@@ -37,6 +41,7 @@ export class EnemyShip {
       if (p.kind === 'bridge') tower = layTower(y, this.bones, i + 1, at);
     });
     this.tower = tower!;
+    this.stand = this.bones.nodes[this.tower.crown].position.clone();
     const paint = paintMaterial(this.u), body = new Mesh(y.build(skyLight), paint);
     const d = new Yard(), far = new LOD();
     layDetails(d);
@@ -72,14 +77,28 @@ export class EnemyShip {
   }
 
   update(dt: number) {
+    const { nodes } = this.bones, { petals, crown, radar } = this.tower, down = this.state[BRIDGE + 1].x === 1;
     this.time += dt;
+    this.fall = down ? Math.min(1, this.fall + dt / FALL) : 0;
     this.u.uBeat.value = Math.sin(this.time * 3);
     this.u.uOpen.value = smoothstep(0.1, 0.9, this.open);
-    for (const { bone, axis, main } of this.tower.petals) {
-      const t = smoothstep(0, 1, clamp(this.open * 1.5 - (main ? 0.5 : 0), 0, 1));
-      this.bones.nodes[bone].quaternion.setFromAxisAngle(axis, t * (main ? 1.78 : 1.66));
-    }
-    this.bones.nodes[this.tower.radar].rotation.y += dt * 0.9;
+    // 折れた上半分が、左舷の後ろへ倒れ込む。重さを感じるよう、はじめはゆっくり
+    const f = this.fall, drop = f < 0.82 ? (f / 0.82) ** 2.3 : 1 - 0.05 * Math.sin(((f - 0.82) / 0.18) * Math.PI);
+    nodes[crown].quaternion.setFromAxisAngle(TOPPLE, 1.32 * drop);
+    nodes[crown].position.copy(this.stand).addScaledVector(SLUMP, drop);
+    this.u.uTall.value = lerp(64, 45, drop);
+    petals.forEach(({ bone, axis, main }, i) => {
+      const t = smoothstep(0, 1, clamp(this.open * 1.5 - (main ? 0.5 : 0), 0, 1)), lean = t * (main ? 1.78 : 1.66);
+      // 壊れると、支えを失った板が、ばらばらの角度に垂れ下がる
+      nodes[bone].quaternion.setFromAxisAngle(axis, lean + (Math.max(lean, 1.2 + (i % 3) * 0.3) + 0.14 * (i % 4) - lean) * drop);
+    });
+    if (!down) nodes[radar].rotation.y += dt * 0.9;
+    // 傷んだ部位の灯りは、ちらついて途切れる
+    this.state.forEach((s, i) => { s.y = s.x > 0.45 ? 0.35 + 0.65 * Math.abs(Math.sin(this.time * 17 + i * 2)) * (Math.sin(this.time * 5.3 + i * 3) > -0.3 ? 1 : 0.2) : 1; });
     this.bones.update();
   }
 }
+
+const BRIDGE = ENEMY_SHIP.parts.findIndex((p) => p.kind === 'bridge');
+/** 艦橋が倒れきるまでの秒数、倒れる軸、ずり落ちる向き(m) */
+const FALL = 1.7, TOPPLE = new Vector3(0.71, 0, 0.71).normalize(), SLUMP = new Vector3(-4.5, -12, 4.5);
