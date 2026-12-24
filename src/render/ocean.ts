@@ -294,7 +294,7 @@ vec4 floeField(vec2 p, vec2 open) {
 /** x: 上の面 y: 側面 z: 明るさのむら w: 縁の、水に沈んだ棚 */
 vec4 floes(vec2 p, vec3 V, float dist, float depth) {
   // 氷の多いところと、開けた水路。母艦のまわりと、通ったあとには、水路が開く
-  float pack = texture2D(uNoise, p / 7400.0 + 0.13).r * 0.62 + texture2D(uNoise, p / 2300.0 + 0.5).a * 0.38;
+  float pack = texture2D(uNoise, p / 7400.0 + 0.62).r * 0.62 + texture2D(uNoise, p / 2300.0 + 0.5).a * 0.38;
   float close = smoothstep(0.72, 0.4, pack + (0.5 - uIce) * 0.5);
   if (uShip > 0.5) {
     vec2 q = p / uShip;
@@ -315,9 +315,9 @@ vec3 floeColor(vec3 col, vec4 f, vec3 p, vec3 V, float shade) {
   // 風の向きに伸びた、雪の吹きだまり
   vec2 q = vec2(p.x * 0.8 + p.z * 0.6, p.z * 0.8 - p.x * 0.6);
   vec4 d0 = texture2D(uNoise, q / vec2(210.0, 74.0)), d1 = texture2D(uNoise, (q + vec2(3.0, 0.0)) / vec2(210.0, 74.0));
-  float rise = (d1.a - d0.a) * 3.2 + (texture2D(uNoise, p.xz / 19.0).b - 0.5) * 0.12;
-  vec3 lit = uZenith * 1.25 + uHorizon * 0.62 + uAurora * 0.16 + uSunColor * max(0.034 + rise * 0.22, 0.0) * shade;
-  vec3 snow = vec3(0.74, 0.82, 0.92) * (0.6 + 0.3 * f.z + 0.2 * d0.r) * lit;
+  float rise = (d1.a - d0.a) * 3.2 + (texture2D(uNoise, p.xz / 19.0).b - 0.5) * 0.08;
+  vec3 lit = uZenith * 1.3 + uHorizon * 0.64 + uAurora * 0.16 + uSunColor * max(0.034 + rise * 0.13, 0.0) * shade;
+  vec3 snow = vec3(0.74, 0.82, 0.92) * (0.66 + 0.2 * f.z + 0.18 * d0.r) * lit;
   vec3 wall = vec3(0.16, 0.36, 0.46) * lit;
   return mix(mix(col, wall, f.y), snow, f.x);
 }
