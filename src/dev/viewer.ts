@@ -51,6 +51,7 @@ sun.shadow.normalBias = 0.05;
 scene.add(sun, sun.target, new HemisphereLight(stage.sky.ambient, 0x20303a, 0.35));
 
 let tick = (_dt: number, _t: number) => {};
+let draw = (_dt: number) => renderer.render(scene, camera);
 const cam = vec('cam', '16,6,-18');
 const at = vec('at', '0,0,0');
 
@@ -90,6 +91,11 @@ async function build(): Promise<Object3D | null> {
     scene.add(sea);
     return c.object;
   }
+  if (kind === 'enemy-ship') {
+    const { shipView } = await import('./ship-view');
+    draw = shipView(renderer, q, cam, at);
+    return null;
+  }
   if (kind === 'hangar') {
     const { HangarScene } = await import('../render/hangar');
     const h = new HangarScene(renderer);
@@ -124,7 +130,7 @@ renderer.setAnimationLoop((now) => {
   last = now;
   atmo.uTime.value += dt;
   tick(dt, now / 1000);
-  renderer.render(scene, camera);
+  draw(dt);
   if (++frames === 20) {
     console.log(`tris=${renderer.info.render.triangles} calls=${renderer.info.render.calls}`);
     document.title = 'ready';
