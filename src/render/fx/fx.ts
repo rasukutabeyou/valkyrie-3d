@@ -1,6 +1,7 @@
 import type { Color, Object3D, PerspectiveCamera, Vector3 } from 'three';
 import type { UltSpec } from '../../sim/arms';
 import type { Duel, DuelEvent } from '../../sim/duel';
+import type { Foe } from '../../sim/foe';
 import type { FlightSession } from '../../sim/session';
 import type { Terrain } from '../../sim/terrain';
 import type { Fighter, Side } from '../../sim/fighter';
@@ -25,8 +26,11 @@ export interface Stage {
   readonly u: UltState;
   spec: UltSpec;
   color: Color;
-  jet: JetModel;
-  foe: JetModel;
+  readonly jet: JetModel;
+  /** 相手の機体。自機の ULT では、いま狙っている敵 */
+  readonly foe: JetModel;
+  /** 敵それぞれの機体 */
+  readonly foes: readonly FoeView[];
   terrain: Terrain;
   /** 機首の少し先(機体から見た座標)。光が集まるところ */
   nose: Vector3;
@@ -41,13 +45,19 @@ export interface Stage {
   at(x: number, y: number, z: number, out: Vector3): Vector3;
 }
 
+/** 敵1機と、その絵 */
+export interface FoeView {
+  foe: Foe | null;
+  jet: JetModel;
+}
+
 /** ULT 1種類の演出 */
 export interface Fx {
   /** シーンに置きっぱなしにするもの。使っていない間は visible = false にしておく */
   readonly group?: Object3D;
   /** 出撃のたびに呼ばれる。機体の形を写し取るなど。compile は、材質を先に組み立てる */
   prepare?(g: Stage, compile: (o: Object3D) => void): void;
-  /** 連戦で、相手の機体が替わった */
+  /** 敵の機体が替わった */
   swap?(g: Stage): void;
   on?(e: DuelEvent, g: Stage): void;
   /** 毎フレーム。余韻があるので、効果が終わったあとも呼ばれる */

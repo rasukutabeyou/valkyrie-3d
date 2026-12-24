@@ -2,7 +2,7 @@ import type { App } from '../app/app';
 import type { Screen } from '../app/screen';
 import { BOSSES, CHOICES, opponentById } from '../data/opponents';
 import { partById } from '../data/parts';
-import { MISSIONS, save, type Mission } from '../data/save';
+import { duelKey, MISSIONS, save, type Mission } from '../data/save';
 import { stageById, STAGES, type StageDef } from '../data/stages';
 import { SUPPLIES } from '../data/supplies';
 import { EVERY } from '../sim/gauntlet';
@@ -83,7 +83,7 @@ export class SortieScreen implements Screen {
   private readonly fact = (k: string, v: string) => [h('dt', { text: k }), h('dd', { class: 'num', text: v })];
 
   private duelDetail() {
-    const cur = opponentById(save.data.lastOpponent), r = save.data.duels[cur.id];
+    const cur = opponentById(save.data.lastOpponent), n = save.data.foeCount, r = save.data.duels[duelKey(cur.id, n)];
     const foes = h('div', { class: 'stages foes' }, ...CHOICES.map((o) => {
       const dot = h('i', { class: 'livery' });
       dot.style.background = `#${(partById(o.loadout.livery!).look!.top as number).toString(16).padStart(6, '0')}`;
@@ -97,9 +97,17 @@ export class SortieScreen implements Screen {
     }));
     return [
       h('h2', { text: '相手' }), foes,
+      ...(cur.target ? [] : [h('h2', { text: '敵の数' }), segmented<number>([1, 2, 3].map((id) => ({ id, name: `${id}機` })), n, (id) => {
+        save.data.foeCount = id;
+        save.commit();
+        this.app.audio.move();
+        this.paint();
+        this.detail.querySelector<HTMLElement>('.seg [aria-pressed="true"]')?.focus({ preventScroll: true });
+      }, '敵の数')]),
       h('div', { class: 'foe-detail' }, h('p', { text: cur.desc }),
+        n > 1 && !cur.target ? h('p', { text: `${n}機で連携し、入れ替わりながら攻めてきます。1機ずつは墜としやすくなりますが、1機を追う間に、別の1機が後ろに回り込みます。` }) : null,
         cur.target ? null : h('dl', { class: 'facts' },
-          ...this.fact('撃墜報酬', `${fmt(cur.reward)} Cr`),
+          ...this.fact('撃墜報酬', `${fmt(cur.reward * n)} Cr`),
           ...this.fact('戦績', r ? `${r.wins}勝 ${r.losses}敗` : 'なし'),
           ...this.fact('最短撃墜', r?.bestTime ? fmtTime(r.bestTime) : 'なし'))),
     ];

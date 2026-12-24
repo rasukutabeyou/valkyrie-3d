@@ -8,6 +8,8 @@ import { Human, type Device, type Skill } from './human';
 const DT = 1 / 60;
 /** これを過ぎても決まらなければ「決着なし」 */
 export const LIMIT = 240;
+/** ひととおり買いそろえた人の装備 */
+export const GOOD: Partial<Loadout> = { engine: 'eng-high', wing: 'wing-canard', tank: 'tank-cooler', gun: 'gun-heavy', missile: 'msl-std', ult: 'ult-emp', mod: 'emp-std' };
 
 export interface Bout {
   outcome: 'win' | 'lose' | 'trade' | 'none';
@@ -33,16 +35,18 @@ export interface Bout {
   ults: number;
   ultHits: number;
   ultDamage: number;
+  /** 倒した数 */
+  kills: number;
 }
 
-export function bout(opp: OpponentDef, skill: Skill, seed: number, device: Device = 'keys', stage = STAGES[seed % 3], loadout: Partial<Loadout> = {}): Bout {
+export function bout(opp: OpponentDef | OpponentDef[], skill: Skill, seed: number, device: Device = 'keys', stage = STAGES[seed % 3], loadout: Partial<Loadout> = {}): Bout {
   const s = new FlightSession(stage, computeBuild({ ...DEFAULT_LOADOUT, ...loadout }), { assist: true, sensitivity: 1, aimAssist: 1 }, { smoke: 0, booster: 0 }, opp, seed);
   // 本番と同じく、カタパルトから始める
   s.launch();
   while (s.phase !== 'flight') s.update(neutralInput(), DT);
   const human = new Human(skill, seed * 13 + 5, device);
   const d = s.duel!;
-  const b: Bout = { outcome: 'none', cause: '', time: LIMIT, hp: 0, foeHp: 1, modes: {}, mine: 0, theirs: 0, swings: 0, fired: 0, incoming: 0, later: 0, struck: 0, gunDamage: 0, accuracy: 0, ults: 0, ultHits: 0, ultDamage: 0 };
+  const b: Bout = { outcome: 'none', cause: '', time: LIMIT, hp: 0, foeHp: 1, modes: {}, mine: 0, theirs: 0, swings: 0, fired: 0, incoming: 0, later: 0, struck: 0, gunDamage: 0, accuracy: 0, ults: 0, ultHits: 0, ultDamage: 0, kills: 0 };
   // ULT で与えた損害だけを数える
   const hurt = d.damage.bind(d);
   d.damage = (f, amount, from, by, out) => {
@@ -88,6 +92,7 @@ export function bout(opp: OpponentDef, skill: Skill, seed: number, device: Devic
     }
   }
   b.time = d.time;
+  b.kills = d.foes.length - d.live.length;
   b.hp = d.player.hp;
   b.foeHp = d.enemy.hp / d.enemy.maxHp;
   b.mine /= n || 1;

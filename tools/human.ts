@@ -2,6 +2,7 @@ import { Vector3 } from 'three';
 import { KeyAxis, soft } from '../src/app/keyaxis';
 import { MAX_BANK, neutralInput, type ControlInput } from '../src/sim/aircraft';
 import { DODGE, leadPoint } from '../src/sim/fighter';
+import type { Foe } from '../src/sim/foe';
 import { clamp, noise2, rng } from '../src/sim/noise';
 import type { FlightSession } from '../src/sim/session';
 
@@ -87,6 +88,9 @@ export class Human {
   private way = 1;
   /** ULT が使えると気づいてからの秒数 */
   private readyFor = 0;
+  /** いま追っている敵と、別の敵に後ろを取られてからの秒数 */
+  private chased: Foe | null = null;
+  private sixFor = 0;
   private handX = 0;
   private handY = 0;
 
@@ -100,6 +104,11 @@ export class Human {
     const input = neutralInput();
     this.t += dt;
     if (!d.active || d.down || !d.enemy.alive) return input;
+    // 狙う敵が替わったら、見えていたものは忘れて、探し直す
+    if (this.chased !== d.focus) {
+      if (d.foes.length > 1) this.seen.length = 0;
+      this.chased = d.focus;
+    }
     this.look(s);
     const now = this.seen.find((x) => x.t >= this.t - k.react) ?? this.seen[0];
     const prev = this.seen[Math.max(0, this.seen.indexOf(now) - 6)];
@@ -143,6 +152,13 @@ export class Human {
     }
 
     input.ult = this.special(s, now, yaw, pitch, dt);
+    // 別の敵に後ろを取られたら、そちらへ狙いを替えて向き直る。慣れない人ほど、気づくのが遅い
+    const six = d.foes.length > 1 ? d.onSix : null;
+    this.sixFor = six && six !== d.focus ? this.sixFor + dt : 0;
+    if (this.sixFor > k.react + k.find * 1.5) {
+      input.next = true;
+      this.sixFor = 0;
+    }
 
     // ミサイルが来たら: 一度だけ、どうするかを決める
     if (!d.incoming('player')) this.plan = null;

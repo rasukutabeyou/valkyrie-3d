@@ -9,10 +9,10 @@ import { STAGES } from '../src/data/stages';
 import { neutralInput } from '../src/sim/aircraft';
 import { Gauntlet } from '../src/sim/gauntlet';
 import { FlightSession } from '../src/sim/session';
+import { GOOD } from './bout';
 import { Human, SKILLS, type Device, type Skill } from './human';
 
 const DT = 1 / 60;
-export const GOOD: Partial<Loadout> = { engine: 'eng-high', wing: 'wing-canard', tank: 'tank-cooler', gun: 'gun-heavy', missile: 'msl-std', ult: 'ult-emp', mod: 'emp-std' };
 
 export interface Run {
   kills: number;

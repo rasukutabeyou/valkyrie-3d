@@ -3,7 +3,7 @@ import type { App } from '../app/app';
 import type { Screen } from '../app/screen';
 import { computeBuild, partById } from '../data/parts';
 import { save } from '../data/save';
-import { opponentById, ROSTER, TARGET } from '../data/opponents';
+import { opponentById, ROSTER, squad, TARGET } from '../data/opponents';
 import { stageById } from '../data/stages';
 import { damp, smoothstep } from '../sim/noise';
 import { Gauntlet } from '../sim/gauntlet';
@@ -21,7 +21,8 @@ export function newSession(app: App) {
   const stage = stageById(save.data.lastStage);
   app.world.load(stage);
   const run = !app.training && save.data.lastMission === 'gauntlet' ? new Gauntlet() : null;
-  app.session = new FlightSession(stage, computeBuild(save.data.loadout), app.handling(), save.data.supplies, run?.first ?? foeOf(app), undefined, run);
+  const foe = foeOf(app), { foeCount, lastMission } = save.data;
+  app.session = new FlightSession(stage, computeBuild(save.data.loadout), app.handling(), save.data.supplies, run?.first ?? (foe && !foe.target && lastMission === 'duel' ? squad(foe, foeCount) : foe), undefined, run);
   app.world.setSession(app.session);
   if (app.session.duel) warmText((run ? Gauntlet.cast : [app.session.duel.def]).flatMap((o) => [o.name, o.rank, ...(o.ults ?? []).flatMap((u) => [u.name, u.hint])]));
   app.pipeline.retry();

@@ -10,6 +10,9 @@ const ACTIONS: Record<string, Action> = {
 };
 const PAD_ACTIONS: Record<number, Action> = { 0: 'launch', 3: 'view', 8: 'return', 9: 'pause', 14: 'smoke', 15: 'booster' };
 
+/** 注視を押して、これより早く離したら、狙う敵の切り替えとみなす(秒) */
+export const TAP = 0.2;
+
 /** キーボード、ゲームパッド、タッチをひとつの操縦入力にまとめる */
 export class Input {
   readonly touch = { x: 0, y: 0, boost: false, brake: false, gun: false, focus: false };
@@ -19,6 +22,10 @@ export class Input {
   private missile = false;
   private flare = false;
   private ult = false;
+  private next = false;
+  /** 注視を押し続けている秒数と、次にホイールが効くまで(秒) */
+  focusFor = 0;
+  private wheelT = 0;
   /** 押しているマウスのボタン(PointerEvent.buttons と同じ並び。1: 左 2: 右 4: 中) */
   private mouse = 0;
   private padPrev: boolean[] = [];
@@ -47,6 +54,12 @@ export class Input {
     });
     addEventListener('keyup', (e) => this.keys.delete(e.code));
     addEventListener('blur', () => { this.keys.clear(); this.mouse = 0; });
+    // ホイールで、狙う敵を替える。1回の操作で何度も届くので、間を空ける
+    addEventListener('wheel', () => {
+      if (!this.captured || this.wheelT > 0) return;
+      this.next = true;
+      this.wheelT = 0.25;
+    }, { passive: true });
     // 2つ押したうちの1つを離したときは、pointerup ではなく pointermove で届く
     const release = (e: PointerEvent) => { if (e.pointerType === 'mouse') this.mouse &= e.buttons; };
     addEventListener('pointerup', release);
@@ -87,7 +100,8 @@ export class Input {
   reset() {
     this.actions.length = 0;
     this.barrel = 0;
-    this.missile = this.flare = this.ult = false;
+    this.missile = this.flare = this.ult = this.next = false;
+    this.focusFor = 0;
     this.mouse = 0;
     this.moved.x = this.moved.y = 0;
     this.ax.reset();
@@ -125,6 +139,15 @@ export class Input {
     out.flare = this.flare;
     out.ult = this.ult;
     this.missile = this.flare = this.ult = false;
+    this.wheelT -= dt;
+    // 注視: 押し続けると敵を見る。すぐ離すと、狙う敵を替える
+    if (this.focus) this.focusFor += dt;
+    else {
+      if (this.focusFor > 0 && this.focusFor < TAP) this.next = true;
+      this.focusFor = 0;
+    }
+    out.next = this.next;
+    this.next = false;
     if (this.captured) out.look = { x: this.moved.x * this.mouseGain, y: -this.moved.y * this.mouseGain * (this.invert ? -1 : 1) };
     this.moved.x = this.moved.y = 0;
 

@@ -1,6 +1,6 @@
 import { Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
-import { CHOICES } from '../src/data/opponents';
+import { BOSSES, CHOICES, squad } from '../src/data/opponents';
 import { computeBuild, modsOf, PARTS, SLOTS, type Loadout, type PartSlot } from '../src/data/parts';
 import { STAGES } from '../src/data/stages';
 import { neutralInput, type ControlInput } from '../src/sim/aircraft';
@@ -19,7 +19,7 @@ export const randomLoadout = (r: () => number): Loadout => {
 function wrong(s: FlightSession): string | null {
   const d = s.duel!, u = d.ult;
   const fin = (...v: Vector3[]) => v.every((x) => Number.isFinite(x.x + x.y + x.z));
-  for (const f of [d.player, d.enemy]) {
+  for (const f of [d.player, ...d.foes.map((x) => x.fighter)]) {
     const c = f.craft, who = f.side;
     if (!fin(c.pos, c.vel, c.fwd, c.up, f.viewPos, f.accel)) return `${who}: 位置か速度が数でない`;
     if (Math.abs(c.fwd.length() - 1) > 1e-3 || Math.abs(c.quat.length() - 1) > 1e-3) return `${who}: 向きが崩れた`;
@@ -31,7 +31,7 @@ function wrong(s: FlightSession): string | null {
     if (c.pos.y > 3700) return `${who}: 高度 ${c.pos.y}`;
   }
   if (!(u.gauge >= 0 && u.gauge <= 1)) return `ゲージ ${u.gauge}`;
-  if (u.phase === null && (u.beam || u.wave || u.flying || d.player.hidden || d.player.immune || d.enemy.pace !== 1 || u.bits.some((b) => b.alive))) return 'ULT の効果が残っている';
+  if (u.phase === null && (u.beam || u.wave || u.flying || d.player.hidden || d.player.immune || d.foes.some((x) => x.fighter.pace !== 1) || u.bits.some((b) => b.alive))) return 'ULT の効果が残っている';
   if (u.phase === 'charge' && u.t > u.spec.charge + 0.05) return 'ULT の溜めが終わらない';
   if (u.phase === 'active' && u.t > 20) return 'ULT が終わらない';
   for (const b of u.bits) if (!fin(b.pos, b.vel, b.dir, b.view)) return '子機の位置が数でない';
@@ -52,14 +52,16 @@ function gamble(r: () => number) {
       cur = { pitch: r() < 0.5 ? 0 : r() * 2 - 1, roll: r() < 0.4 ? 0 : r() * 2 - 1, boost: r() < 0.4, brake: r() < 0.15, gun: r() < 0.5 };
     }
     const look = mouse ? { x: (r() - 0.5) * 0.08, y: (r() - 0.5) * 0.06 } : null;
-    return { ...neutralInput(), ...cur, ...(mouse ? { roll: 0, pitch: 0 } : {}), look, barrel: r() < 0.01 ? (r() < 0.5 ? 1 : -1) : 0, missile: r() < 0.03, flare: r() < 0.01, ult: r() < 0.06 };
+    return { ...neutralInput(), ...cur, ...(mouse ? { roll: 0, pitch: 0 } : {}), look, barrel: r() < 0.01 ? (r() < 0.5 ? 1 : -1) : 0, missile: r() < 0.03, flare: r() < 0.01, ult: r() < 0.06, next: r() < 0.02 };
   };
 }
 
 describe('でたらめな装備と操作でも壊れない', () => {
   it.each(Array.from({ length: 12 }, (_, i) => i))('その%i', (batch) => {
     for (let i = 0; i < 12; i++) {
-      const seed = batch * 100 + i, r = rng(seed * 7919 + 13), l = randomLoadout(r), foe = pick(r, CHOICES), stage = pick(r, STAGES);
+      const seed = batch * 100 + i, r = rng(seed * 7919 + 13), l = randomLoadout(r), solo = pick(r, CHOICES), stage = pick(r, STAGES);
+      // 半分は、2〜4機を相手にする。ときどき、ボスも混ぜる
+      const foe = i % 2 && !solo.target ? [...squad(solo, 1 + Math.floor(r() * 3)), pick(r, i % 4 === 1 ? BOSSES : [solo])] : solo;
       const s = new FlightSession(stage, computeBuild(l), { assist: r() < 0.75, sensitivity: 1, aimAssist: pick(r, [0, 0.5, 1, 1.5]) }, { smoke: 0, booster: 3 }, foe, seed);
       s.skipLaunch();
       const act = gamble(r), hz = pick(r, [30, 60, 144]), d = s.duel!;
@@ -69,7 +71,7 @@ describe('でたらめな装備と操作でも壊れない', () => {
         if (!d.ult.phase && r() < 0.02) d.ult.gauge = 1;
         for (const e of s.update(act(1 / hz), 1 / hz)) if (e.type === 'duel' && e.e.type === 'ult' && e.e.phase === 'start') used++;
         const bad = wrong(s);
-        if (bad) throw new Error(`${bad}(${t.toFixed(2)}秒、種 ${seed}、${foe.name}、${JSON.stringify(l)}、ULT ${d.ult.phase} ${d.ult.t.toFixed(2)})`);
+        if (bad) throw new Error(`${bad}(${t.toFixed(2)}秒、種 ${seed}、${d.foes.map((x) => x.def.name).join('+')}、${JSON.stringify(l)}、ULT ${d.ult.phase} ${d.ult.t.toFixed(2)})`);
         if (d.outcome || s.phase === 'crashed') over += 1 / hz;
       }
       const res = s.finish(null);

@@ -1,9 +1,9 @@
 import type { App } from '../app/app';
-import type { Action } from '../app/input';
+import { TAP, type Action } from '../app/input';
 import type { Screen } from '../app/screen';
 import { DRILL } from '../data/opponents';
 import { partById } from '../data/parts';
-import { save } from '../data/save';
+import { duelKey, save } from '../data/save';
 import { ultById } from '../data/ults';
 import type { UltKind, UltSpec } from '../sim/arms';
 import type { Duel, DuelEvent } from '../sim/duel';
@@ -227,7 +227,7 @@ export class FlightScreen implements Screen {
   }
 
   private finishDuel(d: Duel): FlightResult {
-    const id = d.def.id, old = save.data.duels[id] ?? { wins: 0, losses: 0, bestTime: null };
+    const id = duelKey(d.def.id, d.foes.length), old = save.data.duels[id] ?? { wins: 0, losses: 0, bestTime: null };
     const r = this.s.finish(old.bestTime), o = r.duel!.outcome;
     // 相打ちと途中の帰投は、勝ち負けに数えない。射撃訓練は記録しない
     if (!d.def.target) save.data.duels[id] = { wins: old.wins + (o === 'win' ? 1 : 0), losses: old.losses + (o === 'lose' ? 1 : 0), bestTime: r.newBest ? r.time : old.bestTime };
@@ -259,7 +259,14 @@ export class FlightScreen implements Screen {
       case 'spawn':
         if (d.def.target) this.say(`標的機は撃ってこない。${this.touch ? '右上の一時停止で' : 'Esc で止めると'}、感度を変えられる`, 7);
         else if (s.run) this.say(`${s.run.n}機目 ${d.def.name}。${d.def.desc.split('。')[0]}`, 4.5);
-        else this.say(`${d.def.rank} ${d.def.name} 接近。すれ違ったら後ろへ回り込め`, 5);
+        else if (d.foes.length > 1) {
+          // 現れるのは1機ずつでも、知らせは1回にまとめる
+          if (e.foe === d.focus) this.say(`${d.def.name} ${d.foes.length}機 接近。狙う敵は、${this.touch ? '切替のボタン' : `R の短押し${app.mouseSteer ? 'かホイール' : ''}`}で替わる`, 6);
+        } else this.say(`${d.def.rank} ${d.def.name} 接近。すれ違ったら後ろへ回り込め`, 5);
+        break;
+      case 'target':
+        this.hud.retarget();
+        if (e.manual) a.move();
         break;
       case 'hit':
         w.spark(e.pos);
@@ -329,7 +336,7 @@ export class FlightScreen implements Screen {
       case 'decoyed':
         if (e.side === 'enemy') this.say('フレアで回避', 1.6);
         // 使い切らせれば当たるようになるので、残りを伝える
-        else this.say(`敵のフレアに外された。${d.enemy.flares ? `残り${d.enemy.flares}回` : 'もう残っていない'}`, 2.2);
+        else this.say(`敵のフレアに外された。${e.foe.fighter.flares ? `残り${e.foe.fighter.flares}回` : 'もう残っていない'}`, 2.2);
         break;
       case 'boom':
         w.pop(e.pos, e.hit);
@@ -341,26 +348,31 @@ export class FlightScreen implements Screen {
         break;
       case 'opening':
         // 何度も起きるので、文字で知らせるのは初めの2回だけ。あとは敵の枠の「好機」で分かる
-        if (this.openings++ < 2) this.say(`${d.def.name}の動きが鈍った。攻めどき`, 1.8);
+        if (e.foe === d.focus && this.openings++ < 2) this.say(`${d.def.name}の動きが鈍った。攻めどき`, 1.8);
         break;
       case 'dying':
-        w.blast(d.enemy.craft.pos, 0.5, false);
-        a.blast(far(d.enemy.craft.pos));
-        // 連戦では何度も起きるので、短めにする
-        if (!over) this.slow = s.run && !s.run.boss ? 0.6 : 1.3;
-        w.focusFoe = false;
+        w.blast(e.foe.fighter.craft.pos, 0.5, false);
+        a.blast(far(e.foe.fighter.craft.pos));
+        // 何度も起きるときは、短めにする
+        if (!over) this.slow = e.left ? 0.35 : s.run && !s.run.boss ? 0.6 : 1.3;
+        if (e.left) {
+          if (over) break;
+          a.kill(false);
+          this.lessonT = 0;
+          this.say(`1機撃墜。残り${e.left}機`, 2);
+        } else w.focusFoe = false;
         break;
       case 'down':
         w.blast(e.pos, 1.2, e.pos.y < 6);
         a.blast(far(e.pos) * 0.5);
-        if (s.run) break;
+        if (s.run || !d.down) break;
         if (over) {
-          this.say(`${d.def.name}も墜ちた。相打ち`, 5);
+          this.say(`${d.foes.length > 1 ? '最後の敵' : d.def.name}も墜ちた。相打ち`, 5);
           break;
         }
         a.complete();
         this.lessonT = 0;
-        this.say(`${d.def.name}を撃墜。${this.touch ? '右上の一時停止から帰投' : 'Enter で帰投'}`, 60);
+        this.say(`${d.foes.length > 1 ? '敵をすべて' : `${d.def.name}を`}撃墜。${this.touch ? '右上の一時停止から帰投' : 'Enter で帰投'}`, 60);
         this.homeT = 9;
         break;
     }
@@ -368,7 +380,7 @@ export class FlightScreen implements Screen {
 
   /** ボスの大技の、予告・発動・終わり */
   private bossMove(e: Extract<DuelEvent, { type: 'foeUlt' }>, d: Duel) {
-    const a = this.app.audio, u = d.def.ults!.find((x) => x.kind === e.kind)!;
+    const a = this.app.audio, u = e.foe.def.ults!.find((x) => x.kind === e.kind)!;
     if (e.phase === 'charge') a.omen(u.charge);
     else if (e.phase === 'start') {
       a.ult(u, 'start');
@@ -490,7 +502,9 @@ export class FlightScreen implements Screen {
     if (!still) {
       if (input.barrel && !s.craft.rolling) app.audio.whoosh();
       w.lookBack = app.input.lookBack;
-      w.focusFoe = app.input.focus && !!s.duel && s.duel.dying < 0 && !s.duel.enemy.hidden;
+      // 狙う敵を替えるための短押しでは、カメラを動かさない
+      const several = !!s.duel && s.duel.foes.length > 1 && s.duel.live.length > 1;
+      w.focusFoe = app.input.focus && (!several || app.input.focusFor >= TAP) && !!s.duel && s.duel.dying < 0 && !s.duel.enemy.hidden;
       for (const e of s.update(input, dt)) this.handle(e);
       w.syncSession(s, dt);
       this.pad?.sync(s, this.hud.seen);

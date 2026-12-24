@@ -1,5 +1,6 @@
-import { Color, Mesh, SphereGeometry, Vector3 } from 'three';
+import { Color, Mesh, SphereGeometry, Vector3, type Object3D } from 'three';
 import type { DuelEvent } from '../../sim/duel';
+import type { Fighter } from '../../sim/fighter';
 import { clamp, smoothstep } from '../../sim/noise';
 import { atmo } from '../atmosphere';
 import { AIRFRAMES } from '../jet';
@@ -85,7 +86,7 @@ export class EmpFx implements Fx {
       this.u.uX.value.set(1, 0, 0).applyQuaternion(o.quaternion);
       this.u.uY.value.set(0, 1, 0).applyQuaternion(o.quaternion);
     } else if (e.type === 'shock') {
-      const at = g.foe.object.position, vel = g.d.enemy.craft.vel, s = near(g);
+      const o = (g.foes.find((x) => x.foe === e.foe)?.jet ?? g.foe).object, at = o.position, vel = e.foe.fighter.craft.vel, s = near(g, o);
       g.kit.flashes.add(at, vel, 4 * s, 17 * s, g.color, 0.4, 0.9);
       g.kit.flashes.add(at, vel, 5 * s, 34 * s, g.color, 0.5, 0.9, RING);
       g.kit.sparks.burst(at, vel, 26, 120, g.color, { life: 0.6, width: 1.6 });
@@ -93,7 +94,7 @@ export class EmpFx implements Fx {
   }
 
   update(g: Stage, dt: number) {
-    const { u, color, d: duel } = g, w = u.wave;
+    const { u, color } = g, w = u.wave;
     this.time += dt;
     this.group.visible = !!w;
     if (w) {
@@ -109,7 +110,13 @@ export class EmpFx implements Fx {
     }
     this.spark += dt / 0.32;
     if (this.spark < 1) this.radiate(g);
-    if (duel.enemy.shocked > 0 && g.foe.object.visible) this.bind(g, dt);
+    const caught = g.foes.filter((x) => x.foe && x.foe.fighter.shocked > 0 && x.jet.object.visible);
+    if (!caught.length) return;
+    this.crawl(caught[0].foe!.fighter, dt);
+    if (g.spec.power > 0) this.emit += dt * 34;
+    const embers = Math.floor(this.emit);
+    this.emit -= embers;
+    for (const x of caught) this.bind(g, x.foe!.fighter, x.jet.object, embers);
   }
 
   /** 球が海面に触れているところを走る輪。どこまで届いたかが分かる */
@@ -134,9 +141,8 @@ export class EmpFx implements Fx {
     }
   }
 
-  /** 敵に絡みつく稲妻。数本が少しずつずれて生まれ変わるので、明るさは変わらない */
-  private bind(g: Stage, dt: number) {
-    const { kit, color, spec, d: duel } = g, foe = duel.enemy, o = g.foe.object, s = near(g), left = Math.min(1, foe.shocked / 0.4);
+  /** 絡みつく稲妻の形を進める。数本が少しずつずれて生まれ変わるので、明るさは変わらない */
+  private crawl(foe: Fighter, dt: number) {
     const tip = AIRFRAMES[foe.body].anchors.wingtipR.x;
     const point = (out: Vector3) => {
       const a = Math.random() * Math.PI * 2, z = Math.random() * 2 - 1;
@@ -152,6 +158,13 @@ export class EmpFx implements Fx {
         point(c.b);
         c.bow.addVectors(c.a, c.b).setZ(0).normalize().multiplyScalar(3 + Math.random() * 4);
       }
+    }
+  }
+
+  /** 敵1機に絡みつく稲妻 */
+  private bind(g: Stage, foe: Fighter, o: Object3D, embers: number) {
+    const { kit, color } = g, s = near(g, o), left = Math.min(1, foe.shocked / 0.4);
+    for (const c of this.crawls) {
       const place = (v: Vector3, out: Vector3) => out.copy(v).multiplyScalar(1.3 * s).applyQuaternion(o.quaternion);
       const a = place(c.a, this.p).add(o.position), b = place(c.b, this.b).add(o.position), bow = place(c.bow, this.v);
       bolt(kit.lines, a, b, c.seed, 0.26 * s, color, 1.1 * left * Math.sin((c.t / c.life) * Math.PI) ** 0.6, bow, 12);
@@ -161,15 +174,12 @@ export class EmpFx implements Fx {
     const f = (this.time * 1.1) % 1;
     kit.glows.add(o.position, (7 + 12 * f) * s, color, 0.55 * left * Math.min(1, f * 5) * (1 - f), RING, 0, 0.07);
     // 過負荷: 機体が焼けていく
-    if (spec.power > 0) {
-      this.emit += dt * 34;
-      for (; this.emit > 1; this.emit--) {
-        kit.sparks.burst(this.p.copy(o.position).add(rand(5)), foe.craft.vel, 1, 45, EMBER, { life: 0.7, fall: 60, width: 1.5 * s ** 0.5 });
-        if (Math.random() < 0.6) kit.particles.add({ pos: this.p, vel: this.v.copy(foe.craft.vel).multiplyScalar(0.85), size: 2.6 * s, grow: 5, life: 0.45, color: EMBER, alpha: 0.85, glow: 1 });
-      }
+    for (let i = 0; i < embers; i++) {
+      kit.sparks.burst(this.p.copy(o.position).add(rand(5)), foe.craft.vel, 1, 45, EMBER, { life: 0.7, fall: 60, width: 1.5 * s ** 0.5 });
+      if (Math.random() < 0.6) kit.particles.add({ pos: this.p, vel: this.v.copy(foe.craft.vel).multiplyScalar(0.85), size: 2.6 * s, grow: 5, life: 0.45, color: EMBER, alpha: 0.85, glow: 1 });
     }
   }
 }
 
 /** 遠くの敵でも読み取れるよう、離れるほど演出を大きくする倍率 */
-export const near = (g: Stage) => clamp(g.foe.object.position.distanceTo(g.camera.position) / 260, 1, 4.5);
+export const near = (g: Stage, o: Object3D = g.foe.object) => clamp(o.position.distanceTo(g.camera.position) / 260, 1, 4.5);

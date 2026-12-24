@@ -53,7 +53,8 @@ export interface FlightResult {
   /** 墜落の原因。墜落していなければ null */
   cause: CrashCause | null;
   /** hp と foeHp は残った耐久 0..1 */
-  duel?: { opponentId: string; outcome: 'win' | 'lose' | 'trade' | 'left'; by: Duel['by']; time: number; accuracy: number; hp: number; foeHp: number };
+  /** count は敵の数、kills は倒した数 */
+  duel?: { opponentId: string; count: number; kills: number; outcome: 'win' | 'lose' | 'trade' | 'left'; by: Duel['by']; time: number; accuracy: number; hp: number; foeHp: number };
   run?: RunResult;
 }
 
@@ -93,11 +94,11 @@ export class FlightSession {
   private acc = 0;
   private cause: CrashCause | null = null;
   /** 押した瞬間だけの操作。計算が1歩進むまで取っておく */
-  private once = { barrel: 0, missile: false, flare: false, ult: false };
+  private once = { barrel: 0, missile: false, flare: false, ult: false, next: false };
   private readonly moved = { x: 0, y: 0 };
   private handoff = false;
 
-  constructor(readonly stage: StageDef, readonly build: Build, opts: Handling, public supplies: Record<SupplyId, number>, opponent: OpponentDef | null = null, seed?: number, readonly run: Gauntlet | null = null) {
+  constructor(readonly stage: StageDef, readonly build: Build, opts: Handling, public supplies: Record<SupplyId, number>, opponent: OpponentDef | OpponentDef[] | null = null, seed?: number, readonly run: Gauntlet | null = null) {
     this.craft = new Aircraft(build.stats);
     this.terrain = new Terrain(stage.islands, stage.seed);
     this.course = new Course(opponent ? [] : stage.gates, stage.gateRadius);
@@ -158,6 +159,7 @@ export class FlightSession {
     once.missile ||= input.missile;
     once.flare ||= input.flare;
     once.ult ||= input.ult;
+    once.next ||= input.next;
     // マウスの動きは、このコマで進む歩数に均等に割る。1歩も進まないコマのぶんは持ち越す
     if (input.look) {
       this.moved.x += input.look.x;
@@ -169,7 +171,7 @@ export class FlightSession {
       this.acc -= STEP;
       this.step({ ...input, ...once, look }, out);
       once.barrel = 0;
-      once.missile = once.flare = once.ult = false;
+      once.missile = once.flare = once.ult = once.next = false;
       // 操縦が渡ったところで区切る。敵の出現は、飛行画面に切り替わったあとの更新で起こす
       if (this.handoff) {
         this.handoff = false;
@@ -353,21 +355,23 @@ export class FlightSession {
 
   private finishDuel(d: Duel, crashed: boolean, prevBest: number | null): FlightResult {
     // 勝敗は先に墜ちたほうで決まる。自機が先でも、撃った弾が相手を落とせば相打ち
-    const outcome = d.outcome === 'win' ? 'win' : d.outcome === 'lose' ? (d.enemy.alive ? 'lose' : 'trade') : 'left';
-    const won = outcome === 'win';
+    const outcome = d.outcome === 'win' ? 'win' : d.outcome === 'lose' ? (d.live.length ? 'lose' : 'trade') : 'left';
+    const won = outcome === 'win', count = d.foes.length, kills = count - d.live.length, many = (n: number) => (count > 1 ? `${n}機` : '');
+    const left = d.foes.reduce((a, x) => a + x.fighter.hp, 0) / d.foes.reduce((a, x) => a + x.fighter.maxHp, 0);
     const lines: { label: string; value: number }[] = [];
     if (d.def.target) lines.push({ label: '射撃訓練(報酬なし)', value: 0 });
     else if (won) {
-      lines.push({ label: `${d.def.name}を撃墜`, value: d.def.reward });
+      lines.push({ label: `${d.def.name}を${many(count)}撃墜`, value: d.def.reward * count });
       if (d.by === 'gun') lines.push({ label: '機銃でとどめ', value: Math.round(d.def.reward * 0.2) });
       if (d.by === 'ult') lines.push({ label: `${d.ult.spec.name}でとどめ`, value: Math.round(d.def.reward * 0.15) });
       if (d.taken === 0) lines.push({ label: '無傷', value: Math.round(d.def.reward * 0.3) });
       if (crashed) lines.push({ label: '機体回収費', value: -Math.round(d.def.reward * 0.2) });
     } else if (outcome === 'trade') {
-      lines.push({ label: `相打ちで${d.def.name}を撃墜`, value: Math.round(d.def.reward * 0.5) });
+      lines.push({ label: `相打ちで${d.def.name}を${many(count)}撃墜`, value: Math.round(d.def.reward * 0.5 * count) });
     } else {
-      const dealt = 1 - d.enemy.hp / d.enemy.maxHp;
-      lines.push({ label: '戦闘記録の提出', value: Math.round(d.def.reward * 0.25 * dealt) });
+      if (kills) lines.push({ label: `${d.def.name}を${kills}機撃墜`, value: Math.round(d.def.reward * 0.5 * kills) });
+      // 倒しきれなかった敵に与えた損害のぶん
+      lines.push({ label: '戦闘記録の提出', value: Math.round(d.def.reward * 0.25 * Math.max(0, (1 - left) * count - kills)) });
     }
     return {
       stageId: this.stage.id,
@@ -382,7 +386,7 @@ export class FlightSession {
       total: lines.reduce((a, l) => a + l.value, 0),
       newBest: won && !d.def.target && (prevBest === null || d.time < prevBest),
       cause: this.cause,
-      duel: { opponentId: d.def.id, outcome, by: d.by, time: d.time, accuracy: d.shots ? d.hits / d.shots : 0, hp: d.player.hp / d.player.maxHp, foeHp: d.enemy.hp / d.enemy.maxHp },
+      duel: { opponentId: d.def.id, count, kills, outcome, by: d.by, time: d.time, accuracy: d.shots ? d.hits / d.shots : 0, hp: d.player.hp / d.player.maxHp, foeHp: left },
     };
   }
 }

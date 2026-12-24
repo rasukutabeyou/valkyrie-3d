@@ -1,4 +1,4 @@
-import { BufferAttribute, BufferGeometry, CatmullRomCurve3, Color, Group, Mesh, Quaternion, Vector3, type ShaderMaterial } from 'three';
+import { BufferAttribute, BufferGeometry, CatmullRomCurve3, Color, Group, Mesh, Quaternion, Vector3, type ShaderMaterial, type Object3D } from 'three';
 import { clamp, damp, lerp, smoothstep } from '../../sim/noise';
 import type { DuelEvent } from '../../sim/duel';
 import { atmo } from '../atmosphere';
@@ -266,12 +266,14 @@ export class BirdFx implements Fx {
     // 貫いた: 前方に火の花が開き、その真ん中をくぐり抜ける
     this.bloom = 0;
     this.blastIn = 0.1;
+    this.hit = { jet: (g.foes.find((x) => x.foe === e.foe)?.jet ?? g.foe).object, vel: e.foe.fighter.craft.vel };
     g.kit.sparks.burst(e.pos, this.v.copy(g.me.craft.vel).multiplyScalar(0.8), 24, 150, g.color, { life: 0.6, width: 2 });
   }
 
+  private hit: { jet: Object3D; vel: Vector3 } | null = null;
   /** 貫かれた敵の爆発。カメラが中を通り抜けると画面が染まるので、通り過ぎてから出す */
-  private blast({ kit, color, opp, foe, spec }: Stage) {
-    const at = foe.object.position, vel = this.v.copy(opp.craft.vel).multiplyScalar(0.8), size = Math.min(1.6, 0.8 + spec.size / 40);
+  private blast({ kit, color, spec }: Stage) {
+    const at = this.hit!.jet.position, vel = this.v.copy(this.hit!.vel).multiplyScalar(0.8), size = Math.min(1.6, 0.8 + spec.size / 40);
     kit.flashes.add(at, vel, 8 * size, 46 * size, color, 0.5, 0.9);
     kit.flashes.add(at, vel, 10 * size, 80 * size, color, 0.7, 0.8, RING);
     kit.sparks.burst(at, vel, 40, 230, color, { life: 1.1, fall: 40, width: 2.4 });

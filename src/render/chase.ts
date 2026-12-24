@@ -72,8 +72,8 @@ export class ChaseRig {
     if (dt > 0) {
       if (focus) this.fwd.subVectors(focus, t.pos).normalize();
       else this.fwd.set(0, 0, -1).applyQuaternion(t.quat);
-      if (!!focus !== this.focused) {
-        // 向く先が切り替わった瞬間の飛びを、旋回の先取りに混ぜない
+      if (!!focus !== this.focused || (focus && this.fwd.angleTo(this.prevFwd) > 0.3)) {
+        // 向く先が切り替わった瞬間(注視の入り切りと、注視する敵の交代)の飛びを、旋回の先取りに混ぜない
         this.focused = !!focus;
         this.prevFwd.copy(this.fwd);
       }

@@ -65,7 +65,7 @@ export function childMenu(app: App, path: string, cls = 'menu') {
   return nav;
 }
 
-export function segmented<T extends string>(items: { id: T; name: string }[], value: T, onChange: (v: T) => void, label: string) {
+export function segmented<T extends string | number>(items: { id: T; name: string }[], value: T, onChange: (v: T) => void, label: string) {
   const el = h('div', { class: 'seg', attrs: { role: 'group', 'aria-label': label } });
   const btns = items.map((it) => h('button', { text: it.name, onclick: () => { set(it.id); onChange(it.id); } }));
   const set = (v: T) => btns.forEach((b, i) => b.setAttribute('aria-pressed', String(items[i].id === v)));

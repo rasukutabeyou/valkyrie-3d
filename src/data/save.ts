@@ -55,6 +55,9 @@ export interface RunRecord {
 export type Mission = 'course' | 'duel' | 'gauntlet';
 export const MISSIONS: { id: Mission; name: string }[] = [{ id: 'duel', name: '空中戦' }, { id: 'gauntlet', name: '連戦' }, { id: 'course', name: 'コース飛行' }];
 
+/** 戦績を分けて残すための名前。2機以上は、数ごとに別の記録にする */
+export const duelKey = (id: string, n: number) => (n > 1 ? `${id}*${n}` : id);
+
 export interface SaveData {
   version: 2;
   credits: number;
@@ -73,6 +76,8 @@ export interface SaveData {
   runs: Record<string, RunRecord>;
   lastMission: Mission;
   lastOpponent: string;
+  /** 空中戦で、同時に戦う敵の数 */
+  foeCount: number;
 }
 
 const KEY = 'valkyrie-3d-v2';
@@ -94,6 +99,7 @@ export const defaultSave = (): SaveData => ({
   runs: {},
   lastMission: 'duel',
   lastOpponent: 'lark',
+  foeCount: 1,
 });
 
 /** 壊れた・古いセーブでも起動できるよう、知っている項目だけを拾う */
@@ -134,6 +140,7 @@ export function parseSave(raw: string | null): SaveData {
     if (s.runs && typeof s.runs === 'object') d.runs = s.runs;
     if (MISSIONS.some((m) => m.id === s.lastMission)) d.lastMission = s.lastMission!;
     if (typeof s.lastOpponent === 'string') d.lastOpponent = s.lastOpponent;
+    if ([1, 2, 3].includes(s.foeCount!)) d.foeCount = s.foeCount!;
   } catch {
     /* 読めないセーブは初期値で始める */
   }

@@ -3,6 +3,7 @@ import { clamp, lerp, smoothstep } from '../sim/noise';
 import { MACH } from '../sim/aircraft';
 import type { Duel } from '../sim/duel';
 import { DODGE, leadPoint } from '../sim/fighter';
+import type { Foe } from '../sim/foe';
 import type { FoeUlt } from '../sim/foe-ult';
 import type { Gauntlet } from '../sim/gauntlet';
 import type { FlightSession } from '../sim/session';
@@ -19,7 +20,7 @@ interface Spot { x: number; y: number; r: number }
 interface View { touch: boolean; time: number; u: number; small: boolean; wide: boolean; tx: number; ty: number; nose: { x: number; y: number; behind: boolean } }
 
 /** 計器に出る言葉。ここにない文字が出ても困らないが、初めて出る瞬間に少し止まることがある */
-const WORDS = 'ミサイル接近今左右へ急旋回またはフレア引きつけて捕捉されている後ろを取敵が姿消している見えない機首で操る遠い近好麻痺ひるみ鈍り撃冷却中溜め発動もう一度来るULT×.0123456789,機体';
+const WORDS = 'ミサイル接近今左右へ急旋回またはフレア引きつけて捕捉されている後ろを取敵が姿消している見えない機首で操る遠い近好麻痺ひるみ鈍り撃冷却中溜め発動もう一度来る別いULT×.0123456789,機体';
 let warmed = '';
 /**
  * 計器の文字を、出撃前の暗転の間に一度書いておく。
@@ -55,6 +56,8 @@ export class Hud {
   private readonly mid = { x: 0, y: 0 };
   /** 敵が画面に見えているか。見えない間は、注視のボタンを目立たせる */
   seen = true;
+  /** 狙う敵が替わった直後の、枠が寄っていく動き(残り 0..1) */
+  private pickT = 0;
   /** 連戦: 数え上げて見せている得点、倍率が上がった光り(残り秒)、ボスの名乗り */
   private score = 0;
   private glowT = 0;
@@ -392,6 +395,9 @@ export class Hud {
   /** 命中と被弾の表示時間 */
   private hitT = 0;
   private readonly hurts: { from: Vector3; t: number }[] = [];
+  retarget() {
+    this.pickT = 1;
+  }
   hit() {
     this.hitT = 0.14;
   }
@@ -411,6 +417,7 @@ export class Hud {
     }
     this.hitT -= dt;
     this.glowT -= dt;
+    this.pickT = Math.max(0, this.pickT - dt / 0.4);
     if (this.card && (this.card.t -= dt) <= 0) this.card = null;
     for (const x of this.hurts) x.t -= dt;
     while (this.hurts.length && this.hurts[0].t <= 0) this.hurts.shift();
@@ -480,8 +487,9 @@ export class Hud {
 
     // スマホでは、お知らせやレーダーの場所を空けるため、名前と時間を1行に収める
     const tight = small && o.touch, run = s.run;
+    const many = d.foes.length > 1, left = d.live.length;
     const clock = `${Math.floor(d.time / 60)}:${(d.time % 60).toFixed(1).padStart(4, '0')}`;
-    this.text(`${run ? `${run.n}  ` : ''}${d.def.name}${tight ? '' : `  ${d.def.rank}`}`, tx, ty, 19 * u, 'left', MAIN);
+    this.text(`${run ? `${run.n}  ` : ''}${d.def.name}${many ? ` ×${left || 1}` : tight ? '' : `  ${d.def.rank}`}`, tx, ty, 19 * u, 'left', MAIN);
     if (run) this.tally(run, d, o);
     if (tight && run) { /* 時間の代わりに、得点を出す(tally) */ }
     else if (tight) this.text(clock, tx + 184 * u, ty, 27 * u, 'right', MAIN, 700);
@@ -522,20 +530,26 @@ export class Hud {
     if (this.card && !d.foeUlt?.phase) this.banner(this.card, o);
     if (!d.active || d.down) return;
     if (d.foeUlt) this.boss(d, o);
-    if (!foe.hidden) {
-      const p = plot(foe.viewPos), a = foe.craft.heading - hd;
+    /** 後ろを取っている敵。狙っていない敵なら、赤で知らせる */
+    const six = d.onSix, other = six && six !== d.focus ? six : null;
+    // 狙っている敵は、ほかの敵の印に隠れないよう、最後に描く
+    for (const x of [...d.foes.filter((v) => v !== d.focus && v.alive), d.focus]) {
+      const f = x.fighter, main = x === d.focus, z = (main ? 1 : 0.8) * u;
+      if (f.hidden || x.down) continue;
+      const p = plot(f.viewPos);
       g.save();
       g.translate(p.x, p.y);
-      g.rotate(a);
-      g.fillStyle = MARK;
+      g.rotate(f.craft.heading - hd);
+      g.fillStyle = main ? MARK : x === other ? WARN : MAIN;
       g.beginPath();
-      g.moveTo(0, -7 * u);
-      g.lineTo(5 * u, 5 * u);
-      g.lineTo(0, 2.5 * u);
-      g.lineTo(-5 * u, 5 * u);
+      g.moveTo(0, -7 * z);
+      g.lineTo(5 * z, 5 * z);
+      g.lineTo(0, 2.5 * z);
+      g.lineTo(-5 * z, 5 * z);
       g.fill();
       g.restore();
     }
+    if (many) this.others(d, s, cam, o, other);
 
     // --- 敵の枠 ---
     const dist = foe.viewPos.distanceTo(s.viewPos);
@@ -558,6 +572,9 @@ export class Hud {
       const off = this.tmp.sub(s.viewPos).angleTo(this.side.set(0, 0, -1).applyQuaternion(s.viewQuat));
       if (!l.behind && l.x > 0 && l.x < w && l.y > 0 && l.y < h) gun = { x: l.x, y: l.y, r: Math.max(7 * u, Math.tan(reach) * focal), on: off < reach && dist < me.sight.range };
     }
+    // 残り火は、狙っている敵とは別の、後ろの敵を捕捉していることがある
+    const rear = guide === 'rear' && me.missiles > 0 && me.lock > 0.04 ? { k: me.lock, tag: call } : undefined, apart = d.mark !== d.focus;
+    if (rear && apart) this.arrow(this.project(d.mark.fighter.viewPos, cam), '', WARN, u, 0.36, rear);
     if (foe.hidden) { /* 姿を消したボス: 枠も矢印も出さない */ }
     else if (seen && d.dying < 0) {
       const r = clamp((11 / dist) * focal, 15 * u, 120), c = locked ? WARN : MAIN, k = r * 0.42;
@@ -569,14 +586,21 @@ export class Hud {
       const hi = lerp(py - r, Math.min(py - r, gun ? gun.y - gun.r : 0), k2), lo = lerp(py + r, Math.max(py + r, gun ? gun.y + gun.r : 0), k2);
       this.text(label, px, lo + 14 * u, 17 * u, 'center', MAIN);
       this.bar(px - 26 * u, lo + 25 * u, 52 * u, 4 * u, foe.hp / foe.maxHp, foe.hp / foe.maxHp < 0.35 ? WARN : MAIN);
-      if (call) this.tag(call, px, hi - 17 * u, 17 * u, cue === 'ok' && locked ? WARN : MAIN);
+      if (this.pickT > 0) {
+        // 狙う敵が替わった: 四角が外から寄ってくる
+        const q = r * (1 + this.pickT ** 2 * 3);
+        g.globalAlpha = 1 - this.pickT * 0.6;
+        this.line([px - q, py - q, px + q, py - q, px + q, py - q, px + q, py + q, px + q, py + q, px - q, py + q, px - q, py + q, px - q, py - q], MARK, 2);
+        g.globalAlpha = 1;
+      }
+      if (call && !apart) this.tag(call, px, hi - 17 * u, 17 * u, cue === 'ok' && locked ? WARN : MAIN);
       if (state) this.tag(state, px, hi - (call ? 45 : 17) * u, 17 * u, chance ? MARK : MAIN);
       // 捕捉中のひし形が、枠へ寄っていく
       if (me.lock > 0.04 && me.lock < 1 && me.missiles > 0 && !gun?.on) {
         const q = r * (1 + (1 - me.lock) * 2.2);
         this.line([px, py - q, px + q, py, px + q, py, px, py + q, px, py + q, px - q, py, px - q, py, px, py - q], 'rgba(255,106,77,.9)', 1.6);
       }
-    } else if (d.dying < 0) this.arrow(p, label, chance ? MARK : MAIN, u, 0.36, guide === 'rear' && me.missiles > 0 && me.lock > 0.04 ? { k: me.lock, tag: call } : undefined);
+    } else if (d.dying < 0) this.arrow(p, label, chance || (many && this.pickT > 0) ? MARK : MAIN, u, 0.36, apart ? undefined : rear);
 
     if (gun) {
       const c = gun.on ? MARK : MAIN;
@@ -633,11 +657,11 @@ export class Hud {
       if (m.behind || m.x < 0 || m.x > w || m.y < 0 || m.y > h) this.arrow(m, '', WARN, u * 1.15, 0.29);
       else this.circle(m.x, m.y, 13 * u, WARN, 2.4);
     } else {
-      const back = this.tmp.subVectors(foe.viewPos, s.viewPos).normalize().dot(s.craft.fwd) < -0.5 && this.side.set(0, 0, -1).applyQuaternion(foe.viewQuat).dot(this.tmp) < -0.86;
+      const locking = d.live.some(({ fighter: f }) => f.lock > 0.35 && f.missiles > 0);
       if (me.hidden) this.tag('敵から見えていない', w / 2, top, 21 * u, MAIN);
       else if (foe.hidden) this.tag('敵が姿を消している', w / 2, top, 21 * u, WARN);
-      else if (back && dist < 1200 && d.dying < 0 && !d.def.target) this.tag('後ろを取られている', w / 2, top, 23 * u, WARN);
-      else if (foe.lock > 0.35 && foe.missiles > 0 && blink) this.tag('捕捉されている', w / 2, top, 23 * u, WARN);
+      else if (six) this.tag(other ? '別の敵が後ろにいる' : '後ろを取られている', w / 2, top, 23 * u, WARN);
+      else if (locking && blink) this.tag('捕捉されている', w / 2, top, 23 * u, WARN);
       else if (d.missiles.some((m) => m.side === 'player' && m.spec.guide === 'nose')) this.tag('機首で操る', w / 2, top, 21 * u, MAIN);
     }
 
@@ -652,6 +676,23 @@ export class Hud {
       g.stroke();
     }
   }
+  /** 狙っていない敵。画面の中では細い角、外では小さな矢印で、いる方向だけを示す */
+  private others(d: Duel, s: FlightSession, cam: PerspectiveCamera, o: View, six: Foe | null) {
+    const { u } = o, { w, h } = this, focal = h / 2 / Math.tan((cam.fov * Math.PI) / 360);
+    for (const x of d.foes) {
+      const f = x.fighter;
+      if (x === d.focus || !x.alive || f.hidden) continue;
+      const p = this.project(f.viewPos, cam), dist = f.viewPos.distanceTo(s.viewPos), c = x === six ? WARN : DIM;
+      if (p.behind || p.x < 20 || p.x > w - 20 || p.y < 30 || p.y > h - 30) {
+        this.arrow(p, '', c, u * (x === six ? 0.95 : 0.7), 0.3);
+        continue;
+      }
+      const r = clamp((10 / dist) * focal, 10 * u, 90), k = r * 0.5;
+      this.line([p.x - r, p.y + r - k, p.x - r, p.y + r, p.x - r, p.y + r, p.x - r + k, p.y + r, p.x + r, p.y - r + k, p.x + r, p.y - r, p.x + r, p.y - r, p.x + r - k, p.y - r], c, 1.4);
+      this.text(dist >= 1000 ? `${(dist / 1000).toFixed(1)} km` : `${Math.round(dist / 10) * 10} m`, p.x, p.y + r + 11 * u, 14 * u, 'center', c);
+    }
+  }
+
   /** 連戦で1機倒した */
   award() {
     this.glowT = 1.2;
@@ -699,7 +740,7 @@ export class Hud {
 
   /** ボスの耐久。スマホでは画面の上端いっぱいの細い帯、PC では方位の下 */
   private boss(d: Duel, o: View) {
-    const k = d.enemy.hp / d.enemy.maxHp, { u } = o;
+    const { fighter: b, def } = d.boss, k = b.hp / b.maxHp, { u } = o;
     if (o.small && o.touch) {
       const x = Math.max(6, this.left), W = this.w - x - Math.max(6, this.right);
       this.bar(x, 3, W, 5, k, WARN);
@@ -707,7 +748,7 @@ export class Hud {
     }
     const W = Math.min(520 * u, this.w * 0.4);
     this.bar(this.w / 2 - W / 2, 74 * u, W, 8 * u, k, WARN);
-    this.text(d.def.name, this.w / 2, 96 * u, 17 * u, 'center', MAIN);
+    this.text(def.name, this.w / 2, 96 * u, 17 * u, 'center', MAIN);
   }
 
   /** 大技の予告を出す間か。撃ち終わるか、避ける必要がなくなるまで */
@@ -733,7 +774,7 @@ export class Hud {
     if (now) this.text(`今、${right ? '右' : '左'}へ急旋回${key}`, w / 2, top + 52 * u, Math.min(25 * u, pw / (8 + key.length * 0.55)), 'center', MARK, 700);
     else this.text(hint, w / 2, top + 52 * u, Math.min(19 * u, (pw - 16) / hint.length), 'center', MAIN);
     // ボスのいる方向
-    const p = this.project(d.enemy.viewPos, this.cam!);
+    const p = this.project(f.foe.fighter.viewPos, this.cam!);
     if (p.behind || p.x < 0 || p.x > w || p.y < 0 || p.y > this.h) this.arrow(p, '', WARN, u * 1.15, 0.29);
   }
   private cam: PerspectiveCamera | null = null;

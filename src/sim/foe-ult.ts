@@ -2,6 +2,7 @@ import { Vector3 } from 'three';
 import { ENEMY_MISSILE } from '../data/missiles';
 import type { FoeUltSpec, MissileSpec, UltKind } from './arms';
 import type { Duel, DuelEvent } from './duel';
+import type { Foe } from './foe';
 import { HULL_GROW } from './fighter';
 import { HULLS, hullHit } from './hull';
 import { clamp, damp } from './noise';
@@ -48,7 +49,8 @@ export class FoeUlt implements UltState {
   /** 閃光砲の狙い。撃つ少し前に止まるので、横へ動いていれば外れる */
   readonly aim = new Vector3();
 
-  constructor(readonly specs: FoeUltSpec[]) {
+  /** foe は、この ULT を使う敵 */
+  constructor(readonly specs: FoeUltSpec[], readonly foe: Foe) {
     this.spec = specs[0];
     const s = specs.find((x) => x.kind === 'barrage');
     // 1発ずつは曲がりにくいので、急旋回でまとめて外せる
@@ -73,20 +75,20 @@ export class FoeUlt implements UltState {
 
   /** 突進が届くまでの見込み(秒) */
   eta(d: Duel) {
-    const c = d.enemy.craft, me = d.player.craft, to = a.subVectors(me.pos, c.pos), far = to.length();
+    const c = this.foe.fighter.craft, me = d.player.craft, to = a.subVectors(me.pos, c.pos), far = to.length();
     return far / Math.max(120, c.vel.dot(to) / far - me.vel.dot(to) / far);
   }
 
   /** 避けるときに曲がる向き(+1 = 右、-1 = 左)。後ろや横にいる敵へは、そちらへ曲がると早く外れる */
   dodge(d: Duel): 1 | -1 {
-    const c = d.player.craft, to = a.subVectors(d.enemy.craft.pos, c.pos).normalize(), h = c.heading;
+    const c = d.player.craft, to = a.subVectors(this.foe.fighter.craft.pos, c.pos).normalize(), h = c.heading;
     const side = to.x * Math.cos(h) + to.z * Math.sin(h) >= 0 ? 1 : -1;
     return to.dot(c.fwd) > 0.5 ? (side === 1 ? -1 : 1) : side;
   }
 
   /** いま使うと、見せ場になる間合いか */
   private fits(d: Duel) {
-    const foe = d.enemy.craft, to = a.subVectors(d.player.craft.pos, foe.pos), dist = to.length(), off = foe.fwd.angleTo(to), { kind, reach, time, charge } = this.spec;
+    const foe = this.foe.fighter.craft, to = a.subVectors(d.player.craft.pos, foe.pos), dist = to.length(), off = foe.fwd.angleTo(to), { kind, reach, time, charge } = this.spec;
     /** 相手が遠ざかる速さ */
     const away = d.player.craft.vel.dot(to) / (dist || 1);
     switch (kind as UltKind) {
@@ -100,7 +102,7 @@ export class FoeUlt implements UltState {
   }
 
   step(d: Duel, dt: number, out: DuelEvent[]) {
-    const foe = d.enemy;
+    const foe = this.foe.fighter;
     if (!foe.alive || !d.player.alive || d.outcome) {
       if (this.phase) this.stop(d, out, false);
       return;
@@ -111,27 +113,27 @@ export class FoeUlt implements UltState {
         this.angry = true;
         this.wait = 0;
         // 追い詰められたら、息切れからも立ち直る
-        d.pilot.recover();
+        this.foe.pilot.recover();
       }
       if (stunned || (this.wait -= dt * (foe.hp < foe.maxHp * RAGE.hp ? RAGE.rate : 1)) > 0) return;
-      const { mode } = d.pilot;
+      const { mode } = this.foe.pilot;
       if (mode === 'rest') return;
       this.late += dt;
       if (!this.fits(d)) {
         // なかなか合わなければ、まっすぐ狙いに行く。どこからでも効くものは、そのまま使う
         if (this.late < PATIENCE) return;
         if (this.spec.kind !== 'stealth' && this.spec.kind !== 'blink') {
-          d.pilot.commit(0.3);
+          this.foe.pilot.commit(0.3);
           return;
         }
       }
       this.phase = 'charge';
       this.t = this.late = 0;
       this.hit = false;
-      if (this.busy) d.pilot.commit(this.spec.charge + this.spec.time);
+      if (this.busy) this.foe.pilot.commit(this.spec.charge + this.spec.time);
       // 照準を、弾の先読みではなく、相手そのものに合わせる
       if (this.spec.kind === 'laser') foe.sight = { speed: 1e6, range: this.spec.reach, size: this.spec.size, grow: 0, spread: 0, bend: 0 };
-      out.push({ type: 'foeUlt', kind: this.spec.kind, phase: 'charge', hit: false, cut: false });
+      out.push({ type: 'foeUlt', foe: this.foe, kind: this.spec.kind, phase: 'charge', hit: false, cut: false });
       return;
     }
     // 大技の最中に動きを止められると、不発になる
@@ -146,7 +148,7 @@ export class FoeUlt implements UltState {
       this.t = 0;
       this.left = this.spec.time;
       this.uses = this.spec.count;
-      out.push({ type: 'foeUlt', kind: this.spec.kind, phase: 'start', hit: false, cut: false });
+      out.push({ type: 'foeUlt', foe: this.foe, kind: this.spec.kind, phase: 'start', hit: false, cut: false });
       this.begin(d, out);
     }
     if (this.phase === 'active') {
@@ -157,10 +159,10 @@ export class FoeUlt implements UltState {
   }
 
   private begin(d: Duel, out: DuelEvent[]) {
-    const foe = d.enemy, me = d.player;
+    const foe = this.foe.fighter, me = d.player;
     switch (this.spec.kind) {
       case 'laser':
-        this.beam = { from: new Vector3(), dir: this.aim.clone(), len: this.spec.reach, size: this.spec.size, hit: false };
+        this.beam = { from: new Vector3(), dir: this.aim.clone(), len: this.spec.reach, size: this.spec.size, hit: false, on: [] };
         this.tick = 0;
         break;
       case 'stealth':
@@ -179,15 +181,15 @@ export class FoeUlt implements UltState {
         foe.craft.place(to, h, 0, clamp(c.speed + 15, 230, 420));
         foe.sync();
         foe.lock = 0;
-        d.pilot.pounce(this.spec.extra);
-        out.push({ type: 'blink', side: 'enemy', from, to: foe.craft.pos.clone() });
+        this.foe.pilot.pounce(this.spec.extra);
+        out.push({ type: 'blink', side: 'enemy', foe: this.foe, from, to: foe.craft.pos.clone() });
         break;
       }
     }
   }
 
   private run(d: Duel, dt: number, out: DuelEvent[]) {
-    const foe = d.enemy, me = d.player, c = foe.craft, s = this.spec;
+    const foe = this.foe.fighter, me = d.player, c = foe.craft, s = this.spec;
     if (s.kind === 'laser') {
       const m = this.beam!;
       // 光は、敵の正面の狭い範囲で、ゆっくりとだけ追いかけてくる
@@ -220,7 +222,7 @@ export class FoeUlt implements UltState {
       while (this.uses > 0 && this.t >= ((s.count - this.uses) / s.count) * s.time) {
         const i = s.count - this.uses--, side = i % 2 ? 1 : -1, w = i * 2.4;
         a.copy(c.fwd).addScaledVector(c.right, side * (0.5 + 0.3 * Math.sin(w))).addScaledVector(c.up, 0.35 * Math.cos(w * 1.7) + 0.2);
-        d.launch('enemy', c.pos.clone().addScaledVector(c.right, side * 3), a, c.speed + 40, this.swarm!);
+        d.launch(foe, c.pos.clone().addScaledVector(c.right, side * 3), a, c.speed + 40, this.swarm!);
         out.push({ type: 'missile', side: 'enemy', small: true });
       }
     } else if (s.kind === 'bird' && this.uses > 0) {
@@ -228,7 +230,7 @@ export class FoeUlt implements UltState {
       if (!me.immune && me.grace <= 0 && hullHit(HULLS[me.body], b.subVectors(foe.prevPos, me.prevPos), move, me.craft.quat, s.size) >= 0) {
         this.hit = true;
         this.uses--;
-        out.push({ type: 'ram', side: 'enemy', pos: me.craft.pos.clone() });
+        out.push({ type: 'ram', side: 'enemy', foe: this.foe, pos: me.craft.pos.clone() });
         d.damage(me, s.power, c.pos, 'ult', out);
         // 突き抜けるときの接触で、もう一度傷つかないようにする
         me.grace = 1;
@@ -239,7 +241,7 @@ export class FoeUlt implements UltState {
 
   /** 突進。相手の行く先へ向かうが、急には曲がれない */
   fly(d: Duel, dt: number) {
-    const c = d.enemy.craft, me = d.player.craft, s = this.spec, to = a.subVectors(me.pos, c.pos), far = to.length();
+    const c = this.foe.fighter.craft, me = d.player.craft, s = this.spec, to = a.subVectors(me.pos, c.pos), far = to.length();
     const past = to.dot(c.fwd) < 0, closing = Math.max(220, c.speed - me.vel.dot(to) / (far || 1));
     to.addScaledVector(me.vel, Math.min(2.5, far / closing)).normalize();
     const angle = c.fwd.angleTo(to), turn = past ? 0 : Math.min(angle, s.extra * dt), fwd = b.copy(c.fwd);
@@ -256,7 +258,7 @@ export class FoeUlt implements UltState {
 
   /** cut: 途中で止められた */
   private stop(d: Duel, out: DuelEvent[], cut: boolean) {
-    const foe = d.enemy, { spec } = this, used = this.phase === 'active';
+    const foe = this.foe.fighter, { spec } = this, used = this.phase === 'active';
     this.phase = null;
     this.t = this.left = this.uses = 0;
     this.beam = null;
@@ -267,11 +269,11 @@ export class FoeUlt implements UltState {
       foe.craft.speed = Math.min(foe.craft.speed, 300);
       foe.craft.vel.copy(foe.craft.fwd).multiplyScalar(foe.craft.speed);
     }
-    d.pilot.commit(0);
+    this.foe.pilot.commit(0);
     this.wait = spec.gap;
     this.turn = (this.turn + 1) % this.specs.length;
-    out.push({ type: 'foeUlt', kind: spec.kind, phase: 'end', hit: this.hit, cut });
+    out.push({ type: 'foeUlt', foe: this.foe, kind: spec.kind, phase: 'end', hit: this.hit, cut });
     this.spec = this.specs[this.turn];
-    if (foe.alive && (used || cut) && spec.rest) d.pilot.tire(spec.rest);
+    if (foe.alive && (used || cut) && spec.rest) this.foe.pilot.tire(spec.rest);
   }
 }

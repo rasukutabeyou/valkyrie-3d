@@ -1,9 +1,11 @@
 import { Color, Vector3, type Object3D } from 'three';
 import type { Duel } from '../../sim/duel';
+import type { Fighter } from '../../sim/fighter';
 import { clamp } from '../../sim/noise';
 import { AIRFRAMES } from '../jet';
 import { tint } from './arms-fx';
 import { bolt } from './emp';
+import type { FoeView } from './fx';
 import { BALL, type Kit } from './ink';
 
 const DAZE = new Color(1, 0.78, 0.3);
@@ -20,30 +22,31 @@ export class StatusFx {
   constructor(private readonly kit: Kit) {}
 
   /** eye: カメラの位置。遠くの敵ほど大きく描く */
-  update(d: Duel, foe: Object3D, eye: Vector3, dt: number) {
+  update(d: Duel, foes: readonly FoeView[], eye: Vector3, dt: number) {
     this.time += dt;
-    const e = d.enemy;
-    if (!foe.visible || d.dying >= 0) return;
-    const s = clamp(foe.position.distanceTo(eye) / 260, 1, 4);
-    if (e.jam > 0.01) this.jammed(d, foe, s, e.jam / JAM_MAX, dt);
-    if (e.dazed > 0) this.dazed(foe, s, Math.min(1, e.dazed / 0.3));
+    for (const { foe, jet: { object: o } } of foes) {
+      if (!foe || !o.visible || foe.dying >= 0) continue;
+      const e = foe.fighter, s = clamp(o.position.distanceTo(eye) / 260, 1, 4);
+      if (e.jam > 0.01) this.jammed(d, e, o, s, e.jam / JAM_MAX, dt);
+      if (e.dazed > 0) this.dazed(o, s, Math.min(1, e.dazed / 0.3));
+    }
   }
 
   /** 機体の表面のどこか */
-  private spot(d: Duel, foe: Object3D, out: Vector3) {
-    const tip = AIRFRAMES[d.enemy.body].anchors.wingtipR.x, x = Math.random() * 2 - 1;
+  private spot(e: Fighter, foe: Object3D, out: Vector3) {
+    const tip = AIRFRAMES[e.body].anchors.wingtipR.x, x = Math.random() * 2 - 1;
     return out.set(x * tip, 0.4 + Math.random() * 0.8, (Math.random() * 2 - 1) * 7.5 * (1 - 0.6 * Math.abs(x)) + 1).applyMatrix4(foe.matrixWorld);
   }
 
-  private jammed(d: Duel, foe: Object3D, s: number, k: number, dt: number) {
-    const { sparks, flashes, lines } = this.kit, c = tint(d.player.gun.look.color), vel = d.enemy.craft.vel;
+  private jammed(d: Duel, e: Fighter, foe: Object3D, s: number, k: number, dt: number) {
+    const { sparks, flashes, lines } = this.kit, c = tint(d.player.gun.look.color), vel = e.craft.vel;
     this.emit += dt * (4 + 22 * k);
     for (; this.emit > 1; this.emit--) {
-      this.spot(d, foe, this.p);
+      this.spot(e, foe, this.p);
       flashes.add(this.p, vel, 0.5 * s, 2.4 * s, c, 0.2, 0.9);
       sparks.burst(this.p, vel, 2, 26 * s ** 0.5, c, { life: 0.4, width: 1.2 * s ** 0.5 });
       if (Math.random() < 0.3) {
-        bolt(lines, this.p, this.spot(d, foe, this.q), Math.random() * 40, 0.14 * s, c, 0.8, null, 7);
+        bolt(lines, this.p, this.spot(e, foe, this.q), Math.random() * 40, 0.14 * s, c, 0.8, null, 7);
       }
     }
   }

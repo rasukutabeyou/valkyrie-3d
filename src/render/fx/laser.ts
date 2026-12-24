@@ -75,6 +75,7 @@ export class LaserFx implements Fx {
 
   clear() {
     this.k = this.burn = 0;
+    this.burned = [];
     this.group.visible = false;
   }
 
@@ -117,7 +118,9 @@ export class LaserFx implements Fx {
     U.uThin.value = b ? 1 : 0.15 + 0.85 * this.k ** 2;
     this.burn = toward(this.burn, b?.hit ? 1 : 0, 9, dt);
     U.uPass.value = 1 - 0.72 * this.burn;
-    U.uStop.value = this.burn > 0 ? this.v.subVectors(g.foe.object.position, U.uFrom.value).dot(U.uDir.value) : 1e5;
+    // 何機にも当たっているときは、いちばん奥の敵より先を弱める
+    if (b?.hit) this.burned = foe ? [g.foe.object.position] : b.on.map((x) => (g.foes.find((v) => v.foe === x)?.jet ?? g.foe).object.position);
+    U.uStop.value = this.burn > 0 && this.burned.length ? Math.max(...this.burned.map((p) => this.v.subVectors(p, U.uFrom.value).dot(U.uDir.value))) : 1e5;
 
     const from = U.uFrom.value;
     // 奥へ並べた丸い光。帯だけでは平たく見えるので、柱に丸みを付ける
@@ -143,9 +146,12 @@ export class LaserFx implements Fx {
     this.emit += dt * 60;
     const steps = Math.min(4, Math.floor(this.emit));
     this.emit -= Math.floor(this.emit);
-    if (b.hit) this.melt(g, steps);
+    if (b.hit) this.burned.forEach((p, i) => this.melt(g, p, foe ? g.opp.craft.vel : b.on[i].fighter.craft.vel, steps));
     if (this.ground) this.splash(g, steps);
   }
+
+  /** 焼いている相手の場所 */
+  private burned: Vector3[] = [];
 
   /** カメラが光の柱の中にいるとき、薄くする割合 */
   private through(g: Stage) {
@@ -179,8 +185,8 @@ export class LaserFx implements Fx {
   }
 
   /** 敵に当たっている所: 白く焼ける光と、溶けて飛び散る火花 */
-  private melt(g: Stage, steps: number) {
-    const { kit, spec, color } = g, at = this.p.copy(g.foe.object.position).addScaledVector(this.u.uDir.value, -3), vel = g.opp.craft.vel;
+  private melt(g: Stage, p: Vector3, vel: Vector3, steps: number) {
+    const { kit, spec, color } = g, at = this.p.copy(p).addScaledVector(this.u.uDir.value, -3);
     if (g.side === 'enemy') {
       // 自機が焼かれている: 視界をふさがないよう、火花だけにする
       if (steps && Math.random() < 0.5) kit.sparks.burst(at, vel, 2, 60, EMBER, { life: 0.5, fall: 60, width: 1.2 });

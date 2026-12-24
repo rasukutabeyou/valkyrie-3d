@@ -4,7 +4,8 @@ import { DRILL } from '../data/opponents';
 import { AIM_LEVELS } from './aim';
 import type { MissileSpec, UltKind, UltSpec } from './arms';
 import type { Duel, DuelEvent } from './duel';
-import { HULL_GROW } from './fighter';
+import type { Foe } from './foe';
+import { HULL_GROW, type Fighter } from './fighter';
 import { HULLS, hullHit } from './hull';
 import { clamp, damp, lerp, smoothstep } from './noise';
 
@@ -27,8 +28,9 @@ export interface Beam {
   dir: Vector3;
   len: number;
   size: number;
-  /** 敵に当たっているか */
+  /** 相手に当たっているか。on は、当たっている敵(自機の光線だけ) */
   hit: boolean;
+  on: Foe[];
 }
 /** 麻痺網の広がる輪 */
 export interface Wave {
@@ -113,6 +115,8 @@ export class Ult implements UltState {
   private soar = 0;
   /** 敵から離れていて、次に触れたら一撃になる */
   apart = true;
+  /** この発動で、もう当たった敵(麻痺網と、神鳥が途中で貫いたもの) */
+  readonly struck = new Set<Foe>();
 
   constructor(readonly spec: UltSpec, public rate = 1) {
     this.swarm = {
@@ -176,6 +180,7 @@ export class Ult implements UltState {
       this.phase = 'charge';
       this.t = this.tick = 0;
       this.hit = false;
+      this.struck.clear();
       p.charge?.(this, d);
       if (this.spec.charge > 0) out.push({ type: 'ult', kind: this.spec.kind, phase: 'charge', hit: false });
       d.pilot.alarm(this.spec.kind);
@@ -205,7 +210,8 @@ export class Ult implements UltState {
     this.t = this.left = this.uses = 0;
     if (active) POWERS[this.spec.kind].end?.(this, d);
     me.hidden = me.immune = me.cold = this.flying = false;
-    me.power = me.rapid = me.craft.drift = d.enemy.pace = 1;
+    me.power = me.rapid = me.craft.drift = 1;
+    d.slowFoes(1);
     me.sight = me.gun;
     d.aim.over = null;
     this.beam = this.wave = null;
@@ -263,7 +269,7 @@ function jump(u: Ult, d: Duel, out: DuelEvent[]) {
   if (me.missile.guide !== 'rear') me.lock = 1;
   me.grace = 0.6;
   d.enemy.dazed = Math.max(d.enemy.dazed, u.spec.extra);
-  d.enemy.lock = 0;
+  for (const x of d.foes) x.fighter.lock = 0;
   d.shakeOff();
   d.aim.release();
   d.jumped = true;
@@ -271,7 +277,7 @@ function jump(u: Ult, d: Duel, out: DuelEvent[]) {
   u.hit = true;
   // 跳び終えて、損害も増えない改造なら、敵のひるみが解けたところで終える(何も起きない待ち時間を作らない)
   if (u.uses <= 0 && u.spec.power <= 1) u.left = Math.min(u.left, u.spec.extra);
-  out.push({ type: 'blink', side: 'player', from, to: c.pos.clone() });
+  out.push({ type: 'blink', side: 'player', foe: d.focus, from, to: c.pos.clone() });
 }
 
 const POWERS: Record<UltKind, Power> = {
@@ -281,15 +287,16 @@ const POWERS: Record<UltKind, Power> = {
       d.player.sight = { speed: 1e6, range: u.spec.reach, size: u.spec.size, grow: 0, spread: 0, bend: 1 };
     },
     start(u) {
-      u.beam = { from: new Vector3(), dir: new Vector3(0, 0, -1), len: u.spec.reach, size: u.spec.size, hit: false };
+      u.beam = { from: new Vector3(), dir: new Vector3(0, 0, -1), len: u.spec.reach, size: u.spec.size, hit: false, on: [] };
       u.tick = 0;
     },
     step(u, d, dt, out) {
-      const me = d.player, foe = d.enemy, m = u.beam!;
+      const me = d.player, m = u.beam!;
       d.aimed(m.dir);
       m.from.copy(me.craft.pos).addScaledVector(me.craft.fwd, 9);
       // 島に当たったところで止まる。細かく調べると重いので、ときどき測り直す
-      if ((u.tick -= dt) <= 0) {
+      const beat = (u.tick -= dt) <= 0;
+      if (beat) {
         u.tick = 0.05;
         m.len = u.spec.reach;
         for (let s = 60; s < u.spec.reach; s += 60) {
@@ -299,13 +306,15 @@ const POWERS: Record<UltKind, Power> = {
             break;
           }
         }
-        if (m.hit) out.push({ type: 'hit', pos: foe.craft.pos.clone(), by: 'ult' });
+        // 火花は、直前の1歩で当たっていた敵に出す
+        for (const x of m.on) out.push({ type: 'hit', pos: x.fighter.craft.pos.clone(), by: 'ult', foe: x });
       }
-      const rel = a.subVectors(m.from, foe.craft.pos);
-      m.hit = hullHit(HULLS[foe.body], rel, b.copy(m.dir).multiplyScalar(m.len), foe.craft.quat, m.size + HULL_GROW.enemy) >= 0;
-      if (m.hit) {
+      // 光は突き抜けるので、並んだ敵にまとめて当たる
+      m.on = d.live.filter(({ fighter: f }) => hullHit(HULLS[f.body], a.subVectors(m.from, f.craft.pos), b.copy(m.dir).multiplyScalar(m.len), f.craft.quat, m.size + HULL_GROW.enemy) >= 0);
+      m.hit = m.on.length > 0;
+      for (const x of m.on) {
         u.hit = true;
-        d.damage(foe, u.spec.power * dt, me.craft.pos, 'ult', out);
+        d.damage(x.fighter, u.spec.power * dt, me.craft.pos, 'ult', out);
       }
       // 通り道のミサイルも焼き落とす
       for (const x of d.missiles) {
@@ -322,7 +331,7 @@ const POWERS: Record<UltKind, Power> = {
       const me = d.player;
       me.hidden = me.immune = true;
       me.power = u.spec.power;
-      d.enemy.lock = 0;
+      for (const x of d.foes) x.fighter.lock = 0;
       d.shakeOff();
       u.hit = true;
     },
@@ -345,16 +354,24 @@ const POWERS: Record<UltKind, Power> = {
     },
     step(u, d, _dt, out) {
       const me = d.player, foe = d.enemy;
-      if (!u.apart || u.uses <= 0) return;
-      const move = a.subVectors(me.craft.pos, me.prevPos).sub(b.subVectors(foe.craft.pos, foe.prevPos));
-      if (hullHit(HULLS[foe.body], b.subVectors(me.prevPos, foe.prevPos), move, foe.craft.quat, u.spec.size) < 0) return;
-      u.hit = true;
+      const touch = (f: Fighter) => {
+        const move = a.subVectors(me.craft.pos, me.prevPos).sub(b.subVectors(f.craft.pos, f.prevPos));
+        return hullHit(HULLS[f.body], b.subVectors(me.prevPos, f.prevPos), move, f.craft.quat, u.spec.size) >= 0;
+      };
+      const ram = (x: Foe) => {
+        u.hit = true;
+        u.struck.add(x);
+        x.fighter.dazed = Math.max(x.fighter.dazed, RAM_DAZE);
+        out.push({ type: 'ram', side: 'player', foe: x, pos: x.fighter.craft.pos.clone() });
+        d.damage(x.fighter, u.spec.power, me.craft.pos, 'ult', out);
+      };
+      // 途中にいた敵も、1回ずつ貫く
+      if (d.foes.length > 1) for (const x of d.live) if (x !== d.focus && !u.struck.has(x) && touch(x.fighter)) ram(x);
+      if (!u.apart || u.uses <= 0 || !touch(foe)) return;
       u.uses--;
       u.apart = false;
       u.tick = 0.12;
-      foe.dazed = Math.max(foe.dazed, RAM_DAZE);
-      out.push({ type: 'ram', side: 'player', pos: foe.craft.pos.clone() });
-      d.damage(foe, u.spec.power, me.craft.pos, 'ult', out);
+      ram(d.focus);
       u.left = u.uses > 0 ? 2.6 + u.spec.time * 0.6 : 0.25;
       if (u.uses > 0) u.rise();
     },
@@ -376,19 +393,24 @@ const POWERS: Record<UltKind, Power> = {
       u.left = u.spec.reach / WAVE_SPEED + 0.05;
     },
     step(u, d, dt, out) {
-      const w = u.wave, foe = d.enemy;
+      const w = u.wave;
       if (w) {
         w.r += WAVE_SPEED * dt;
         for (const x of d.missiles) if (x.side === 'enemy' && x.pos.distanceTo(w.center) < w.r) d.shootDown(x, out);
-        if (!u.hit && foe.craft.pos.distanceTo(w.center) < Math.min(w.r, w.max)) {
+        for (const x of d.live) {
+          const foe = x.fighter;
+          if (u.struck.has(x) || foe.craft.pos.distanceTo(w.center) >= Math.min(w.r, w.max)) continue;
+          // 効き目が切れるのは、最初にしびれた敵に合わせる
+          if (!u.hit) u.left = u.spec.time;
           u.hit = true;
-          foe.shocked = u.left = u.spec.time;
+          u.struck.add(x);
+          foe.shocked = u.left;
           foe.lock = 0;
-          out.push({ type: 'shock' });
+          out.push({ type: 'shock', foe: x });
         }
         if (w.r >= w.max) u.wave = null;
       }
-      if (u.hit && u.spec.power > 0) d.damage(foe, u.spec.power * dt, d.player.craft.pos, 'ult', out);
+      if (u.spec.power > 0) for (const x of u.struck) d.damage(x.fighter, u.spec.power * dt, d.player.craft.pos, 'ult', out);
     },
   },
 
@@ -472,7 +494,7 @@ const POWERS: Record<UltKind, Power> = {
       // 当たっている火花は、まとめて間引いて出す
       if (mode !== 2 && u.tick <= 0) {
         u.tick = 0.09;
-        if (u.bits.some((x) => x.alive && x.fire)) out.push({ type: 'hit', pos: foe.craft.pos.clone(), by: 'ult' });
+        if (u.bits.some((x) => x.alive && x.fire)) out.push({ type: 'hit', pos: foe.craft.pos.clone(), by: 'ult', foe: d.focus });
       }
       if (n && u.bits.every((x) => !x.alive)) u.left = 0;
     },
@@ -493,10 +515,12 @@ const POWERS: Record<UltKind, Power> = {
   barrage: {
     step(u, d, _dt, out) {
       const c = d.player.craft, n = u.spec.count;
+      // 届く敵が何機もいれば、狙っている敵から順に振り分ける
+      const prey = d.foes.length > 1 ? d.live.filter((x) => x !== d.focus && !x.fighter.hidden && x.fighter.craft.pos.distanceTo(c.pos) < u.spec.reach) : [];
       while (u.uses > 0 && u.t >= ((n - u.uses) / n) * u.spec.time) {
         const i = n - u.uses--, side = i % 2 ? 1 : -1, w = i * 2.4;
         a.copy(c.fwd).addScaledVector(c.right, side * (0.45 + 0.3 * Math.sin(w))).addScaledVector(c.up, 0.35 * Math.cos(w * 1.7) + 0.15);
-        d.launch('player', c.pos.clone().addScaledVector(c.right, side * 2.6).addScaledVector(c.up, -0.6), a, c.speed + 40, u.swarm);
+        d.launch('player', c.pos.clone().addScaledVector(c.right, side * 2.6).addScaledVector(c.up, -0.6), a, c.speed + 40, u.swarm, (prey.length && i % (prey.length + 1) ? prey[(i % (prey.length + 1)) - 1] : d.focus).fighter);
         out.push({ type: 'missile', side: 'player', small: true });
       }
     },
@@ -525,7 +549,7 @@ const POWERS: Record<UltKind, Power> = {
   chrono: {
     step(u, d) {
       const k = clamp(Math.min(u.t / 0.25, u.left / 0.35), 0, 1);
-      d.enemy.pace = 1 - (1 - u.spec.extra) * k;
+      d.slowFoes(1 - (1 - u.spec.extra) * k);
       d.player.craft.drift = 1 - (1 - u.spec.extra) * 0.8 * k;
       u.hit = true;
     },

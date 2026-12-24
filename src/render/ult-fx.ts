@@ -14,7 +14,7 @@ import { ChronoFx } from './fx/chrono';
 import { DronesFx } from './fx/drones';
 import { EmpFx } from './fx/emp';
 import { FrenzyFx } from './fx/frenzy';
-import type { Fx, Stage } from './fx/fx';
+import type { FoeView, Fx, Stage } from './fx/fx';
 import { RING, type Kit } from './fx/ink';
 import { LaserFx } from './fx/laser';
 import { StealthFx } from './fx/stealth';
@@ -50,8 +50,8 @@ export class UltFx {
   /** 操縦席視点の合図。画面をごく薄く色づける(残り 0..1) */
   private pulse = 0;
 
-  /** jet は使う側、foe は相手の機体 */
-  constructor(private readonly side: Side, private readonly kit: Kit, private readonly arms: ArmsFx, private readonly jet: JetModel, private readonly foe: JetModel, private readonly camera: PerspectiveCamera, private readonly screen: Stage['screen']) {
+  /** jet は使う側、foe は相手の機体。敵は入れ替わるので、そのつど聞く。foes は、敵すべて */
+  constructor(private readonly side: Side, private readonly kit: Kit, private readonly arms: ArmsFx, private readonly jet: () => JetModel, private readonly foe: () => JetModel, private readonly foes: readonly FoeView[], private readonly camera: PerspectiveCamera, private readonly screen: Stage['screen']) {
     this.group.add(this.aura.mesh);
   }
 
@@ -64,18 +64,23 @@ export class UltFx {
     }
     this.acts = [];
     if (!s?.duel) return;
-    const d = s.duel, o = this.jet.object, { side } = this;
+    const d = s.duel, { side, jet, foe } = this;
     for (const spec of specs) {
       let fx = this.made.get(spec.kind);
       if (!fx) this.made.set(spec.kind, (fx = MAKE[spec.kind]()));
       if (fx.group) this.group.add(fx.group);
-      const none = idle(spec), body = (side === 'player' ? d.player : d.enemy).body;
+      const none = idle(spec), body = (side === 'player' ? d.player : d.boss.fighter).body;
       const g: Stage = {
-        kit: this.kit, arms: this.arms, s, d, side, spec, color: tint(spec.color), jet: this.jet, foe: this.foe, terrain: d.terrain, nose: AIRFRAMES[body].mounts.gun.at.clone().add(AHEAD), camera: this.camera, cockpit: false, lag: 0, screen: this.screen,
-        get me() { return side === 'player' ? d.player : d.enemy; },
+        kit: this.kit, arms: this.arms, s, d, side, spec, color: tint(spec.color), foes: this.foes, terrain: d.terrain, nose: AIRFRAMES[body].mounts.gun.at.clone().add(AHEAD), camera: this.camera, cockpit: false, lag: 0, screen: this.screen,
+        get jet() { return jet(); },
+        get foe() { return foe(); },
+        get me() { return side === 'player' ? d.player : d.boss.fighter; },
         get opp() { return side === 'player' ? d.enemy : d.player; },
         get u() { return side === 'player' ? d.ult : d.foeUlt?.spec === spec ? d.foeUlt : none; },
-        at: (x, y, z, out) => out.set(x, y, z).multiply(o.scale).applyQuaternion(o.quaternion).add(o.position),
+        at: (x, y, z, out) => {
+          const o = jet().object;
+          return out.set(x, y, z).multiply(o.scale).applyQuaternion(o.quaternion).add(o.position);
+        },
       };
       this.acts.push({ fx, g });
       fx.prepare?.(g, compile);
@@ -83,7 +88,7 @@ export class UltFx {
     compile(this.group);
   }
 
-  /** 連戦で、相手の機体が替わった */
+  /** 敵の機体が替わった */
   swap() {
     for (const { fx, g } of this.acts) fx.swap?.(g);
   }
@@ -112,7 +117,7 @@ export class UltFx {
 
   /** 溜め・開始・終了の合図。どの ULT でも、機体のまわりの短い光で分かる */
   private signal(g: Stage, phase: 'charge' | 'start' | 'end', hit: boolean) {
-    const { spec, color, kit, cockpit, nose } = g, o = this.jet.object, laser = spec.kind === 'laser';
+    const { spec, color, kit, cockpit, nose } = g, o = g.jet.object, laser = spec.kind === 'laser';
     // 操縦席からは、輪や玉が視界をふさぐので、光の筋と、ごく薄い色だけにする
     this.pulse = 1;
     const flash = (...a: Parameters<typeof kit.flashes.add>) => cockpit || kit.flashes.add(...a);
@@ -131,7 +136,7 @@ export class UltFx {
 
   update(dt: number, cockpit: boolean, lag: number) {
     if (!this.acts.length) return;
-    this.aura.update(dt, this.jet.object);
+    this.aura.update(dt, this.jet().object);
     this.pulse = Math.max(0, this.pulse - dt / 0.55);
     for (const { fx, g } of this.acts) {
       g.cockpit = cockpit;

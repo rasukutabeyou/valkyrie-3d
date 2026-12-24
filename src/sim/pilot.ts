@@ -9,8 +9,9 @@ import type { Terrain } from './terrain';
 /**
  * attack: 後ろへ回り込んで撃つ   peel: 攻めを切り上げて離れる
  * breakaway: 全速で離れ、向き直る間合いを作る   evade: ミサイルを避ける   rest: 息切れ
+ * stalk: 仲間が攻めている間、遠巻きに回って番を待つ
  */
-export type Mode = 'attack' | 'peel' | 'breakaway' | 'evade' | 'rest' | Trick;
+export type Mode = 'attack' | 'stalk' | 'peel' | 'breakaway' | 'evade' | 'rest' | Trick;
 
 /** 自分に向かってくるミサイル */
 export interface Incoming {
@@ -38,6 +39,9 @@ export class Pilot {
   pressing = false;
   /** ミサイルを撃とうと狙っているか */
   hunting = false;
+  /** 攻めてよいか、ミサイルを撃ってよいか。敵が2機以上のとき、Duel が番を回す */
+  free = true;
+  armed = true;
   private left = 0;
   private tired = 0;
   private gunThreat = 0;
@@ -78,7 +82,8 @@ export class Pilot {
     this.missileT = rand() < def.opening ? 1.4 + rand() * 0.9 : 7 + rand() * 4;
   }
 
-  think(me: Fighter, foe: Fighter, incoming: Incoming | null, terrain: Terrain, dt: number): ControlInput {
+  /** mates は、一緒に飛んでいる味方(自分も含む) */
+  think(me: Fighter, foe: Fighter, incoming: Incoming | null, terrain: Terrain, dt: number, mates: { fighter: Fighter }[] = []): ControlInput {
     const d = this.def, c = me.craft, f = foe.craft;
     this.t += dt;
     this.left -= dt;
@@ -126,9 +131,9 @@ export class Pilot {
     } else if (this.tired >= d.stamina && this.mode !== 'rest') {
       this.tired = 0;
       this.start('rest', d.rest);
-    } else if (this.threatened && (this.mode === 'attack' || this.mode === 'peel')) {
+    } else if (this.threatened && (this.mode === 'attack' || this.mode === 'peel' || this.mode === 'stalk')) {
       this.defend(c.speed, height, c.right, dist, closing);
-    } else if (this.left <= 0 && this.mode !== 'attack') {
+    } else if (this.left <= 0 && this.mode !== 'attack' && this.mode !== 'stalk') {
       if (this.threatened) this.defend(c.speed, height, c.right, dist, closing);
       // 撃たれる線から外れたら、反撃に出るか、離れて仕切り直すかを選ぶ
       else if (this.mode !== 'breakaway' && this.mode !== 'peel' && foeAta > 0.8 && this.rand() < d.reset) this.breakAway();
@@ -141,6 +146,9 @@ export class Pilot {
         this.start('peel', 2.4 + this.rand() * 1.2);
       } else if (this.stale > d.patience) this.breakAway();
     }
+    // 番が回ってくるまでは、攻めずに待つ
+    if (this.mode === 'attack' && !this.free && this.focus <= 0) this.start('stalk', 0);
+    else if (this.mode === 'stalk' && (this.free || this.focus > 0)) this.start('attack', 0);
 
     // --- 行動ごとの行き先と加減速 ---
     const input = neutralInput();
@@ -181,6 +189,18 @@ export class Pilot {
           input.brake = dist < 800 && closing > -60 && c.speed > 170;
         }
         break;
+      case 'stalk': {
+        // 相手を中心に、少し高いところを回る。近ければ離れ、遠ければ寄る
+        const side = this.seed % 2 ? 1 : -1, ring = 1250 + (this.seed % 5) * 90;
+        want.copy(to).setY(0).normalize();
+        this.v.set(-want.z * side, 0, want.x * side);
+        want.multiplyScalar(clamp((dist - ring) / 500, -1.2, 1.6)).add(this.v);
+        want.y = clamp((f.pos.y + 160 - c.pos.y) / 500, -0.4, 0.5);
+        input.boost = c.speed < 240 || (dist > 2300 && c.ab > d.saveAb);
+        input.brake = c.speed > 340 && dist < 1500;
+        limit = 0.75;
+        break;
+      }
       case 'peel':
         // 攻めを切り上げる: 上へ抜けながら、横へ離れる
         want.copy(this.flat).addScaledVector(this.v.copy(c.right).setY(0), this.side * 0.6);
@@ -255,6 +275,7 @@ export class Pilot {
       input.flare = true;
     }
     this.avoidFoe(want, c.pos, c.vel, f.pos, f.vel);
+    for (const { fighter: m } of mates) if (m !== me && m.alive) this.avoidFoe(want, c.pos, c.vel, m.craft.pos, m.craft.vel);
     this.avoidGround(want, c.pos, c.vel, height, terrain);
     this.steer(input, me, want, this.avoiding ? 1 : limit, dt);
     this.effort = Math.max(Math.abs(input.roll), Math.abs(input.pitch));
@@ -424,8 +445,9 @@ export class Pilot {
 
   private weapons(input: ControlInput, me: Fighter, foe: Fighter, dist: number, foeTurn: number, dt: number) {
     this.missileT -= dt;
-    this.hunting = foe.alive && this.mode === 'attack' && me.missiles > 0 && this.missileT < 0.8;
-    if (!foe.alive || this.mode === 'evade' || this.mode === 'rest') return;
+    this.hunting = foe.alive && this.mode === 'attack' && me.missiles > 0 && this.missileT < 0.8 && this.armed;
+    // 番を待っている間は、向き合っても撃たない
+    if (!foe.alive || this.mode === 'evade' || this.mode === 'rest' || !this.free) return;
     const d = this.def, c = me.craft;
     // 機銃は区切って撃つ。正面からは撃たない
     this.pauseT -= dt;
@@ -443,7 +465,7 @@ export class Pilot {
     this.lockHold = seeing ? this.lockHold + dt : 0;
     const flight = flightTime(me, foe);
     const steady = foeTurn < 1.1 || this.lockHold > 1.2;
-    if (this.missileT <= 0 && this.lockHold > d.react * 0.25 && steady && flight > 1.3 && flight < 3.8 && me.missiles > 0) {
+    if (this.missileT <= 0 && this.lockHold > d.react * 0.25 && steady && flight > 1.3 && flight < 3.8 && me.missiles > 0 && this.armed) {
       input.missile = true;
       this.missileT = d.missileGap * (0.8 + this.rand() * 0.5);
       this.lockHold = 0;

@@ -16,6 +16,8 @@ export interface ControlInput {
   flare: boolean;
   /** ULT。押した瞬間だけ */
   ult: boolean;
+  /** 狙う敵を切り替える。押した瞬間だけ */
+  next: boolean;
   /** マウスを動かした量(rad)。x: 右 y: 上。マウスで操縦していなければ null */
   look: { x: number; y: number } | null;
 }
@@ -47,7 +49,7 @@ const relative = (input: number, max: number, follow: number, sens: number) => {
   return track + extra * lerp(sens, 1, hard);
 };
 
-export const neutralInput = (): ControlInput => ({ pitch: 0, roll: 0, boost: false, brake: false, barrel: 0, gun: false, missile: false, flare: false, ult: false, look: null });
+export const neutralInput = (): ControlInput => ({ pitch: 0, roll: 0, boost: false, brake: false, barrel: 0, gun: false, missile: false, flare: false, ult: false, next: false, look: null });
 
 const GRAVITY = 20; // 速度と高度の交換が体感できるよう、実際より強め
 const BARREL_TIME = 0.62;

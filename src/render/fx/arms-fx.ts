@@ -4,6 +4,7 @@ import type { Fighter } from '../../sim/fighter';
 import { clamp, lerp, smoothstep } from '../../sim/noise';
 import { MissileMeshes } from '../effects';
 import { AIRFRAMES } from '../jet';
+import type { FoeView } from './fx';
 import { BALL, pale, STAR, type Kit } from './ink';
 
 const colors = new Map<number, Color>();
@@ -74,7 +75,7 @@ export class ArmsFx {
   private time = 0;
   private shots = 0;
   /** 発射炎の強さ。撃った瞬間に 1 になる */
-  private readonly kick = { player: 0, enemy: 0 };
+  private kick = new WeakMap<Fighter, number>();
   private readonly v = new Vector3();
   private readonly p = new Vector3();
   private readonly c = new Color();
@@ -87,22 +88,23 @@ export class ArmsFx {
       l.n = 0;
     }
     this.blaze = null;
-    this.shots = this.kick.player = this.kick.enemy = 0;
+    this.shots = 0;
+    this.kick = new WeakMap();
     this.missiles.begin();
     this.missiles.end();
   }
 
   /** lag: 描いている時刻が、計算の時刻より遅れている秒数。弾とミサイルを、機体の補間した位置にそろえる */
-  update(d: Duel, jet: Object3D, foe: Object3D, eye: Vector3, lag: number, cockpit: boolean, dt: number) {
+  update(d: Duel, jet: Object3D, foes: readonly FoeView[], eye: Vector3, lag: number, cockpit: boolean, dt: number) {
     this.eye.copy(eye);
     this.time += dt;
     this.bullets(d, lag);
     // 操縦席からは、発射炎が照準をふさぐので小さくする
     this.flash(d, d.player, jet, cockpit ? 0.3 : 1, dt);
-    this.flash(d, d.enemy, foe, 1, dt);
+    for (const { foe, jet: j } of foes) if (foe) this.flash(d, foe.fighter, j.object, 1, dt);
     this.missiles.begin();
     for (const m of d.missiles) {
-      this.missile(m, lag * d.of(m.side).pace, m.spec === d.ult.swarm || m.spec === d.foeUlt?.swarm);
+      this.missile(m, lag * d.paceOf(m.side), m.spec === d.ult.swarm || d.foes.some((x) => x.ult?.swarm === m.spec));
       if (m.spec.guide === 'nose' && m.side === 'player' && m.chase) this.rein(m, jet, d.player);
     }
     this.missiles.end();
@@ -111,7 +113,7 @@ export class ArmsFx {
 
   private bullets(d: Duel, lag: number) {
     for (const b of d.bullets) {
-      const L = b.gun.look, late = lag * d.of(b.side).pace, speed = b.vel.length();
+      const L = b.gun.look, late = lag * d.paceOf(b.side), speed = b.vel.length();
       // 尾は、砲口より後ろへは伸ばさない
       const len = Math.min(L.length, b.flown - b.gun.speed * late);
       if (len < 1) continue;
@@ -139,9 +141,9 @@ export class ArmsFx {
 
   private flash(d: Duel, f: Fighter, obj: Object3D, big: number, dt: number) {
     const mine = f.side === 'player', L = f.gun.look;
-    if (mine ? d.shots !== this.shots : f.firing) this.kick[f.side] = 1;
+    const kick = Math.max(0, ((mine ? d.shots !== this.shots : f.firing) ? 1 : this.kick.get(f) ?? 0) - dt / 0.09);
     if (mine) this.shots = d.shots;
-    const kick = (this.kick[f.side] = Math.max(0, this.kick[f.side] - dt / 0.09));
+    this.kick.set(f, kick);
     // 連射中は消えきらないようにして、ちらつきを抑える
     const k = f.firing && f.gun.rate > 3 ? 0.5 + 0.5 * kick : kick;
     if (k < 0.02 || !f.alive || !obj.visible) return;

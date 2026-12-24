@@ -1,5 +1,5 @@
 import type { App } from '../app/app';
-import { save } from '../data/save';
+import { duelKey, save } from '../data/save';
 import { OPPONENTS } from '../data/opponents';
 import { STAGES } from '../data/stages';
 import { fmt, fmtTime, h, panelScreen } from '../ui/dom';
@@ -12,9 +12,10 @@ export class RecordsScreen extends ExtrasBase {
     this.el = panelScreen(app, 'extras/records', {
       body: [
         h('h2', { text: '空中戦' }),
-        h('div', { class: 'cards' }, ...OPPONENTS.map((o) => {
-          const r = save.data.duels[o.id];
-          return h('div', { class: 'card item record' }, h('div', {}, h('b', { text: `${o.name}(${o.rank})` }),
+        // 2機以上は、戦ったことのあるものだけを並べる
+        h('div', { class: 'cards' }, ...OPPONENTS.flatMap((o) => [1, 2, 3].map((n) => ({ o, n }))).filter(({ o, n }) => n === 1 || save.data.duels[duelKey(o.id, n)]).map(({ o, n }) => {
+          const r = save.data.duels[duelKey(o.id, n)];
+          return h('div', { class: 'card item record' }, h('div', {}, h('b', { text: n > 1 ? `${o.name} ×${n}` : `${o.name}(${o.rank})` }),
             h('span', { text: r ? `${r.wins}勝 ${r.losses}敗` : 'まだ戦っていません' })),
           h('em', { class: 'num', text: r?.bestTime ? fmtTime(r.bestTime) : '—' }));
         })),

@@ -152,6 +152,8 @@ export function touchControls(input: Input, ult: UltName | null) {
     key.flare.state(!me.flares ? 'off' : shot && shot.time < DODGE.from ? 'hot' : '');
     key.roll.el.classList.toggle('left', input.touch.x < 0);
     key.focus.state(seen ? '' : 'call');
+    // 短く押すと、狙う敵が替わる(Input が見分ける)
+    key.focus.text(duel.foes.length > 1 && duel.live.length > 1 ? '切替' : '注視');
     key.ult.state(u.state === 'ready' ? 'hot' : u.state);
     key.ult.level(round(u.k));
     key.ult.tint(u.state === 'wait' ? LINE : MARK);

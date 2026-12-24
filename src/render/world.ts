@@ -6,6 +6,7 @@ import type { StageDef } from '../data/stages';
 import { clamp, damp, lerp, noise2, smoothstep } from '../sim/noise';
 import { CAT_END, CAT_START, CAT_X, DECK_Y, GEAR_H, type FlightSession } from '../sim/session';
 import type { Duel, DuelEvent } from '../sim/duel';
+import type { Foe } from '../sim/foe';
 import { Gauntlet } from '../sim/gauntlet';
 import { Terrain } from '../sim/terrain';
 import { atmo, setAtmosphere } from './atmosphere';
@@ -32,13 +33,33 @@ const SPARK = new Color(1, 0.72, 0.3);
 const HAZE = new Color(0.62, 0.62, 0.64);
 const SHOW_SMOKE = [new Color(1, 1, 1), new Color(1, 0.2, 0.16), new Color(0.16, 0.4, 1)];
 
+/** 敵1機ぶんの絵。機体と、翼端の雲 */
+class FoeRig {
+  readonly jet = new JetModel('full');
+  readonly ribbons = [new Ribbon(0.26), new Ribbon(0.26)];
+  /** いま受け持っている敵 */
+  foe: Foe | null = null;
+  /** いま付けている装備の持ち主 */
+  id = '';
+  /** 神鳥に貫かれて、描かずにおく残り秒数 */
+  pierced = 0;
+
+  constructor() {
+    this.jet.object.visible = false;
+    // 遠くでも形が分かるよう、敵機は少し大きく見せる
+    this.jet.object.scale.setScalar(1.3);
+    this.jet.setGear(0);
+  }
+  clear() {
+    for (const r of this.ribbons) r.clear();
+  }
+}
+
 /** 屋外のシーン一式。ステージの差し替え、機体と空母、カメラを受け持つ */
 export class World {
   readonly scene = new Scene();
   readonly camera = new PerspectiveCamera(62, 1, 1, 40000);
   readonly jet = new JetModel('full');
-  /** 空中戦の相手 */
-  readonly foe = new JetModel('full');
   readonly carrier = new CarrierModel();
   stage: StageDef | null = null;
   terrain: Terrain | null = null;
@@ -64,15 +85,15 @@ export class World {
   private readonly islands = new Islands();
   private readonly particles = new Particles();
   private readonly ribbons = [new Ribbon(), new Ribbon()];
-  private readonly foeRibbons = [new Ribbon(0.26), new Ribbon(0.26)];
+  /** 敵機。同時に出る数だけ増やし、使い回す */
+  private readonly foes: FoeRig[] = [];
+  private duel: Duel | null = null;
   private readonly kit = new Kit(this.particles);
   private readonly arms = new ArmsFx(this.kit);
   private readonly status = new StatusFx(this.kit);
-  private readonly ult = new UltFx('player', this.kit, this.arms, this.jet, this.foe, this.camera, this.screen);
+  private readonly ult = new UltFx('player', this.kit, this.arms, () => this.jet, () => this.foe, this.foes, this.camera, this.screen);
   /** ボスの ULT。画面全体の色は変えない */
-  private readonly foeUlt = new UltFx('enemy', this.kit, this.arms, this.foe, this.jet, this.camera, { veil: new Color(), amount: 0, mono: 0 });
-  /** いま foe に付けている装備の持ち主 */
-  private foeId = '';
+  private readonly foeUlt = new UltFx('enemy', this.kit, this.arms, () => this.rigOf(this.duel?.boss).jet, () => this.jet, this.foes, this.camera, { veil: new Color(), amount: 0, mono: 0 });
   private readonly streaks = new AirStreaks();
   private readonly cone = new VaporCone();
   private readonly rig = new ChaseRig();
@@ -98,18 +119,36 @@ export class World {
     this.sun.shadow.normalBias = 0.06;
     this.sun.shadow.bias = -0.0002;
     this.ocean = new Ocean(QUALITY[quality].detail);
-    this.scene.add(this.sky, this.ocean.mesh, this.sun, this.sun.target, this.hemi, this.carrier.object, this.jet.object, this.islands.group, this.particles.mesh, this.streaks.mesh, this.cone.mesh, this.clouds.composite, this.foe.object, this.kit.group, this.arms.missiles.mesh, this.ult.group, this.foeUlt.group);
-    for (const r of [...this.ribbons, ...this.foeRibbons]) this.scene.add(r.mesh);
-    this.foe.object.visible = false;
-    // 遠くでも形が分かるよう、敵機は少し大きく見せる
-    this.foe.object.scale.setScalar(1.3);
-    this.foe.setGear(0);
+    this.scene.add(this.sky, this.ocean.mesh, this.sun, this.sun.target, this.hemi, this.carrier.object, this.jet.object, this.islands.group, this.particles.mesh, this.streaks.mesh, this.cone.mesh, this.clouds.composite, this.kit.group, this.arms.missiles.mesh, this.ult.group, this.foeUlt.group);
+    for (const r of this.ribbons) this.scene.add(r.mesh);
+    this.crew(1);
     this.carrier.object.traverse((o) => { if (o instanceof Mesh) o.layers.enable(OCCLUDER_LAYER); });
-    // 半透明の部品(風防など)は雲を重ねたあとに描く
-    this.scene.traverse((o) => {
+    this.sortGlass(this.scene);
+    this.setQuality(quality);
+  }
+
+  /** 半透明の部品(風防など)は、雲を重ねたあとに描く */
+  private sortGlass(root: Object3D) {
+    root.traverse((o) => {
       if (o instanceof Mesh && (o.material as Material).transparent && o.renderOrder === 0) o.renderOrder = 9;
     });
-    this.setQuality(quality);
+  }
+
+  /** 敵機の絵を、n 機ぶん用意する */
+  private crew(n: number) {
+    while (this.foes.length < n) {
+      const r = new FoeRig();
+      this.sortGlass(r.jet.object);
+      this.scene.add(r.jet.object, ...r.ribbons.map((x) => x.mesh));
+      this.foes.push(r);
+    }
+  }
+  private rigOf(x?: Foe) {
+    return this.foes.find((r) => r.foe === x) ?? this.foes[0];
+  }
+  /** いま狙っている敵の機体 */
+  get foe() {
+    return this.rigOf(this.duel?.focus).jet;
   }
 
   setQuality(q: Quality) {
@@ -156,7 +195,7 @@ export class World {
 
   resetEffects() {
     this.particles.clear();
-    for (const r of [...this.ribbons, ...this.foeRibbons]) r.clear();
+    for (const r of [...this.ribbons, ...this.foes]) r.clear();
     this.streaks.mesh.visible = this.cone.mesh.visible = false;
     this.smokeN = 0;
     this.kit.clear();
@@ -176,9 +215,15 @@ export class World {
       this.gates = new GateRings(s.course);
       this.scene.add(this.gates.mesh);
     }
-    this.foe.object.visible = false;
     this.focusFoe = false;
-    if (s?.duel) this.dress(s.duel.def);
+    this.duel = s?.duel ?? null;
+    const foes = this.duel?.foes ?? [];
+    this.crew(foes.length);
+    this.foes.forEach((r, i) => {
+      r.jet.object.visible = false;
+      r.foe = foes[i] ?? null;
+      if (r.foe) this.dress(r, r.foe.def);
+    });
     if (!s) this.jet.setState({ speed: 0, firing: false, heat: 0, missiles: null });
     this.jet.object.visible = true;
     this.view = 'chase';
@@ -191,21 +236,23 @@ export class World {
   }
 
   /** 敵機の形と塗装を、相手に合わせる */
-  private dress(o: OpponentDef) {
+  private dress(r: FoeRig, o: OpponentDef) {
+    if (r.id === o.id) return;
     this.foeUlt.clear();
-    this.foe.setLoadout(o.loadout);
-    this.foeId = o.id;
+    r.jet.setLoadout(o.loadout);
+    r.id = o.id;
   }
 
   /** 連戦に出てくる相手すべての形、塗装、ULT を、出撃前に一度ずつ描いておく */
   rehearseCast(s: FlightSession) {
+    const r = this.foes[0];
     for (const o of Gauntlet.cast) {
-      this.dress(o);
-      this.foeUlt.setup(s, o.ults ?? [], (x) => { this.warm(x); if (x === this.foe.object) this.rehearse(); });
+      this.dress(r, o);
+      this.foeUlt.setup(s, o.ults ?? [], (x) => { this.warm(x); if (x === r.jet.object) this.rehearse(); });
       this.rehearse();
     }
     this.foeUlt.setup(null, [], () => {});
-    this.dress(s.duel!.def);
+    this.dress(r, s.duel!.def);
   }
 
   /** 材質を先に組み立てる。初めて画面に出た瞬間に、動きが止まるのを防ぐ */
@@ -383,18 +430,11 @@ export class World {
     const d = s.duel!;
     switch (e.type) {
       case 'spawn':
-        // 連戦では、次の敵が遠くに現れたところで、姿を替える
-        if (d.def.id !== this.foeId) {
-          this.dress(d.def);
-          this.ult.swap();
-        }
-        this.foeUlt.setup(s, d.def.ults ?? [], () => {});
-        for (const r of this.foeRibbons) r.clear();
-        this.pierced = 0;
+        this.enlist(e.foe, s);
         break;
       case 'hit':
         this.hit.color = e.by === 'ult' ? tint(d.ult.spec.color) : this.arms.blaze ?? tint(d.player.gun.look.color);
-        this.hit.vel.copy(d.enemy.craft.vel);
+        this.hit.vel.copy(e.foe.fighter.craft.vel);
         break;
       case 'boom':
         this.boom = this.arms.boomSize(e.pos) ?? (d.ult.bits.length ? 0.65 : 1);
@@ -408,7 +448,7 @@ export class World {
       case 'dying':
       case 'down': {
         // とどめの光。爆発の煙(blast)は、このあとに呼ばれる
-        const end = e.type === 'down', at = end ? e.pos : d.enemy.viewPos, vel = end ? null : d.enemy.craft.vel, c = e.by === 'ult' ? tint(d.ult.spec.color) : SPARK;
+        const end = e.type === 'down', at = end ? e.pos : e.foe.fighter.viewPos, vel = end ? null : e.foe.fighter.craft.vel, c = e.by === 'ult' ? tint(d.ult.spec.color) : SPARK;
         this.kit.flashes.add(at, vel, 8, end ? 52 : 26, c, end ? 0.5 : 0.35, 0.9);
         this.kit.flashes.add(at, vel, 10, end ? 110 : 60, c, end ? 0.8 : 0.5, 0.8, RING);
         this.kit.sparks.burst(at, vel, end ? 46 : 22, end ? 190 : 130, c, { life: end ? 1.5 : 0.8, fall: 60, width: 2 });
@@ -417,11 +457,11 @@ export class World {
       case 'ram':
         if (e.side === 'enemy') break;
         // 当たる半径が広いほど、手前で当たるので、すれ違うまでに時間がかかる
-        this.pierced = (d.ult.spec.size + 36) / 480;
+        this.rigOf(e.foe).pierced = (d.ult.spec.size + 36) / 480;
         break;
       case 'blink':
         if (e.side === 'enemy') {
-          for (const r of this.foeRibbons) r.clear();
+          this.rigOf(e.foe).clear();
           break;
         }
         // 跳んだ先へ、カメラも一緒に移す。翼端の雲は、前の場所とつながらないよう切る
@@ -432,43 +472,40 @@ export class World {
     this.ult.on(e);
     this.foeUlt.on(e);
   }
+  /** 現れた敵に、機体の絵を割り当てる。連戦では、遠くに現れたところで姿を替える */
+  private enlist(x: Foe, s: FlightSession) {
+    let r = this.foes.find((v) => v.foe === x) ?? this.foes.find((v) => !v.foe || v.foe.down || !this.duel!.foes.includes(v.foe));
+    if (!r) {
+      this.crew(this.foes.length + 1);
+      r = this.foes[this.foes.length - 1];
+    }
+    r.foe = x;
+    r.pierced = 0;
+    r.clear();
+    if (r.id !== x.def.id) {
+      this.dress(r, x.def);
+      this.ult.swap();
+    }
+    if (x === this.duel!.boss) this.foeUlt.setup(s, x.def.ults ?? [], () => {});
+  }
   /** 次に出す火花の色と、当たった相手の速さ。次の爆発の大きさ */
   private readonly hit = { color: SPARK, vel: new Vector3() };
   private boom = 1;
-  /** 神鳥が貫いた敵機を、描かずにおく残り秒数 */
-  private pierced = 0;
 
   /** 敵機、弾、ミサイル、フレア、煙を、戦闘の状態に合わせる */
   syncDuel(d: Duel, dt: number) {
-    const e = d.enemy, c = e.craft, obj = this.foe.object;
-    // カメラが敵機の中を通り抜ける一瞬は描かない(画面が機体の色で埋まってしまう)
-    this.pierced -= dt;
-    obj.visible = d.active && !d.down && this.pierced <= 0 && e.viewPos.distanceTo(this.camera.position) > 14;
     this.foeEmit += dt * 60;
     const steps = Math.min(4, Math.floor(this.foeEmit));
     this.foeEmit -= Math.floor(this.foeEmit);
-
-    if (obj.visible) {
-      obj.position.copy(e.viewPos);
-      obj.quaternion.copy(e.viewQuat);
-      this.foe.setBurner(c.boosting && d.dying < 0 ? 1.3 : 0);
-      this.foe.setControls(c.surf.pitch, c.surf.roll, c.surf.brake);
-      this.foe.setState({ speed: c.speed, firing: e.firing, heat: e.glow, missiles: e.missiles });
-      this.foe.update(dt);
-      obj.updateMatrixWorld();
-      const vapor = d.dying < 0 ? smoothstep(4, 7, c.g) * 0.55 : 0;
-      this.foeRibbons[0].update(this.v.copy(this.foe.anchors.wingtipL).applyMatrix4(obj.matrixWorld), vapor, this.camera.position);
-      this.foeRibbons[1].update(this.v.copy(this.foe.anchors.wingtipR).applyMatrix4(obj.matrixWorld), vapor, this.camera.position);
-      this.damageSmoke(e.viewPos, c.fwd, d.dying >= 0 ? 0 : e.hp / e.maxHp, steps, d.dying >= 0);
-    } else for (const r of this.foeRibbons) r.mesh.visible = false;
+    for (const r of this.foes) this.syncFoe(r, d, steps, dt);
     if (d.player.alive) this.damageSmoke(d.player.craft.pos, d.player.craft.fwd, d.player.hp / d.player.maxHp, steps, false);
 
     this.kit.begin();
     // 計算は一定の間隔で進むので、描く時刻とは少しずれる。そのぶんを戻さないと、弾が細かく震えて見える
     const me = d.player.craft, lag = Math.min(1 / 60, me.pos.distanceTo(this.jet.object.position) / Math.max(1, me.speed));
     const cockpit = this.view === 'cockpit';
-    this.arms.update(d, this.jet.object, obj, this.camera.position, lag, cockpit, dt);
-    this.status.update(d, obj, this.camera.position, dt);
+    this.arms.update(d, this.jet.object, this.foes, this.camera.position, lag, cockpit, dt);
+    this.status.update(d, this.foes, this.camera.position, dt);
     this.ult.update(dt, cockpit, lag);
     this.foeUlt.update(dt, false, lag);
     for (const f of d.flares) {
@@ -480,6 +517,29 @@ export class World {
     this.kit.end(dt);
   }
   private foeEmit = 0;
+
+  private syncFoe(r: FoeRig, d: Duel, steps: number, dt: number) {
+    const x = r.foe, obj = r.jet.object;
+    r.pierced -= dt;
+    // カメラが敵機の中を通り抜ける一瞬は描かない(画面が機体の色で埋まってしまう)
+    obj.visible = !!x && d.active && !x.down && r.pierced <= 0 && x.fighter.viewPos.distanceTo(this.camera.position) > 14;
+    if (!x || !obj.visible) {
+      for (const b of r.ribbons) b.mesh.visible = false;
+      return;
+    }
+    const e = x.fighter, c = e.craft, falling = x.dying >= 0;
+    obj.position.copy(e.viewPos);
+    obj.quaternion.copy(e.viewQuat);
+    r.jet.setBurner(c.boosting && !falling ? 1.3 : 0);
+    r.jet.setControls(c.surf.pitch, c.surf.roll, c.surf.brake);
+    r.jet.setState({ speed: c.speed, firing: e.firing, heat: e.glow, missiles: e.missiles });
+    r.jet.update(dt);
+    obj.updateMatrixWorld();
+    const vapor = falling ? 0 : smoothstep(4, 7, c.g) * 0.55, { wingtipL, wingtipR } = r.jet.anchors;
+    r.ribbons[0].update(this.v.copy(wingtipL).applyMatrix4(obj.matrixWorld), vapor, this.camera.position);
+    r.ribbons[1].update(this.v.copy(wingtipR).applyMatrix4(obj.matrixWorld), vapor, this.camera.position);
+    this.damageSmoke(e.viewPos, c.fwd, falling ? 0 : e.hp / e.maxHp, steps, falling);
+  }
 
   /** 傷ついた機体が引く煙。残りが少ないほど黒く、最後は火が混じる */
   private damageSmoke(p: Vector3, fwd: Vector3, hp: number, steps: number, burning: boolean) {

@@ -1,5 +1,6 @@
 import type { FoeUltSpec, GunSpec, MissileSpec } from '../sim/arms';
 import { FOE_ULTS } from './foe-ults';
+import { ENEMY_GUN } from './guns';
 import type { Loadout } from './parts';
 
 /** 防御の手。値は選ばれやすさ */
@@ -178,5 +179,12 @@ export const BOSSES: OpponentDef[] = [
 
 /** 戦闘準備で選べる相手。先頭は練習用の的 */
 export const CHOICES: OpponentDef[] = [TARGET, ...OPPONENTS];
+
+/** 同じ相手を n 機にする。1機のときと同じ強さのままだと手に負えないので、数が増えるほど、1機ずつの耐久と機銃を弱める */
+const THIN = [{ hp: 1, gun: 1 }, { hp: 1, gun: 1 }, { hp: 0.7, gun: 0.65 }, { hp: 0.55, gun: 0.5 }];
+export const squad = (o: OpponentDef, n: number): OpponentDef[] => {
+  const k = THIN[Math.min(n, THIN.length - 1)], one = n < 2 ? o : { ...o, hp: Math.round(o.hp * k.hp), gun: { ...o.gun, damage: (o.gun?.damage ?? ENEMY_GUN.damage) * k.gun } };
+  return Array.from({ length: n }, () => one);
+};
 
 export const opponentById = (id: string): OpponentDef => CHOICES.find((o) => o.id === id) ?? OPPONENTS[0];
