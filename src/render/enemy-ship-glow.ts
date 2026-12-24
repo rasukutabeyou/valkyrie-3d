@@ -5,9 +5,9 @@ import { rigHead, type ShipUniforms } from './enemy-ship-paint';
 
 /** 船の灯り。細い光の帯と丸い光を、にじみごと1回の描画で出す(bloom の無い画質でも、光って見えるように) */
 export function glowMesh(lamps: Lamp[], u: ShipUniforms) {
-  const col = new Color(), rows = lamps.map(({ a, b, w, halo, color, k, mode, bone, part }) => {
+  const col = new Color(), rows = lamps.map(({ a, b, w, halo, color, k, mode, bone, part, reach }) => {
     col.set(color).multiplyScalar(k);
-    return [a.x, a.y, a.z, w, b.x, b.y, b.z, halo, col.r, col.g, col.b, mode, bone, part];
+    return [a.x, a.y, a.z, w, b.x, b.y, b.z, halo, col.r, col.g, col.b, mode, bone, part, reach];
   });
   const g = new InstancedBufferGeometry(), q = new PlaneGeometry(2, 2);
   g.index = q.index;
@@ -16,12 +16,12 @@ export function glowMesh(lamps: Lamp[], u: ShipUniforms) {
   put('aA', 4, 0);
   put('aB', 4, 4);
   put('aCol', 4, 8);
-  put('aBone', 2, 12);
+  put('aBone', 3, 12);
   g.instanceCount = rows.length;
   const m = new Mesh(g, inkMaterial({
     uniforms: { ...u, uPx },
     vertexShader: /* glsl */ `
-      attribute vec4 aA, aB, aCol; attribute vec2 aBone; ${rigHead(u.uBone.value.length)}
+      attribute vec4 aA, aB, aCol; attribute vec3 aBone; ${rigHead(u.uBone.value.length)}
       uniform float uPx, uOpen, uNight, uBeat; varying vec3 vCol; varying vec4 vQ; varying float vK;
       void main() {
         mat4 M = modelMatrix * uBone[int(aBone.x + 0.5)];
@@ -41,6 +41,7 @@ export function glowMesh(lamps: Lamp[], u: ShipUniforms) {
         if (mode > 2.5) k *= pow(0.5 + 0.5 * uBeat, 3.0);
         else if (mode > 1.5) k *= uOpen * (0.88 + 0.12 * uBeat);
         else if (mode > 0.5) k *= 1.0 - uOpen;
+        k *= smoothstep(aBone.z * 1.5, aBone.z * 0.5, d);
         // 灯りのすぐそばを通っても、画面が光で埋まらないようにする
         vK = k * mix(0.8, 1.0, uNight) * mix(1.0, sqrt(aA.w / core), 0.7) * smoothstep(halo * 0.6, halo * 2.5 + 6.0, d);
         vQ.w = core / halo;

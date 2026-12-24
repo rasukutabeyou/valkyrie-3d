@@ -17,8 +17,11 @@ export const ALWAYS = 0, WHOLE = 1, WRECK = 2;
 
 /** 灯り方。いつも / 装甲が閉じている間 / 開いている間 / ゆっくり点滅 */
 export const STEADY = 0, SEAM = 1, HEART = 2, BLINK = 3;
-/** 灯り。a から b への光の帯か、a = b の丸い光。w: 芯の太さの半分(m) halo: にじみの半径(m) */
-export interface Lamp { a: Vector3; b: Vector3; w: number; halo: number; color: number; k: number; bone: number; part: number; mode: number }
+/**
+ * 灯り。a から b への光の帯か、a = b の丸い光。w: 芯の太さの半分(m) halo: にじみの半径(m)
+ * reach: 見える距離(m)。飾りの灯りを遠くで消し、砲台と艦橋の灯りだけを残す
+ */
+export interface Lamp { a: Vector3; b: Vector3; w: number; halo: number; color: number; k: number; bone: number; part: number; mode: number; reach: number }
 
 interface Lot { geo: BufferGeometry; bone: number; part: number; finish: number; when: number }
 
@@ -28,7 +31,7 @@ export class Yard {
   private readonly lots: Lot[] = [];
 
   lamp(a: Vector3, b: Vector3, w: number, halo: number, color: number, k = 1, o: Partial<Lamp> = {}) {
-    this.lamps.push({ a, b, w, halo, color, k, bone: 0, part: 0, mode: STEADY, ...o });
+    this.lamps.push({ a, b, w, halo, color, k, bone: 0, part: 0, mode: STEADY, reach: o.part ? 9000 : 1500, ...o });
   }
 
   lay(o: Partial<Omit<Lot, 'geo'>>, draw: (k: Kit) => void) {

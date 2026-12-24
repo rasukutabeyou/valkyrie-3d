@@ -196,15 +196,17 @@ export function layTower(y: Yard, bones: Bones, part: number, at: Vector3): Towe
   // 炉心
   const crown = bones.add(V(X, 44, Z)), radar = bones.add(V(X, 66, Z), crown);
   const core = (k: Kit, y0: number, y1: number) => k.prism(oct(4.9), y0, y1, C.hot);
-  const frame = (k: Kit, y0: number, y1: number, rows: number[]) => {
-    for (const [px, pz] of oct(5.3)) k.rod([px, y0, pz], [px, y1, pz], 0.42, C.dark, 6);
-    for (const r of rows) k.prism(oct(5.7), r, r + 0.7, C.dark);
-  };
+  const frame = (k: Kit, y0: number, y1: number) => oct(5.35).forEach(([px, pz], i) => k.rod([px, y0, pz], [px, y1, pz], i % 2 ? 0.3 : 0.52, C.dark, 6));
   y.lay({ part, finish: CORE }, (k) => core(k, 32.3, 44));
-  y.lay({ part }, (k) => frame(k, 32.3, 44, [32.3, 37.6, 43]));
+  y.lay({ part }, (k) => {
+    frame(k, 32.3, 44);
+    k.prism(oct(6.4), 32.3, 33.8, C.dark, oct(5.5));
+    k.prism(oct(5.9), 42.3, 44, C.steel);
+  });
   y.lay({ part, bone: crown, finish: CORE }, (k) => core(k, 44, 54));
   y.lay({ part, bone: crown }, (k) => {
-    frame(k, 44, 54.4, [48.4, 53.4]);
+    frame(k, 44, 54.4);
+    k.prism(oct(5.5), 52.8, 54.2, C.dark, oct(6.2));
     // かぶと。赤い目の帯が一周する
     k.prism(oct(5.6), 54, 57.2, C.dark, oct(8.7));
     k.prism(oct(7.9), 57.2, 59, C.pit);

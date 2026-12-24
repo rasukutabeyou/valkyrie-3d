@@ -90,7 +90,7 @@ export function paintMaterial(u: ShipUniforms) {
         gAt = q;
         float big = texture2D(uNoise, q * 0.011).r, mid = texture2D(uNoise, q * 0.07).a;
         if (vFin.y < 0.5) { // 装甲板: 段ごとに長さの違う板、継ぎ目、雨だれの汚れ
-          float px = max(length(dFdx(q)), length(dFdy(q))), rowH = flatTop ? 7.0 : 3.8, row = floor(q.y / rowH), face = floor(an.y * 5.0 + an.x * 3.0);
+          float px = max(length(dFdx(q)), length(dFdy(q))), rowH = flatTop ? 7.0 : 3.8, row = floor(q.y / rowH), face = floor(an.y * 4.6 + an.x * 2.6 + 0.3);
           float w = mix(6.0, 13.0, hash(vec2(row, face))), cx = q.x / w + hash(vec2(row, face + 3.7)) * 9.0, cy = q.y / rowH;
           vec2 e = (0.5 - abs(vec2(fract(cx), fract(cy)) - 0.5)) * vec2(w, rowH); // 板の縁までの長さ(m)
           gTone = hash(vec2(floor(cx), row + face * 13.0));
@@ -121,7 +121,7 @@ export function paintMaterial(u: ShipUniforms) {
             float rise = texture2D(uNoise, vec2(ang * 0.19, vOPos.y * 0.021 - uTime * 0.11)).g * 0.6 + texture2D(uNoise, vec2(ang * 0.5, vOPos.y * 0.055 - uTime * 0.24)).a * 0.4;
             float heat = smoothstep(0.1, 1.0, face) * 0.62 + (rise - 0.42) * 1.1 + 0.16;
             totalEmissiveRadiance += mix(vec3(0.62, 0.07, 0.008), vec3(2.2, 0.78, 0.13), clamp(heat, 0.0, 1.0)) * uOpen * on * (0.88 + 0.12 * uBeat);
-          } else totalEmissiveRadiance += vColor.rgb * 1.7 * uOpen * on * smoothstep(-1.0, 1.0, 2.2 - length(vOPos.xz - ${CORE_AT}) * 0.02 - (vOPos.y - 32.0) * 0.07);
+          } else { float g = clamp(1.0 - (vOPos.y - 32.4) / 21.6, 0.0, 1.0); totalEmissiveRadiance += vColor.rgb * mix(0.3, 3.6, g * g) * uOpen * on; } // 花びらの内側。根元ほど炉心に照らされる
           diffuseColor.rgb *= 0.12;
         } else if (vFin.y > 1.5) totalEmissiveRadiance += vec3(1.0, 0.62, 0.3) * uNight * 0.8 * step(0.4, hash(floor(gAt * 0.7)));
         // 残骸のすきまに残る火

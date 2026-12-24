@@ -1,8 +1,10 @@
+import { Matrix4, Vector3 } from 'three';
 import { rng } from '../sim/noise';
 import type { Kit, P2 } from './carrier-kit';
 import { V } from './geo';
+import { CREST } from './enemy-ship-deck';
 import { DECK, FORE, GALLERIES, hullHalf } from './enemy-ship-hull';
-import { ARMOR, C, GLASS, PLAIN, solid, VENT, type Yard } from './enemy-ship-kit';
+import { ARMOR, C, GLASS, plate, PLAIN, solid, VENT, type Yard } from './enemy-ship-kit';
 
 /** 敵艦の細かい部品。遠くでは見えないので、まとめて描かずに済ませる */
 
@@ -24,6 +26,14 @@ function drone(k: Kit, eye: Kit, x: number, z: number, ry: number) {
   };
   k.at(x, DECK, z, ry, body);
   eye.at(x, DECK, z, ry, () => { eye.box(0.5, 0.12, 0.1, C.ember, 0, 1.72, -4.4); eye.cyl(0.42, 0.42, 0.1, C.furnace, 0, 1.75, 4.7, Math.PI / 2, 0, 8); });
+}
+
+/** 紋章。m の (x, y) 平面に、上を艦首として描く */
+function crest(k: Kit, m: Matrix4) {
+  CREST.forEach((p) => {
+    plate(k, p.map(([u, v]) => [u * 1.12, -v * 1.08] as P2), 0.12, 0.01, m, C.bone);
+    plate(k, p.map(([u, v]) => [u * 0.9, -v * 0.92] as P2), 0.2, 0.01, m, C.blood);
+  });
 }
 
 export function layDetails(y: Yard) {
@@ -87,6 +97,12 @@ export function layDetails(y: Yard) {
     });
     for (let i = 0; i < 14; i++) k.box(1.2 + r(), 1 + r() * 0.9, 1.4 + r() * 1.6, r() < 0.3 ? C.blood : C.rim, 28.5 + r() * 2.6, DECK + 0.7, -31 + (i % 7) * 1.7 - (i > 6 ? 0.9 : 0), r());
     for (const [x, z] of [[-34.6, 22.4], [-34.6, -14]] as P2[]) { k.box(1.4, 2.4, 1.4, C.rim, x, DECK + 1.2, z); k.box(1.1, 0.5, 0.1, C.black, x + 0.72, DECK + 1.8, z, Math.PI / 2); }
+  });
+  // 紋章: 土台の前の斜面と、煙突の両側
+  plain.push((k) => {
+    const lie = new Vector3(0, 4.8, 9.1).normalize();
+    crest(k, new Matrix4().makeBasis(new Vector3(-1, 0, 0), lie, new Vector3(0, lie.z, -lie.y)).setPosition(22.6, 23.9, -16.2).scale(new Vector3(4.2, 4.2, 1)));
+    for (const s of [-1, 1]) crest(k, new Matrix4().makeBasis(new Vector3(0, 0, -s), new Vector3(0, 1, 0), new Vector3(s, 0, 0)).setPosition(23.4 + s * 5.65, 34.4, 60.2).scale(new Vector3(3, 3, 1)));
   });
   y.lay({ finish: PLAIN }, (k) => plain.forEach((f) => f(k)));
   y.lay({ finish: ARMOR }, (k) => { for (const s of [-1, 1]) for (let i = 0; i < 5; i++) k.box(1.7, 0.4, 3.2, C.rim, s * (29.6 - i * 0.7), 21.7 - i * 0.12, -108 - i * 5.4); });

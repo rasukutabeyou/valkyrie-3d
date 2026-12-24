@@ -35,7 +35,7 @@ export function seaMesh(u: ShipUniforms) {
       float hit(vec3 p, vec3 d, vec3 lo, vec3 hi) {
         vec3 inv = 1.0 / (d + 1e-5), a = (lo - p) * inv, b = (hi - p) * inv, n = min(a, b), f = max(a, b);
         float t = max(max(max(n.x, n.y), n.z), 0.0);
-        return smoothstep(0.0, 6.0, min(min(f.x, f.y), f.z) - t);
+        return smoothstep(0.0, 9.0, min(min(f.x, f.y), f.z) - t);
       }
       void main() {
         vec2 q = vShip.xz;
@@ -48,8 +48,9 @@ export function seaMesh(u: ShipUniforms) {
         float half_ = 21.5 * smoothstep(-6.0, 92.0, bow) * mix(1.0, 0.75, smoothstep(110.0, 156.0, q.y));
         float width = 23.0 + max(aft, 0.0) * 0.05;
         float wake = smoothstep(width, width * 0.5, abs(q.x)) * smoothstep(-8.0, 12.0, aft) * exp(-max(aft, 0.0) / 210.0);
-        float along = step(-160.0, q.y) * step(q.y, 158.0), skirt = along * smoothstep(half_ + 9.0 + bow * 0.02, half_ + 0.5, abs(q.x));
-        float kelvin = step(0.0, bow) * smoothstep(6.0 + bow * 0.035, 0.0, abs(abs(q.x) - (3.0 + bow * 0.3))) * exp(-bow / 260.0);
+        float off = length(vec2(max(abs(q.x) - half_, 0.0), max(-157.0 - q.y, 0.0)));
+        float skirt = smoothstep(9.0 + max(bow, 0.0) * 0.02, 0.5, off) * step(q.y, 158.0);
+        float kelvin = smoothstep(0.0, 26.0, bow) * smoothstep(6.0 + bow * 0.035, 0.0, abs(abs(q.x) - (3.0 + bow * 0.3))) * exp(-max(bow, 0.0) / 260.0);
         float wf = max(max(wake * 1.2, skirt), kelvin * 0.85);
         float foam = clamp(wf * smoothstep(0.26, 0.62, w1 * 0.55 + w2 * 0.45 + wf * 0.16), 0.0, 1.0) * 0.88;
         // --- 船の映り込み。斜めから見るほど濃い ---
@@ -58,7 +59,8 @@ export function seaMesh(u: ShipUniforms) {
         float F = 0.04 + 0.8 * pow(1.0 - clamp(V.y, 0.0, 1.0), 4.0);
         float mirror = max(hit(vShip, R, vec3(-33.0, 1.0, -148.0), vec3(35.0, 20.0, 156.0)), hit(vShip, R, vec3(13.0, 20.0, 4.0), vec3(31.0, uTall, 24.0))) * F * 0.92;
         // --- 影 ---
-        float sun = shipSun(vShip, normalize(vSunS)), shade = (1.0 - sun) * 0.42;
+        vec3 S = normalize(vSunS);
+        float sun = (1.0 - hit(vShip, S, vec3(-33.0, 0.0, -140.0), vec3(35.0, 20.0, 154.0)) * 0.9) * shipSun(vShip, S), shade = (1.0 - sun) * 0.42;
         vec3 light = uHorizon * 0.42 + uSunColor * 0.2 * (0.35 + max(uSunDir.y, 0.0)) * cloudShadow(vP) * mix(0.35, 1.0, sun);
         // 濃さを掛けた色を、泡、映り込み、影の順に重ねる
         vec3 c = vec3(0.012, 0.013, 0.015) * mirror; float a = 1.0 - (1.0 - mirror) * (1.0 - shade);
