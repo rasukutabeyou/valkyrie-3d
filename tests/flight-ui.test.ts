@@ -44,6 +44,32 @@ describe('ULT の見せ方', () => {
     expect(d.enemy.shocked).toBeGreaterThan(0);
     expect(ultView(d).left).toBe(Math.ceil(d.ult.left));
   });
+  it('結界は残りの回数を、血の昂りは威力の倍率を、秒数の代わりに出す', () => {
+    const a = scene({ ult: 'ult-shield', mod: 'shield-std' }, 600);
+    a.d.ult.gauge = 1;
+    a.run(0.1, { ult: true });
+    expect(ultView(a.d)).toMatchObject({ state: 'busy', left: 0, note: 'あと3回' });
+    a.d.damage(a.d.player, 9, new Vector3(), 'gun', []);
+    expect(ultView(a.d).note).toBe('あと2回');
+    const b = scene({ ult: 'ult-leech', mod: 'leech-rage' }, 600);
+    b.d.ult.gauge = 1;
+    b.run(0.4, { ult: true });
+    b.d.damage(b.d.enemy, 1e3, new Vector3(), 'gun', []);
+    expect(ultView(b.d)).toMatchObject({ left: 0, note: `威力×${b.d.ult.spec.size.toFixed(1)}` });
+    // ほかの改造では、残りの秒数を出す
+    const c = scene({ ult: 'ult-leech', mod: 'leech-std' }, 600);
+    c.d.ult.gauge = 1;
+    c.run(0.4, { ult: true });
+    expect(ultView(c.d).left).toBe(9);
+  });
+  it('祝福の「呪い」は、届かない距離なら「遠い」', () => {
+    const state = (mod: string) => {
+      const { d } = scene({ ult: 'ult-bless', mod }, 4000);
+      d.ult.gauge = 1;
+      return ultView(d).state;
+    };
+    expect([state('bless-curse'), state('bless-std')]).toEqual(['far', 'ready']);
+  });
   it('どの種類にも、発動か終わりの音がある', () => {
     for (const u of ULTS) expect(ULT_SOUNDS[u.kind].start ?? ULT_SOUNDS[u.kind].end, u.name).toBeTypeOf('function');
   });

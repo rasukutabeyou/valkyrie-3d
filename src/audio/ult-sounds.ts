@@ -129,3 +129,20 @@ export const ULT_SOUNDS: Record<UltKind, Voice> = {
   leech: { start: (a) => a.tone(180, 0, 0.6, 0.2, 'sawtooth', 70) },
   over: { start: (a) => a.tone(220, 0, 0.6, 0.2, 'triangle', 880) },
 };
+
+/** 発動中に起きた出来事の音 */
+export const ULT_CUES = {
+  /** 結界が防いだ。left は残りの回数で、0 なら割れる。back は、撃った相手へ返したか */
+  ward(a: Synth, left: number, back: boolean) {
+    a.tone(back ? 1760 : 1320, 0, 0.4, 0.2, 'triangle');
+    if (!left) a.burst('highpass', 3000, 1200, 0.6, 0.3);
+  },
+  /** 祝福の鐘。gift は、弾も戻ったか */
+  bell(a: Synth, gift: boolean) {
+    a.tone(784, 0, 0.9, 0.12, 'sine');
+    if (gift) a.tone(1175, 0.08, 0.7, 0.1, 'sine');
+  },
+  curse: (a: Synth) => a.tone(98, 0, 0.9, 0.3, 'sawtooth', 62),
+  /** 魂喰いが吸い込んだ。amount は損害の量 */
+  drain: (a: Synth, amount: number) => a.burst('bandpass', 1400, 300, 0.25, Math.min(0.3, amount * 0.02)),
+};

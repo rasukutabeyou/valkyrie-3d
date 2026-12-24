@@ -126,7 +126,7 @@ export const ULTS: UltDef[] = [
   {
     // count: 防げる回数  power: 防いだ攻撃を返すときの、損害の倍率(0 なら返さない)  extra: 1 なら、寒さや熱の影響も受けない
     id: 'ult-shield', kind: 'shield', name: '結界', price: 2900,
-    desc: '光の壁で機体を包み、機銃もミサイルも体当たりも、決まった回数だけ完全に防ぐ。続けて当たる弾は、まとめて1回と数える。',
+    desc: '光の壁で機体を包み、どんな攻撃も、決まった回数だけ完全に防ぐ。続けて当たる機銃は、まとめて1回と数える。',
     base: { fill: 1, charge: 0, time: 12, power: 0, size: 0, reach: 0, count: 3, extra: 0, color: 0x5cc8ff },
     mods: [
       std('shield-std', '12秒の間、3回まで防ぐ。'),
@@ -143,7 +143,7 @@ export const ULTS: UltDef[] = [
     mods: [
       std('bless-std', '10秒の間、1秒ごとに耐久が4戻る。'),
       { id: 'bless-curse', name: '呪い', desc: '自分は治らない。2600m以内の敵すべての動きと攻撃を3割弱め、受ける損害を4割増やす。10秒続く。', price: 1900, set: { power: 0, count: 0, reach: 2600, extra: 0.7, color: 0xa050ff } },
-      { id: 'bless-alms', name: '施し', desc: '治りは半分。かわりに、3秒ごとにミサイルとフレアが1つずつ戻り、砲身も冷える。母艦戦では、母艦も少し直る。', price: 1700, set: { power: 2, size: 3, color: 0x9affa0 } },
+      { id: 'bless-alms', name: '施し', desc: '治りは半分。3秒ごとにミサイルとフレアが1つ戻り、砲身も冷える。母艦戦では、母艦も少し直る。', price: 1700, set: { power: 2, size: 3, color: 0x9affa0 } },
     ],
   },
   {

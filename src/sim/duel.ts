@@ -65,6 +65,8 @@ export interface Flare {
 
 /** とどめを刺したもの。ship は、母艦の近接防御 */
 export type DownBy = 'gun' | 'missile' | 'ult' | 'ground' | 'crash' | 'ship';
+/** そのうち、結界で防げるもの。地面や海への衝突と、空域の熱は防げない */
+export type Warded = 'gun' | 'missile' | 'ult' | 'crash';
 
 export type DuelEvent =
   /** 敵が1機現れた */
@@ -99,7 +101,7 @@ export type DuelEvent =
   /** 麻痺網が敵に届いた */
   | { type: 'shock'; foe: Foe }
   /** 結界が攻撃を防いだ。pos は攻撃が来たところ、left は残りの回数 */
-  | { type: 'ward'; pos: Vector3; by: DownBy; left: number }
+  | { type: 'ward'; pos: Vector3; by: Warded; left: number }
   /** 祝福の鐘が鳴った。healed は戻った耐久、gift はミサイルとフレアも戻ったか */
   | { type: 'bell'; healed: number; gift: boolean }
   /** 呪いが敵に届いた */

@@ -1,5 +1,6 @@
 import { Vector3, type PerspectiveCamera } from 'three';
 import { clamp, lerp, smoothstep } from '../sim/noise';
+import { partById } from '../data/parts';
 import { MACH } from '../sim/aircraft';
 import type { Duel } from '../sim/duel';
 import { DODGE, leadPoint } from '../sim/fighter';
@@ -265,9 +266,10 @@ export class Hud extends Paint {
   /** 武器の残りと ULT。PC だけ、右下にまとめる(スマホはボタンの上に出す。touch.ts) */
   private weapons(d: Duel, x: number, u: number) {
     const me = d.player, W = 176 * u, y = (up: number) => this.h - up * u;
-    this.text(`${me.overheated ? '冷却中' : this.arms.gun}   [J]`, x, y(150), 17 * u, 'right', me.overheated ? WARN : MAIN);
+    const swap = d.ult.rearmed, arms = swap ? { ...this.arms, [swap]: partById(d.ult.spec.mod).name } : this.arms;
+    this.text(`${me.overheated ? '冷却中' : arms.gun}   [J]`, x, y(150), 17 * u, 'right', me.overheated ? WARN : MAIN);
     this.bar(x - W, y(138), W, 5 * u, me.glow, this.heatColor(d));
-    this.text(`${this.arms.missile} ×${me.missiles}   [K]`, x, y(118), 17 * u, 'right', me.missiles ? MAIN : DIM);
+    this.text(`${arms.missile} ×${me.missiles}   [K]`, x, y(118), 17 * u, 'right', me.missiles ? MAIN : DIM);
     // 使ったぶんの補充の進み
     if (d.reloading > 0) this.bar(x - W, y(106), W, 3 * u, d.reloading, DIM);
     this.text(`フレア ×${me.flares}   [F]`, x, y(87), 17 * u, 'right', me.flares ? MAIN : DIM);
@@ -416,7 +418,7 @@ export class Hud extends Paint {
     // 当たる見込みのある間合いでだけ、撃つよう促す
     const cue = missileCue(d), fire = guide === 'nose' ? '撃てる' : '捕捉', call = cue ? { ok: o.touch ? fire : `${fire} [K]`, far: '遠い', near: '近い' }[cue] : '';
     /** 敵の動きが止まる、鈍るもの。攻めどきなので、いちばん強いものを1つだけ出す */
-    const chance = foe.shocked > 0 ? '麻痺' : foe.dazed > 0 ? 'ひるみ' : open ? '好機' : '', state = chance || (foe.jam > 0.03 ? `鈍り ${Math.round(foe.jam * 100)}%` : '');
+    const chance = foe.shocked > 0 ? '麻痺' : foe.dazed > 0 ? 'ひるみ' : open ? '好機' : '', state = chance || (foe.weak < 1 ? '呪い' : '') || (foe.jam > 0.03 ? `鈍り ${Math.round(foe.jam * 100)}%` : '');
     const focal = h / 2 / Math.tan((cam.fov * Math.PI) / 360);
     // 機銃の照準。丸の大きさは、弾が当たる範囲そのもの。中に機首が入れば当たる
     let gun: { x: number; y: number; r: number; on: boolean } | null = null;

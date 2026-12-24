@@ -4,7 +4,7 @@ import { ENEMY_MISSILE, METEOR, STD_MISSILE } from '../data/missiles';
 import { DRILL } from '../data/opponents';
 import { AIM_LEVELS } from './aim';
 import type { MissileSpec, UltKind, UltSpec } from './arms';
-import type { DownBy, Duel, DuelEvent } from './duel';
+import type { DownBy, Duel, DuelEvent, Warded } from './duel';
 import type { Foe } from './foe';
 import { HULL_GROW, type Fighter } from './fighter';
 import { hullHit } from './hull';
@@ -22,8 +22,7 @@ const WAVE_SPEED = 2600;
 const RAM_DAZE = 1.4;
 /** 二段の2回目が押せるようになるまでの秒数。続けて押してしまっても、むだにならない */
 const AGAIN = 0.6;
-/** 結界が防ぐもの。地面や海への衝突と、空域の熱は防げない */
-const WARDED: DownBy[] = ['gun', 'missile', 'ult', 'crash'];
+const wardable = (by: DownBy): by is Warded => by === 'gun' || by === 'missile' || by === 'ult' || by === 'crash';
 /** 結界: gap 秒より間を空けずに続く攻撃は、span 秒まで、まとめて1回と数える。after は、割れたあとに攻撃が当たらない秒数 */
 const WARD = { gap: 0.45, span: 2, after: 0.6 };
 /** 施しの1回で、冷える砲身と、直る母艦の耐久 */
@@ -251,7 +250,7 @@ export class Ult implements UltState {
 
   /** 自機への攻撃を、結界が受け止めたら true。at は攻撃が来たところ、owner は撃った相手 */
   ward(d: Duel, amount: number, at: Vector3, by: DownBy, owner: Fighter | null, out: DuelEvent[]) {
-    if (this.phase !== 'active' || this.spec.kind !== 'shield' || !WARDED.includes(by)) return false;
+    if (this.phase !== 'active' || this.spec.kind !== 'shield' || !wardable(by)) return false;
     const { guard: g, t, mirror } = this;
     if (t - g.last > WARD.gap || t - g.from > WARD.span) {
       g.from = t;
@@ -299,6 +298,10 @@ export class Ult implements UltState {
       me.agile = 1 + up * RAGE.agile;
     }
     out.push({ type: 'drain', foe, amount: dealt });
+  }
+  /** 発動中だけ替わっている武器(超化) */
+  get rearmed(): 'gun' | 'missile' | null {
+    return this.kept && (this.spec.size === 1 ? 'gun' : 'missile');
   }
   /** 血の昂りの、昂り具合 0..1 */
   get surge() {
