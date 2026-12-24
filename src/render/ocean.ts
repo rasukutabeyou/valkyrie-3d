@@ -195,6 +195,10 @@ export class Ocean {
           #endif
           vec3 col = mix(body, refl, F) + sun;
           vec3 foamCol = (uHorizon * 0.42 + uSunColor * 0.2 * (0.35 + ndl) * shade);
+          #ifdef ICE
+            // 岸の泡は、細かく砕けた氷になる
+            foamCol = vec3(0.6, 0.76, 0.9) * (uHorizon * 0.5 + uZenith);
+          #endif
           col = mix(col, foamCol, foam * 0.88);
           #ifdef ICE
             col = floeColor(col, floe, vP, V, shade);

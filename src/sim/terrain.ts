@@ -131,7 +131,9 @@ export class Terrain {
     const ice = this.ice[i]!, r = Math.min(d.rx, d.rz ?? d.rx);
     let e = Infinity;
     for (const k of ice.cuts) e = Math.min(e, k.r - lx * k.x - lz * k.z);
-    e += (noise2(px * 2.1, pz * 2.1, seed) * 0.07 + noise2(px * 6.7, pz * 6.7, seed + 1) * 0.022) * r;
+    e += (noise2(px * 2.1, pz * 2.1, seed) * 0.07 + noise2(px * 6.7, pz * 6.7, seed + 1) * 0.02) * r;
+    // 縦に割れ落ちた、壁のでこぼこ
+    e += noise2((px * r) / 58, (pz * r) / 58, seed + 2) * 8;
     // 真ん中を通り抜けられる割れ目。左右の壁は、かみ合う形に曲がる
     if (d.cleft) e = Math.min(e, Math.abs(lx - cleftAt(d, ice.phase, lz)) - d.cleft / 2);
     return e;

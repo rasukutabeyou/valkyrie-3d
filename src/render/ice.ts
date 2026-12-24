@@ -21,7 +21,7 @@ function snap(t: Terrain, i: number, x: number, z: number, cell: number): [numbe
 
 /** 氷山1つぶんの形 */
 export function iceGeometry(t: Terrain, index: number, detail: number) {
-  const d = t.islands[index], ext = Terrain.extent(d), cell = (d.kind === 'berg' ? Math.min(12, 7 + d.rx / 160) : Math.min(11, 4.5 + d.rx / 55)) / detail, n = Math.ceil((ext * 2) / cell);
+  const d = t.islands[index], ext = Terrain.extent(d), cell = (d.kind === 'berg' ? Math.min(9.5, 6 + d.rx / 200) : Math.min(9.5, 4 + d.rx / 60)) / detail, n = Math.ceil((ext * 2) / cell);
   const f = field((x, z) => t.land(x, z), d.x - ext, d.z - ext, ext * 2, n), N = n + 1, pos = new Float32Array(N * N * 3), h = new Float32Array(N * N);
   for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
     const k = j * N + i;
