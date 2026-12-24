@@ -23,8 +23,11 @@ const RAM_DAZE = 1.4;
 /** 二段の2回目が押せるようになるまでの秒数。続けて押してしまっても、むだにならない */
 const AGAIN = 0.6;
 const wardable = (by: DownBy): by is Warded => by === 'gun' || by === 'missile' || by === 'ult' || by === 'crash';
-/** 結界: gap 秒より間を空けずに続く攻撃は、span 秒まで、まとめて1回と数える。after は、割れたあとに攻撃が当たらない秒数 */
-const WARD = { gap: 0.45, span: 2, after: 0.6 };
+/**
+ * 結界: gap 秒より間を空けずに続く攻撃は、span 秒まで、まとめて1回と数える。
+ * after: 割れたあとに、攻撃が当たらない秒数  keep: 使い残した1回につき、次のゲージに回るぶん
+ */
+const WARD = { gap: 0.45, span: 2, after: 0.6, keep: 0.15 };
 /** 施しの1回で、冷える砲身と、直る母艦の耐久 */
 const ALMS = { heat: 0.6, ship: 10 };
 /** 血の昂り: 威力の上がり幅に対する、連射と旋回の上がり幅 */
@@ -225,9 +228,9 @@ export class Ult implements UltState {
   stop(d: Duel, out: DuelEvent[]) {
     const me = d.player, active = this.phase === 'active';
     this.spare = active ? this.remain : 1;
+    if (active) POWERS[this.spec.kind].end?.(this, d);
     this.phase = null;
     this.t = this.left = this.uses = 0;
-    if (active) POWERS[this.spec.kind].end?.(this, d);
     me.hidden = me.immune = me.cold = me.sheltered = this.flying = false;
     me.power = me.rapid = me.agile = me.thrust = me.keen = me.frail = me.craft.drift = 1;
     if (this.kept) {
@@ -663,6 +666,10 @@ const POWERS: Record<UltKind, Power> = {
   shield: {
     start(u, d) {
       d.player.sheltered = u.spec.extra > 0;
+    },
+    end(u) {
+      u.gauge = u.uses * WARD.keep;
+      u.spare = 0;
     },
   },
 

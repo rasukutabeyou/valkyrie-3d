@@ -357,7 +357,8 @@ describe('ULT', () => {
     clean(r);
     const steps = r.events.flatMap((e) => (e.type === 'ult' ? [e.phase] : []));
     expect(steps).toEqual(s.charge > 0 ? ['charge', 'start', 'end'] : ['start', 'end']);
-    expect(r.d.ult.gauge).toBeLessThan(0.05);
+    // 結界だけは、使い残した回数ぶんがゲージに戻る
+    expect(r.d.ult.gauge).toBeLessThan(s.kind === 'shield' ? 0.5 : 0.05);
     r.run(3, {});
     clean(r);
     // 相手は、また普通に動ける

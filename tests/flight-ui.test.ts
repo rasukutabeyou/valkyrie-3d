@@ -60,7 +60,7 @@ describe('ULT の見せ方', () => {
     const c = scene({ ult: 'ult-leech', mod: 'leech-std' }, 600);
     c.d.ult.gauge = 1;
     c.run(0.4, { ult: true });
-    expect(ultView(c.d).left).toBe(9);
+    expect(ultView(c.d).left).toBe(c.d.ult.spec.time);
   });
   it('祝福の「呪い」は、届かない距離なら「遠い」', () => {
     const state = (mod: string) => {

@@ -130,12 +130,19 @@ describe('結界', () => {
     expect(r.me.hp).toBe(r.me.maxHp);
     expect(r.d.ult.uses).toBeGreaterThanOrEqual(1);
   });
-  it('使わなければ12秒で切れる。海への衝突は防がない', () => {
-    const r = start('shield-std', [[0, 0, 4000]]), u = r.use();
-    expect(u.left).toBeCloseTo(12, 1);
-    r.go(12.2);
-    expect(r.seen.filter((e) => e.type === 'ult').map((e) => e.phase)).toEqual(['start', 'end']);
-    clean(r);
+  it('使わなければ12秒で切れ、使い残した回数ぶん、次のゲージに回る。海への衝突は防がない', () => {
+    const left = (shots: number) => {
+      const r = start('shield-std', [[0, 0, 4000]]), u = r.use();
+      expect(u.left).toBeCloseTo(12, 1);
+      for (let i = 0; i < shots; i++, r.go(1)) r.shoot();
+      r.go(u.left + DT);
+      expect(r.seen.filter((e) => e.type === 'ult').map((e) => e.phase)).toEqual(['start', 'end']);
+      clean(r);
+      return u.gauge;
+    };
+    const [all, some, none] = [left(0), left(2), left(3)];
+    expect([all, some]).toEqual([expect.closeTo(0.45, 1), expect.closeTo(0.15, 1)]);
+    expect(none).toBeLessThan(0.05);
     const sea = start('shield-std', [[0, 0, 4000]]);
     sea.use();
     sea.s.craft.place(V(0, 8, 0), 0, -0.6, 300);
@@ -279,10 +286,10 @@ describe('魂喰い', () => {
     r.go(2, { gun: true });
     return { r, dealt: r.foe.maxHp - r.foe.hp };
   };
-  it('標準: 与えた損害の4割が耐久に戻る。最大は超えない', () => {
+  it('標準: 与えた損害の半分が耐久に戻る。最大は超えない', () => {
     const { r, dealt } = fire('leech-std');
     expect(dealt).toBeGreaterThan(40);
-    expect(r.me.hp).toBeCloseTo(30 + dealt * 0.4, 3);
+    expect(r.me.hp).toBeCloseTo(30 + dealt * 0.5, 3);
     expect(r.of('drain').reduce((a, e) => a + e.amount, 0)).toBeCloseTo(dealt, 3);
     r.go(1);
     const { hp } = r.me;
@@ -587,7 +594,7 @@ describe('母艦戦の、機体ではない敵', () => {
     l.use();
     l.d.player.hp = 40;
     l.d.damage(gun.fighter, 50, V(0, 0, 0), 'gun', []);
-    expect(l.d.player.hp).toBeCloseTo(60, 5);
+    expect(l.d.player.hp).toBeCloseTo(65, 5);
   });
   it('施しは、母艦も少し直す。最大は超えない', () => {
     const w = fleet('guard', 'bless-alms');

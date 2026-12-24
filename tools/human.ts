@@ -176,9 +176,11 @@ export class Human {
     input.gun = this.t < this.gunUntil;
     // ミサイル: 捕捉の表示を見て、ひと呼吸おいて押す
     this.lockFor = now.locked ? this.lockFor + dt : 0;
-    if (this.lockFor > 0.35 && this.t > this.missileAt && !d.missiles.some((m) => m.side === 'player')) {
+    // 超化の「流星」は、撃てるだけ続けて押す
+    const { pause } = d.player.missile;
+    if (this.lockFor > (pause ? 0 : 0.35) && this.t > this.missileAt && (pause || !d.missiles.some((m) => m.side === 'player'))) {
       input.missile = true;
-      this.missileAt = this.t + 1.5;
+      this.missileAt = this.t + (pause ? pause + 0.1 : 1.5);
     }
 
     if (s.seat !== 'turret') input.ult = this.special(s, now, yaw, pitch, dt);
