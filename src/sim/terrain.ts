@@ -131,7 +131,9 @@ export class Terrain {
     const ice = this.ice[i]!, r = Math.min(d.rx, d.rz ?? d.rx);
     let e = Infinity;
     for (const k of ice.cuts) e = Math.min(e, k.r - lx * k.x - lz * k.z);
-    e += (noise2(px * 2.1, pz * 2.1, seed) * 0.07 + noise2(px * 6.7, pz * 6.7, seed + 1) * 0.022) * r;
+    e += (noise2(px * 2.1, pz * 2.1, seed) * 0.07 + noise2(px * 6.7, pz * 6.7, seed + 1) * 0.02) * r;
+    // 縦に割れ落ちた、壁のでこぼこ
+    e += noise2((px * r) / 58, (pz * r) / 58, seed + 2) * 8;
     // 真ん中を通り抜けられる割れ目。左右の壁は、かみ合う形に曲がる
     if (d.cleft) e = Math.min(e, Math.abs(lx - cleftAt(d, ice.phase, lz)) - d.cleft / 2);
     return e;
@@ -175,10 +177,10 @@ export class Terrain {
       for (const k of p.cuts) fall = Math.max(fall, ((lx - p.x) * k.x + (lz - p.z) * k.z) * k.k);
       h = Math.max(h, p.h - fall);
     }
-    h += d.height * (noise2(px * 1.9, pz * 1.9, seed) * 0.1 + noise2(px * 5.3, pz * 5.3, seed + 1) * 0.045);
+    h += d.height * (noise2(px * 1.9, pz * 1.9, seed) * 0.09 + noise2(px * 5.3, pz * 5.3, seed + 1) * 0.03);
     if (h <= 0) return Math.max(SEABED, h * 0.5);
-    // 水ぎわは、波に削られて低い崖になる
-    return h * 0.93 + Math.min(h * 2, d.height * 0.07);
+    // 頂に近いほど切り立つ。水ぎわは、波に削られて低い崖になる
+    return d.height * 0.9 * (h / d.height) ** 1.35 + Math.min(h * 2, d.height * 0.09);
   }
 
   /** 六角の柱が並ぶ玄武岩。高さは柱ごとに決まるので、上は段々に、まわりは柱の側面になる */

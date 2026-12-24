@@ -51,18 +51,23 @@ uniform float uCloudDensity;
 uniform vec3 uUnder;
 uniform vec3 uAurora;
 
-vec3 skyColor(vec3 d) {
+/** 空の色。mu: 太陽との近さ  side: 太陽の側か(1)、反対側か(0) */
+vec3 skyTone(vec3 d, float mu, float side) {
   float h = max(d.y, 0.0);
-  float mu = max(dot(d, uSunDir), 0.0);
   float low = 1.0 - smoothstep(0.05, 0.55, uSunDir.y);
   vec3 c = mix(uHorizon * 1.05, uZenith, 1.0 - exp(-h * mix(4.6, 3.0, low)));
   // 太陽側の地平線は色づき、反対側はわずかに沈む
-  float side = clamp(dot(normalize(d.xz + 1e-5), normalize(uSunDir.xz + 1e-5)) * 0.5 + 0.5, 0.0, 1.0);
   float band = exp(-h * 5.5);
   c = mix(c, uGlow * 0.95, band * low * pow(side, 2.5) * 0.7);
   c *= mix(1.0, 0.82, band * low * (1.0 - side));
   c += uGlow * (pow(mu, 9.0) * 0.16 + pow(mu, 90.0) * 0.34 + pow(mu, 1100.0) * 1.8) * mix(0.55, 1.0, low);
   return c;
+}
+float sunSide(vec3 d) {
+  return clamp(dot(normalize(d.xz + 1e-5), normalize(uSunDir.xz + 1e-5)) * 0.5 + 0.5, 0.0, 1.0);
+}
+vec3 skyColor(vec3 d) {
+  return skyTone(d, max(dot(d, uSunDir), 0.0), sunSide(d));
 }
 
 /** 北の空に広がる、オーロラのぼんやりした明かり。空の地の色と、海への映り込みに使う(幕の形は aurora.ts が描く) */
@@ -70,7 +75,7 @@ vec3 auroraGlow(vec3 d) {
   float north = smoothstep(-0.15, 0.9, -d.z / (length(d.xz) + 1e-4));
   float wave = texture2D(uNoise, vec2(d.x / (abs(d.z) + 0.4) * 0.16 + uTime * 0.0016, 0.31 + uTime * 0.0007)).r;
   float up = d.y - 0.05 - 0.16 * wave;
-  return uAurora * north * smoothstep(0.0, 0.16, up) * exp(-max(up, 0.0) * 3.4) * (0.35 + 1.3 * wave);
+  return uAurora * north * smoothstep(0.0, 0.2, up) * exp(-max(up, 0.0) * 4.6) * smoothstep(0.3, 0.75, wave) * 0.75;
 }
 
 /** 雲の濃い場所 0..1。雲本体と、海や地面に落ちる影で共用する */
@@ -99,7 +104,10 @@ float hazeAmount(vec3 worldPos, vec3 eye) {
 
 vec3 applyHaze(vec3 col, vec3 worldPos, vec3 eye) {
   vec3 d = normalize(worldPos - eye);
-  vec3 sky = skyColor(normalize(vec3(d.x, max(d.y, 0.015), d.z)));
+  vec3 h = normalize(vec3(d.x, max(d.y, 0.015), d.z));
+  // 真下を見るときは、太陽の方角を気にしない。そのままだと、足もとから太陽のほうへ、明るい筋が1本走る
+  float down = smoothstep(-0.12, -0.45, d.y);
+  vec3 sky = skyTone(h, max(mix(dot(h, uSunDir), dot(d, uSunDir), down), 0.0), mix(sunSide(h), 0.5, down));
   return mix(col, sky, hazeAmount(worldPos, eye));
 }
 `;

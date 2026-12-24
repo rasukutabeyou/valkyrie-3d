@@ -142,7 +142,7 @@ export class Clouds {
               // 多重散乱の近似: 減衰の弱い成分を足して、影側を真っ黒にしない
               float beer = exp(-od * 0.016) + 0.42 * exp(-od * 0.0042) + 0.12 * exp(-od * 0.001);
               float powder = 1.0 - 0.6 * exp(-d * 6.0);
-              vec3 L = uSunColor * beer * phase * powder * mix(0.24, 0.115, smoothstep(0.15, 0.7, uSunDir.y)) + mix(ambLow, ambTop, smoothstep(0.0, 0.8, hf)) * 0.62;
+              vec3 L = uSunColor * beer * phase * powder * mix(0.24, 0.115, smoothstep(0.15, 0.7, uSunDir.y)) + (mix(ambLow, ambTop, smoothstep(0.0, 0.8, hf)) + uUnder * 1.25 * exp(-hf * 6.0)) * 0.62;
               float ext = d * 0.021 * stepLen;
               float tr = exp(-ext);
               float w = T * (1.0 - tr);

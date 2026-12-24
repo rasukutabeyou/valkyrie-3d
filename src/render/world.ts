@@ -12,6 +12,7 @@ import { computeBuild } from '../data/parts';
 import { Gauntlet } from '../sim/gauntlet';
 import { Terrain } from '../sim/terrain';
 import { atmo, setAtmosphere } from './atmosphere';
+import { Aurora } from './aurora';
 import { CarrierModel } from './carrier';
 import { Clouds, OCCLUDER_LAYER } from './clouds';
 import { ChaseRig, type ChaseTarget } from './chase';
@@ -19,6 +20,7 @@ import { AirStreaks, GateRings, Particles, Ribbon, VaporCone } from './effects';
 import { ArmsFx, tint } from './fx/arms-fx';
 import type { FoeView } from './fx/fx';
 import { Kit, RING, uPx } from './fx/ink';
+import { splash, surf } from './fx/splash';
 import { StatusFx } from './fx/status';
 import { Islands } from './islands';
 import { JetModel } from './jet';
@@ -28,6 +30,7 @@ import { bakeSkyEnv, createSky } from './sky';
 import { TurretView } from './turret';
 import { UltFx } from './ult-fx';
 import { WarScene } from './war';
+import { Motes, Plume } from './weather';
 
 export type ViewMode = 'chase' | 'cockpit';
 
@@ -97,6 +100,9 @@ export class World {
   private readonly sky = createSky();
   private ocean: Ocean;
   private readonly clouds = new Clouds();
+  private readonly aurora = new Aurora();
+  private readonly plume = new Plume();
+  private readonly motes = new Motes();
   private readonly islands = new Islands();
   private readonly particles = new Particles();
   private readonly ribbons = [new Ribbon(), new Ribbon()];
@@ -140,7 +146,7 @@ export class World {
     this.sun.shadow.normalBias = 0.06;
     this.sun.shadow.bias = -0.0002;
     this.ocean = new Ocean(QUALITY[quality].detail);
-    this.scene.add(this.sky, this.ocean.mesh, this.sun, this.sun.target, this.hemi, this.carrier.object, this.jet.object, this.islands.group, this.particles.mesh, this.streaks.mesh, this.cone.mesh, this.clouds.composite, this.kit.group, this.arms.missiles.mesh, this.ult.group, this.foeUlt.group, this.turret.object);
+    this.scene.add(this.sky, this.ocean.mesh, this.sun, this.sun.target, this.hemi, this.carrier.object, this.jet.object, this.islands.group, this.particles.mesh, this.streaks.mesh, this.cone.mesh, this.clouds.composite, this.aurora.mesh, this.plume.mesh, this.motes.mesh, this.kit.group, this.arms.missiles.mesh, this.ult.group, this.foeUlt.group, this.turret.object);
     for (const r of this.ribbons) this.scene.add(r.mesh);
     this.crew(1);
     this.carrier.object.traverse((o) => { if (o instanceof Mesh) o.layers.enable(OCCLUDER_LAYER); });
@@ -187,10 +193,11 @@ export class World {
     this.warmTarget.dispose();
     this.warmTarget = new WebGLRenderTarget(4, 4, { type: HalfFloatType, samples: o.samples });
     if (this.stage && this.detailBuilt !== this.detail) {
+      const { ship } = this.ocean;
       this.scene.remove(this.ocean.mesh);
-      this.ocean.mesh.geometry.dispose();
+      this.ocean.dispose();
       this.ocean = new Ocean(this.detail);
-      this.ocean.setShip(this.carrier.object.scale.x);
+      this.ocean.setShip(ship);
       this.scene.add(this.ocean.mesh);
       const s = this.stage;
       this.stage = null;
@@ -204,6 +211,7 @@ export class World {
     this.stage = s;
     this.detailBuilt = this.detail;
     setAtmosphere(s);
+    surf.lava = s.surface === 'lava';
     this.terrain = new Terrain(s.islands, s.seed);
     this.ocean.setStage(s, this.terrain);
     this.islands.setStage(s, this.terrain, this.detail);
@@ -213,7 +221,13 @@ export class World {
     this.sun.color.set(s.sun.color);
     this.sun.intensity = s.sun.intensity;
     this.hemi.color.set(s.sky.ambient);
-    const night = 1 - smoothstep(4, 22, s.sun.elevation);
+    // 下からの照り返し。溶岩の空域では、機体と船の腹が赤く照らされる
+    this.hemi.groundColor.set(s.sky.under ?? 0x24343c);
+    this.hemi.intensity = s.surface === 'lava' ? 2.2 : 0.3;
+    this.aurora.mesh.visible = !!s.sky.aurora;
+    this.plume.setStage(s);
+    this.motes.setStage(s);
+    const night = s.surface === 'lava' ? 1 : 1 - smoothstep(4, 22, s.sun.elevation);
     this.carrier.setNight(night);
     this.war.setNight(night);
     this.renderer.toneMappingExposure = s.exposure;
@@ -402,7 +416,7 @@ export class World {
     const vel = new Vector3();
     for (let i = 0; i < 90 * k; i++) {
       vel.set(Math.random() - 0.5, Math.random() * 0.9, Math.random() - 0.5).normalize().multiplyScalar((18 + Math.random() * 60) * (0.5 + k * 0.5));
-      if (sea) this.particles.add({ pos: at, vel, size: 6 + Math.random() * 8, grow: 14, life: 1.4 + Math.random() * 1.6, color: WHITE, alpha: 0.7, drag: 1.6 });
+      if (sea) this.particles.add(splash({ pos: at, vel, size: 6 + Math.random() * 8, grow: 14, life: 1.4 + Math.random() * 1.6, alpha: 0.7, drag: 1.6 }));
       if (i < 55 * k) this.particles.add({ pos: at, vel: vel.multiplyScalar(0.55), size: (5 + Math.random() * 9) * (0.4 + k * 0.6), grow: 12, life: 0.5 + Math.random() * 0.9, color: FIRE, alpha: 0.9, glow: 1, drag: 1.9 });
       if (i < 50 * k) this.particles.add({ pos: at, vel: vel.multiplyScalar(0.7), size: 9 * (0.4 + k * 0.6), grow: 15, life: 3 + Math.random() * 3, color: SOOT, alpha: 0.75, drag: 1.1 });
     }
@@ -466,14 +480,14 @@ export class World {
         this.particles.add({ pos: this.v, size: 2.2, grow: 2.6, life: 7, color: col, alpha: 0.5, vel: this.v2.set((Math.random() - 0.5) * 2, (Math.random() - 0.5) * 2, 0) });
       }
     }
-    // 海面すれすれの水しぶき
+    // 海面すれすれの水しぶき。溶岩では、火の粉が舞い上がる
     const low = 1 - smoothstep(9, 34, c.pos.y);
     if (flying && low > 0 && (this.terrain?.heightAt(c.pos.x, c.pos.z) ?? -1) < 0) {
       for (let i = 0; i < steps; i++) {
         const side = i % 2 ? 1 : -1;
         this.v.set(c.pos.x + c.right.x * side * (2 + Math.random() * 4) - c.fwd.x * 14, 0.6, c.pos.z + c.right.z * side * (2 + Math.random() * 4) - c.fwd.z * 14);
         this.v2.set(c.right.x * side * 9, 7 + Math.random() * 9, c.right.z * side * 9).addScaledVector(c.vel, 0.12);
-        this.particles.add({ pos: this.v, vel: this.v2, size: 1.6, grow: 9, life: 1.1, color: WHITE, alpha: 0.42 * low, drag: 1.4 });
+        this.particles.add(splash({ pos: this.v, vel: this.v2, size: 1.6, grow: 9, life: 1.1, alpha: 0.42 * low, drag: 1.4 }));
       }
     }
     this.cone.update(dt, obj.position, obj.quaternion);
@@ -816,6 +830,9 @@ export class World {
     this.shake = Math.max(0, this.shake - dt * 0.8);
     this.carrier.update(dt);
     this.particles.update(dt, this.camera.position);
+    this.motes.update(this.vel.length());
+    // 溶岩の照り返しは、高く上がるほど弱まる
+    if (surf.lava) this.hemi.groundColor.copy(atmo.uUnder.value).multiplyScalar(0.35 + 1.1 * Math.exp(-Math.max(0, focus.y) / 260));
 
     const cam = this.sun.shadow.camera;
     if (cam.right !== shadowRadius) {

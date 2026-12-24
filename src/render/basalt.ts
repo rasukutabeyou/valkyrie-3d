@@ -9,7 +9,7 @@ import { HEAT_GLSL } from './lava';
 /** 岩の種類。頂点の aRock.z に入れる */
 const COLUMNS = 0, SLAG = 1, PEAK = 2;
 
-/** aRock は [柱の側面での横の位置(m), 柱ごとの乱数, 種類, 溶岩の流れ] */
+/** aRock は [柱の側面での横の位置(m), 柱ごとの乱数, 種類, 溶岩の流れ]。峰と外輪山では [火口からの遠さ, 1 なら溶岩湖の外側, 種類, 溶岩の流れ] */
 const rockOf = (count: number, kind: number) => {
   const a = new Float32Array(count * 4);
   for (let i = 0; i < count; i++) a[i * 4 + 2] = kind;
@@ -87,10 +87,12 @@ export function rimGeometry(t: Terrain, index: number, detail: number) {
     const px = x - cx, pz = z - cz, a = Math.atan2(px, -pz) - d.rot!, off = Math.atan2(Math.sin(a), Math.cos(a)), r = Math.hypot(px, pz), b = d.rot! + off * 0.9999;
     return t.land(cx + Math.sin(b) * r, cz - Math.cos(b) * r);
   };
-  return sheet(nu, nv, (i, j) => {
+  const g = sheet(nu, nv, (i, j) => {
     const a = d.rot! + (i / nu - 0.5) * 2 * half, r = R - 1500 + 3500 * (j / nv);
     return [cx + Math.sin(a) * r, cz - Math.cos(a) * r];
-  }, inner, PEAK);
+  }, inner, PEAK), p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) g.attributes.aRock.setY(i, Math.hypot(p.getX(i) - cx, p.getZ(i) - cz) > R + 300 ? 1 : 0);
+  return g;
 }
 
 /** 好きな並びの格子から、起伏のある面を作る */
@@ -131,10 +133,19 @@ export const rockMaterial = () =>
         float snapped = smoothstep(0.46, 0.5, fract(p.y / 26.0 + vRock.y * 7.0 + floor(u / 2.6) * 0.37)) * smoothstep(0.54, 0.5, fract(p.y / 26.0 + vRock.y * 7.0 + floor(u / 2.6) * 0.37));
         float rough = side * smoothstep(0.42, 0.2, rockTex.x) * (1.0 - pillar);
         rockGap = clamp(pillar * side * (joint + snapped * 0.5) + rough, 0.0, 1.0);
-        vec3 c = mix(vec3(0.062, 0.057, 0.058), vec3(0.112, 0.101, 0.098), rockTex.x * 0.6 + rockTex.y * 0.4) * (0.72 + 0.5 * vRock.y * pillar + 0.3 * (1.0 - pillar));
+        // 低い岩: まだ熱い割れ目が、網の目に走る
+        float slag = step(0.5, vRock.z) * step(vRock.z, 1.5);
+        rockGap = max(rockGap, slag * smoothstep(0.035, 0.006, abs(texture2D(uNoise, p.xz / 420.0 + 0.13).a - 0.5)));
+        vec3 c = mix(vec3(0.050, 0.050, 0.055), vec3(0.098, 0.096, 0.101), rockTex.x * 0.6 + rockTex.y * 0.4) * (0.72 + 0.5 * vRock.y * pillar + 0.3 * (1.0 - pillar));
         // 上の面には、灰が積もる
         c = mix(c, vec3(0.125, 0.112, 0.108) * (0.7 + 0.6 * rockTex.y), (1.0 - side) * smoothstep(30.0, 120.0, p.y) * 0.7);
+        c *= mix(1.0, 0.3 + 1.1 * smoothstep(0.3, 0.7, rockTex.z * 0.6 + rockTex.x * 0.4), slag);
         c *= 1.0 - rockGap * 0.72;
+        if (vRock.z > 1.5) {
+          // 遠くから見る大きな山肌。崩れた筋と、溶岩が積み重なった層
+          float ribs = cliffTex(p, vec2(560.0, 1500.0), wn).g * 0.55 + cliffTex(p, vec2(1750.0, 2300.0), wn).g * 0.45, bed = texture2D(uNoise, vec2(p.y / 900.0 + rockTex.z * 0.12, 0.21)).b;
+          c *= 0.25 + 0.75 * smoothstep(0.25, 0.75, ribs * 0.65 + bed * 0.35);
+        }
         diffuseColor.rgb = c * mix(0.5, 1.0, vBake.y);
       }`,
     normal: /* glsl */ `
@@ -152,9 +163,14 @@ export const rockMaterial = () =>
         vec3 wn = normalize(vONormal);
         float y = max(vWPos.y, 0.0), down = 0.5 - 0.5 * wn.y;
         // 溶岩に照らされる。低いところと、下を向いた面ほど強い
-        totalEmissiveRadiance += diffuseColor.rgb * uUnder * down * (7.0 * exp(-y / 46.0) + 2.2 * exp(-y / 210.0));
+        totalEmissiveRadiance += diffuseColor.rgb * uUnder * vec3(1.0, 0.5, 0.5) * down * (8.0 * exp(-y / 38.0) + 0.6 * exp(-y / 190.0));
         // 溶岩に触れているところと、すき間の奥が、熱で光る
         float hot = exp(-y / 7.5) * (0.75 + 0.5 * rockTex.x) + exp(-y / 34.0) * rockGap * 0.62;
+        if (vRock.z > 0.5 && vRock.z < 1.5) hot = max(hot, rockGap * (0.62 - y / 260.0));
+        if (vRock.z > 1.5) {
+          hot *= 1.0 - vRock.y;
+          totalEmissiveRadiance += diffuseColor.rgb * uUnder * vec3(1.0, 0.5, 0.5) * exp(-y / 330.0) * (1.0 - vRock.y) * 1.6;
+        }
         if (vRock.z > 1.5 && vRock.x > 0.0) {
           // 峰を流れ下る溶岩と、火口
           float run = smoothstep(0.055, 0.0, abs(vRock.w)) * smoothstep(0.92, 0.3, vRock.x);
