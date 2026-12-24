@@ -55,7 +55,7 @@ export const iceMaterial = () =>
       {
         vec3 wn = normalize(vONormal), p = vWPos;
         iceWall = smoothstep(0.28, 0.5, 1.0 - wn.y);
-        float n1 = texture2D(uNoise, p.xz / 460.0).r, n2 = texture2D(uNoise, p.xz / 58.0).a;
+        float n1 = texture2D(uNoise, p.xz / 460.0).r, n2 = texture2D(uNoise, vec2(p.x * 0.8 + p.z * 0.6, p.z * 0.8 - p.x * 0.6) / vec2(120.0, 31.0)).a;
         // 壁: 縦長に割れ落ちた面が並ぶ。面ごとに向きと明るさが違い、境目の奥が青い
         float along = smoothstep(0.25, 0.75, abs(wn.z) / (abs(wn.x) + abs(wn.z) + 1e-4));
         vec2 w = (along > 0.5 ? p.xy + 90.0 : p.zy) + (n1 - 0.5) * vec2(60.0, 0.0);
@@ -79,13 +79,16 @@ export const iceMaterial = () =>
       {
         vec3 wn = normalize(vONormal), side = normalize(vec3(-wn.z, 0.0, wn.x) + 1e-5);
         float e = 1.6, fade = 1.0 - smoothstep(900.0, 4200.0, distance(vWPos, cameraPosition));
-        float g0 = texture2D(uNoise, vWPos.xz / 97.0).a, gx = texture2D(uNoise, (vWPos.xz + vec2(e, 0.0)) / 97.0).a, gz = texture2D(uNoise, (vWPos.xz + vec2(0.0, e)) / 97.0).a;
+        // 上の雪は、風の向きに伸びた風紋になる(流氷と同じ向き)
+        vec2 q = vec2(vWPos.x * 0.8 + vWPos.z * 0.6, vWPos.z * 0.8 - vWPos.x * 0.6), wave = vec2(290.0, 74.0);
+        float g0 = texture2D(uNoise, q / wave).a, gx = texture2D(uNoise, (q + vec2(e, 0.0)) / wave).a, gz = texture2D(uNoise, (q + vec2(0.0, e)) / wave).a;
+        vec2 drift = vec2(g0 - gx, g0 - gz) * 0.75;
         vec2 sc = vec2(64.0, 150.0);
         float c0 = cliffTex(vWPos, sc, wn).g;
         vec3 cd = vec3(cliffTex(vWPos + vec3(e, 0.0, 0.0), sc, wn).g, cliffTex(vWPos + vec3(0.0, e, 0.0), sc, wn).g, cliffTex(vWPos + vec3(0.0, 0.0, e), sc, wn).g);
         // 割れ落ちた面ごとに、壁の向きを少しずつ変える。境目では戻す(隣の面の値と混ざって、点々と光るため)
         vec3 tilt = (side * (iceFace.g - 0.5) * 0.6 + vec3(0.0, fract(iceFace.g * 7.3) - 0.42, 0.0) * 0.4) * smoothstep(0.01, 0.07, iceFace.r);
-        vec3 bump = mix(vec3(g0 - gx, 0.0, g0 - gz) * 1.9 * fade, tilt + (c0 - cd) * 1.8 * fade, iceWall);
+        vec3 bump = mix(vec3(drift.x * 0.8 - drift.y * 0.6, 0.0, drift.x * 0.6 + drift.y * 0.8) * fade, tilt + (c0 - cd) * 1.8 * fade, iceWall);
         normal = normalize(normal + (viewMatrix * vec4(bump, 0.0)).xyz);
       }`,
     // 氷の中を通ってくる光。日陰でも、割れ目の奥が青く見える

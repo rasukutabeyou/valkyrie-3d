@@ -219,7 +219,7 @@ export class World {
     this.hemi.color.set(s.sky.ambient);
     // 下からの照り返し。溶岩の空域では、機体と船の腹が赤く照らされる
     this.hemi.groundColor.set(s.sky.under ?? 0x24343c);
-    this.hemi.intensity = s.surface === 'lava' ? 2.2 : 0.3;
+    this.hemi.intensity = s.sky.fill ?? 0.3;
     this.aurora.mesh.visible = !!s.sky.aurora;
     this.plume.setStage(s);
     this.motes.setStage(s);
