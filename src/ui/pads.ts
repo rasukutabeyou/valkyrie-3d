@@ -147,6 +147,21 @@ export function padView(ult: UltName | null) {
   };
 }
 
+/**
+ * ボタンの文字を、出撃前の暗転の間に一度置いておく。
+ * 砲手の席のボタンは、戦いの途中で初めて出る。文字の大きさがほかと違うので、WebKit では書体の用意に数十ミリ秒かかり、止まって見える
+ */
+export function warmPad(ult: UltName) {
+  const { el, seat, place } = padView(ult);
+  el.style.visibility = 'hidden';
+  seat.removeAttribute('hidden');
+  seat.lastElementChild!.textContent = '迎撃砲座旋回射撃操縦へ戻る';
+  document.getElementById('ui')?.append(el);
+  place();
+  seat.getBoundingClientRect();
+  el.remove();
+}
+
 /** 画面の縮図。いまの画面の大きさと設定での並びを、板の幅に縮めて見せる。設定を変えたら paint を呼ぶ */
 export function padMap(ult: UltName) {
   const v = padView(ult), el = h('div', { class: 'pad-map', attrs: { 'aria-hidden': 'true' } }, v.el);

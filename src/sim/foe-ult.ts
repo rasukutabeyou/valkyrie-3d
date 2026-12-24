@@ -14,6 +14,8 @@ const FIRST = 2.4;
 const RAGE = { hp: 0.45, rate: 1.5 };
 /** 間合いが合わないまま、これだけ過ぎたら、合わなくても使う(秒) */
 const PATIENCE = 3;
+/** 間合いを合わせに、まっすぐ狙い続ける長さ(秒)。合わなければ、いったん普段の動きに戻る。追い続けると、同じ輪を回り合うだけになる */
+const PRESS = 5;
 /** 閃光砲: 狙いが止まってから撃つまで(秒)と、機首からずれてよい角度(rad) */
 const FREEZE = 0.25, NOSE = 0.45;
 
@@ -125,7 +127,8 @@ export class FoeUlt implements UltState {
         // なかなか合わなければ、まっすぐ狙いに行く。どこからでも効くものは、そのまま使う
         if (this.late < PATIENCE) return;
         if (this.spec.kind !== 'stealth' && this.spec.kind !== 'blink') {
-          this.foe.pilot.commit(0.3);
+          if (this.late > PATIENCE + PRESS) this.late = 0;
+          else this.foe.pilot.commit(0.3);
           return;
         }
       }

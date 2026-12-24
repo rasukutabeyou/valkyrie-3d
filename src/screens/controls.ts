@@ -1,6 +1,6 @@
 import { HAS_MOUSE, type App } from '../app/app';
 import { save } from '../data/save';
-import { ultById } from '../data/ults';
+import { ultSpec } from '../data/ults';
 import { h, panelScreen } from '../ui/dom';
 import { icon, type IconId } from '../ui/icons';
 import { padMap, type UltName } from '../ui/pads';
@@ -45,7 +45,7 @@ const buttons = (ult: UltName): [IconId, string, string][] => [
 
 /** スマホの操作の説明。いまの設定での並びを、図で見せる */
 function touchGuide() {
-  const { lefty, stickFloat } = save.data.settings, ult = ultById(save.data.loadout.ult), side = lefty ? '右' : '左';
+  const { lefty, stickFloat } = save.data.settings, l = save.data.loadout, ult = ultSpec(l.ult, l.mod), side = lefty ? '右' : '左';
   return [
     h('h2', { text: '操縦桿とボタン' }),
     padMap(ult).el,

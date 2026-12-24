@@ -6,6 +6,8 @@ export interface UltMod {
   name: string;
   desc: string;
   price: number;
+  /** 効果が ULT の名前と逆になるときの、飛行中の呼び名 */
+  as?: string;
   /** 標準の数値から変えるところ */
   set?: Partial<Numbers>;
 }
@@ -142,7 +144,7 @@ export const ULTS: UltDef[] = [
     base: { fill: 0.85, charge: 0, time: 10, power: 4, size: 0, reach: 0, count: 10, extra: 1, color: 0xffe9a0 },
     mods: [
       std('bless-std', '10秒の間、1秒ごとに耐久が4戻る。'),
-      { id: 'bless-curse', name: '呪い', desc: '自分は治らない。2600m以内の敵すべての動きと攻撃を3割弱め、受ける損害を4割増やす。10秒続く。', price: 1900, set: { power: 0, count: 0, reach: 2600, extra: 0.7, color: 0xa050ff } },
+      { id: 'bless-curse', name: '呪い', as: '呪い', desc: '自分は治らない。2600m以内の敵すべての動きと攻撃を3割弱め、受ける損害を4割増やす。10秒続く。', price: 1900, set: { power: 0, count: 0, reach: 2600, extra: 0.7, color: 0xa050ff } },
       { id: 'bless-alms', name: '施し', desc: '治りは半分。3秒ごとにミサイルとフレアが1つ戻り、砲身も冷える。母艦戦では、母艦も少し直る。', price: 1700, set: { power: 2, size: 3, color: 0x9affa0 } },
     ],
   },
@@ -176,5 +178,5 @@ export const ultById = (id: string): UltDef => ULTS.find((u) => u.id === id) ?? 
 /** ULT と改造を合わせた性能。その ULT のものでない改造を渡すと、標準の改造になる */
 export function ultSpec(id: string, modId: string): UltSpec {
   const u = ultById(id), m = u.mods.find((x) => x.id === modId) ?? u.mods[0];
-  return { ...u.base, ...m.set, kind: u.kind, mod: m.id, name: u.name };
+  return { ...u.base, ...m.set, kind: u.kind, mod: m.id, name: m.as ?? u.name };
 }

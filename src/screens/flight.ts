@@ -5,7 +5,7 @@ import { ULT_CUES } from '../audio/ult-sounds';
 import { DRILL } from '../data/opponents';
 import { partById } from '../data/parts';
 import { duelKey, fleetKey, save } from '../data/save';
-import { ultById } from '../data/ults';
+import { ultSpec } from '../data/ults';
 import type { UltKind, UltSpec } from '../sim/arms';
 import type { Battle } from '../sim/battle';
 import type { Duel, DuelEvent } from '../sim/duel';
@@ -48,7 +48,7 @@ const USAGE: Record<UltKind, [string, string]> & Record<string, [string, string]
 /** 結界が防いだものの呼び名 */
 const BLOCKED = { gun: '機銃', missile: 'ミサイル', ult: '大技', crash: '体当たり' };
 /** 効果がなかったときに伝えるもの。ほかの ULT は、使えば必ず効くか、当たり方が見て分かる */
-const MISS: Partial<Record<UltKind, string>> = { laser: 'は外れた', bird: 'は外れた。速さが落ちている', emp: 'は敵に届かなかった', bless: 'の呪いは、敵に届かなかった' };
+const MISS: Partial<Record<UltKind, string>> = { laser: 'は外れた', bird: 'は外れた。速さが落ちている', emp: 'は敵に届かなかった', bless: 'は、敵に届かなかった' };
 /** もう教えた使い方。出撃し直しても繰り返さない */
 const told = new Set<string>();
 
@@ -105,7 +105,7 @@ export class FlightScreen implements Screen {
         ...(this.touch ? [h('h2', { text: '操作ボタン' }), touchRows(app, () => this.arrange())] : []))));
     const { loadout } = save.data;
     this.hud = new Hud({ gun: partById(loadout.gun).name, missile: partById(loadout.missile).name }, () => this.pad?.spots() ?? []);
-    this.pad = this.touch ? touchControls(app.input, foeOf(app) ? ultById(loadout.ult) : null) : null;
+    this.pad = this.touch ? touchControls(app.input, foeOf(app) ? ultSpec(loadout.ult, loadout.mod) : null) : null;
     this.el = h('div', { class: `screen flight${this.touch ? ' touching' : ''}` }, this.hud.el, this.msg, this.pad?.el, this.pause);
     // マウスで撃つ。メニューの上では反応させない。
     // 1つ押したまま2つ目を押すと、pointerdown ではなく pointermove で届く(button が -1 以外になる)
@@ -125,7 +125,7 @@ export class FlightScreen implements Screen {
     this.hud.arms = { gun: partById(loadout.gun).name, missile: partById(loadout.missile).name };
     if (!this.pad) return;
     this.pad.release();
-    const next = touchControls(this.app.input, ultById(loadout.ult));
+    const next = touchControls(this.app.input, ultSpec(loadout.ult, loadout.mod));
     this.pad.el.replaceWith(next.el);
     this.pad = next;
     this.arrange();

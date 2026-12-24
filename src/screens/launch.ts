@@ -1,17 +1,19 @@
 import { Quaternion, Vector3 } from 'three';
-import type { App } from '../app/app';
+import { HAS_MOUSE, type App } from '../app/app';
 import type { Screen } from '../app/screen';
-import { computeBuild, partById } from '../data/parts';
+import { computeBuild } from '../data/parts';
 import { save } from '../data/save';
+import { ultSpec } from '../data/ults';
 import { castOf } from '../data/fleet-foes';
 import { opById } from '../data/fleet';
 import { opponentById, ROSTER, squad, TARGET } from '../data/opponents';
-import { stageById } from '../data/stages';
+import { AFLOAT, stageById } from '../data/stages';
 import { damp, smoothstep } from '../sim/noise';
 import { Battle, stageFor } from '../sim/battle';
 import { Gauntlet } from '../sim/gauntlet';
 import { FlightSession } from '../sim/session';
 import { h } from '../ui/dom';
+import { warmPad } from '../ui/pads';
 import { warmText } from '../ui/paint';
 
 const UP = new Vector3(0, 1, 0);
@@ -29,6 +31,7 @@ export function newSession(app: App) {
   app.session = new FlightSession(stage, computeBuild(save.data.loadout), app.handling(), save.data.supplies, war ? null : run?.first ?? (foe && !foe.target && lastMission === 'duel' ? squad(foe, foeCount) : foe), undefined, run, war);
   app.world.setSession(app.session);
   if (app.session.duel) warmText((war ? castOf(war.grade) : run ? Gauntlet.cast : [app.session.duel.def]).flatMap((o) => [o.name, o.rank, ...(o.ults ?? []).flatMap((u) => [u.name, u.hint])]));
+  if (war && !HAS_MOUSE) warmPad(ultSpec(save.data.loadout.ult, save.data.loadout.mod));
   app.pipeline.retry();
   if (run || war) app.world.rehearseCast(app.session);
   app.world.rehearse();
@@ -51,9 +54,9 @@ export class LaunchScreen implements Screen {
 
   constructor(private readonly app: App) {
     const war = !app.training && save.data.lastMission === 'fleet';
-    this.status = h('p', { text: war ? `${opById(save.data.lastOp).win}と勝ち。墜とされても、次の機体で飛び立てる。` : 'カタパルト接続よし。推力を上げて待機中。' });
+    this.status = h('p', { text: war ? `${opById(save.data.lastOp).win}と勝ち。墜とされても、次の機体で飛び立てる。` : `${stageById(save.data.lastStage).surface === 'lava' ? AFLOAT : ''}カタパルト接続よし。推力を上げて待機中。` });
     const touch = matchMedia('(pointer: coarse)').matches;
-    const ult = `ULT ${partById(save.data.loadout.ult).name}`;
+    const ult = `ULT ${ultSpec(save.data.loadout.ult, save.data.loadout.mod).name}`;
     const [stick, pads] = save.data.settings.lefty ? ['右', '左'] : ['左', '右'];
     // 敵が2機以上のときだけ出す
     const many = war || (!app.training && save.data.lastMission === 'duel' && save.data.foeCount > 1);

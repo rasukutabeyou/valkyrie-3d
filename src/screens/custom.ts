@@ -63,7 +63,10 @@ export class CustomScreen extends HangarBacked {
     const { slot, part } = customAt;
     customAt.part = null;
     this.open(slot);
-    if (part) this.select(part);
+    if (part) {
+      this.select(part);
+      this.reveal();
+    }
   }
 
   leave() {
@@ -92,6 +95,13 @@ export class CustomScreen extends HangarBacked {
     this.modBox.hidden = slot !== 'ult';
     this.focus(slot);
     this.show(null);
+    this.reveal();
+  }
+
+  /** 選んでいるものが、一覧の下に隠れていたら、見えるところまで送る */
+  private reveal() {
+    const box = this.list.parentElement!, on = this.tiles.find((t) => t.p.id === this.shown[customAt.slot]);
+    if (on) box.scrollTop += Math.max(0, on.el.getBoundingClientRect().bottom - box.getBoundingClientRect().bottom + 12);
   }
 
   /** 機体を切り替えたとき。試着はやめて、その機体の装備を見せる(3D は planeTabs が替えている) */

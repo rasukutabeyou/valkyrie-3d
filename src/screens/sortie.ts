@@ -5,7 +5,7 @@ import { LEVELS, opById, OPS, PLANES } from '../data/fleet';
 import { BOSSES, CHOICES, opponentById } from '../data/opponents';
 import { partById } from '../data/parts';
 import { duelKey, fleetKey, MISSIONS, save, type Mission } from '../data/save';
-import { stageById, STAGES, type StageDef } from '../data/stages';
+import { AFLOAT, stageById, STAGES, type StageDef } from '../data/stages';
 import { SUPPLIES } from '../data/supplies';
 import { EVERY } from '../sim/gauntlet';
 import { arrowFocus, fmt, fmtTime, h, panelScreen, segmented } from '../ui/dom';
@@ -110,7 +110,7 @@ export class SortieScreen implements Screen {
     const c = CLIMATES[this.stage.climate];
     this.climate.style.setProperty('--tint', `#${this.stage.tint.toString(16).padStart(6, '0')}`);
     this.climate.classList.toggle('plain', !c.bad);
-    this.climate.replaceChildren(h('p', {}, h('b', { text: c.name }), c.desc),
+    this.climate.replaceChildren(h('p', {}, h('b', { text: c.name }), c.desc, save.data.lastMission === 'fleet' && this.stage.surface === 'lava' ? AFLOAT : null),
       ...(c.bad && c.good ? [h('dl', {}, h('div', {}, h('dt', { class: 'lose', text: '注意' }), h('dd', { text: c.bad })), h('div', {}, h('dt', { text: '有利' }), h('dd', { text: c.good })))] : []));
   }
 

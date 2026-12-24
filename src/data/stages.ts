@@ -54,6 +54,9 @@ export interface StageDef {
   reward: number;
 }
 
+/** 溶岩の上に、船が浮いていられるわけ */
+export const AFLOAT = '船は、溶岩に耐える特殊装甲で浮いている。';
+
 /** 外輪山。中心(x, z)を、半径 r の輪で囲む */
 const caldera = (x: number, z: number, r: number, height: number, n = 14): IslandDef[] =>
   Array.from({ length: n }, (_, i) => {
