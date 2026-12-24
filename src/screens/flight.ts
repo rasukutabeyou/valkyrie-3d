@@ -146,6 +146,7 @@ export class FlightScreen implements Screen {
     this.edge = climateEdge(this.s.climate);
     if (this.edge) this.el.prepend(this.edge.el);
     this.el.classList.toggle('env', this.s.climate.id !== 'calm');
+    this.el.classList.toggle('lap', !this.s.duel);
     const { battle } = this.s;
     if (battle) {
       this.flow = new BattleFlow({

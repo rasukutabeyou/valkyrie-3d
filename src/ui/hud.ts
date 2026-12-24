@@ -152,7 +152,7 @@ export class Hud extends Paint {
     const mm = `${Math.floor(co.time / 60)}:${(co.time % 60).toFixed(1).padStart(4, '0')}`;
     this.text(mm, tx, ty + 31 * u, 34 * u, 'left', co.time > s.stage.par && !co.completed ? WARN : MAIN, 700);
     this.text(`目標 ${s.stage.par}秒${info.best ? `   自己ベスト ${info.best.toFixed(1)}秒` : ''}`, tx, ty + 58 * u, 15 * u, 'left', DIM);
-    if (s.climate.id === 'frost') climateRow(this, s.climate, tx, ty + 76 * u, u, Math.floor(info.time * 3) % 2 === 0);
+    if (s.climate.id === 'frost') climateRow(this, s.climate, tx, ty + 76 * u, u, Math.floor(info.time * 3) % 2 === 0, wide);
     }
 
     // --- 消耗品 ---
@@ -334,7 +334,8 @@ export class Hud extends Paint {
     // スマホでは、お知らせやレーダーの場所を空けるため、名前と時間を1行に収める
     const tight = small && o.touch, run = s.run, war = s.battle;
     const many = d.foes.length > 1;
-    if (!war) this.versus(d, run, o);
+    const env = rowOf(s.climate, u);
+    if (!war) this.versus(d, run, o, env);
 
     // --- 自機の耐久 ---
     const hy = war ? this.war.head(s, war, o) : ty + (tight ? 26 : 58) * u, hp = me.hp / me.maxHp;
@@ -342,7 +343,6 @@ export class Hud extends Paint {
     this.bar(tx + 36 * u, hy, 118 * u, 8 * u, hp, hp < 0.35 ? WARN : MAIN);
     this.text(String(Math.ceil(me.hp)), tx + 162 * u, hy + 4 * u, 17 * u, 'left', hp < 0.35 ? WARN : MAIN);
     // 空域の環境。母艦の砲座では、機体のことなので出さない
-    const env = rowOf(s.climate, u);
     if (env && s.seat !== 'turret') climateRow(this, s.climate, tx, hy + 17 * u, u, blink, o.wide);
 
     // --- 武器 ---
@@ -575,11 +575,11 @@ export class Hud extends Paint {
   }
 
   /** 左上の、相手の名前と時間。連戦では得点も出す */
-  private versus(d: Duel, run: Gauntlet | null, o: View) {
+  private versus(d: Duel, run: Gauntlet | null, o: View, env: number) {
     const { u, tx, ty } = o, tight = o.small && o.touch, many = d.foes.length > 1;
     const clock = `${Math.floor(d.time / 60)}:${(d.time % 60).toFixed(1).padStart(4, '0')}`;
     this.text(`${run ? `${run.n}  ` : ''}${d.def.name}${many ? ` ×${d.live.length || 1}` : tight ? '' : `  ${d.def.rank}`}`, tx, ty, 19 * u, 'left', MAIN);
-    if (run) this.tally(run, d, o);
+    if (run) this.tally(run, d, o, env);
     if (tight && run) { /* 時間の代わりに、得点を出す(tally) */ }
     else if (tight) this.text(clock, tx + 184 * u, ty, 27 * u, 'right', MAIN, 700);
     else this.text(clock, tx, ty + 31 * u, 34 * u, 'left', MAIN, 700);
@@ -594,8 +594,8 @@ export class Hud extends Paint {
     this.card = { title, sub, t: 3, edge };
   }
 
-  /** 得点と倍率。スマホの縦では1行目と2行目の右、横では耐久の下、PC では右上 */
-  private tally(run: Gauntlet, d: Duel, o: View) {
+  /** 得点と倍率。スマホの縦では1行目と2行目の右、横では耐久(と空域の環境 env)の下、PC では右上 */
+  private tally(run: Gauntlet, d: Duel, o: View, env: number) {
     const { u, tx, ty } = o, tight = o.small && o.touch, up = this.glowT > 0;
     this.score += (run.score - this.score) * 0.14;
     if (Math.abs(run.score - this.score) < 6) this.score = run.score;
@@ -607,8 +607,8 @@ export class Hud extends Paint {
       this.text(score, x, ty + 12 * u, 38 * u, 'right', up ? MARK : MAIN, 700);
       this.text(mult, x, ty + 44 * u, 22 * u, 'right', c, 700);
     } else if (o.wide) {
-      this.text(score, tx, ty + 50 * u, 25 * u, 'left', up ? MARK : MAIN, 700);
-      this.text(mult, tx + 184 * u, ty + 50 * u, 19 * u, 'right', c, 700);
+      this.text(score, tx, ty + 50 * u + env, 25 * u, 'left', up ? MARK : MAIN, 700);
+      this.text(mult, tx + 184 * u, ty + 50 * u + env, 19 * u, 'right', c, 700);
     } else {
       const x = Math.min(this.w - 122, tx + 300 * u);
       this.text(score, x, ty, 25 * u, 'right', up ? MARK : MAIN, 700);

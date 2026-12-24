@@ -145,9 +145,10 @@
 /* 縦向き: 照準と自機を隠さないよう、右上の空いた所にお知らせを出す */
 @media (orientation: portrait) {
   .touching .flight-msg { left: auto; right: 12px; top: 62px; bottom: auto; transform: none; max-width: min(100vw - 112px, 420px); padding: 7px 14px; }
-  /* 母艦戦は、左上に母艦の耐久の行が増える。氷や熱のある空域では、その帯も増える */
-  .touching.war .flight-msg, .touching.env .flight-msg { top: 74px; }
+  /* 母艦戦は、左上に母艦の耐久の行が増える。氷や熱のある空域では、その帯も増える。2行になっても、すぐ下の警告に重ならないよう、詰めて組む */
+  .touching.war .flight-msg, .touching.env .flight-msg { top: 74px; padding: 5px 12px; font-size: 13px; line-height: 1.35; }
   .touching.war.env .flight-msg { top: 88px; }
+  .touching.lap.env .flight-msg { top: 98px; }
 }
 /* 横向きのスマホ: 操縦桿とボタンの間に、お知らせを出す */
 @media (max-height: 480px) and (orientation: landscape) {
