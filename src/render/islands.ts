@@ -65,7 +65,7 @@ const groundMaterial = () =>
 function buildIsland(t: Terrain, index: number, detail: number) {
   const d = t.islands[index];
   const ext = Terrain.extent(d);
-  const cell = (d.kind === 'stack' ? 4.2 : 12.5) / detail;
+  const cell = ({ stack: 4.2, berg: 14, horn: 9, basalt: 7, cone: 40, rim: 90 }[d.kind as string] ?? 12.5) / detail;
   const n = Math.min(300, Math.ceil((ext * 2) / cell));
   const size = ext * 2, step = size / n, N = n + 1;
   const h = new Float32Array(N * N);
@@ -174,7 +174,7 @@ export class Islands {
 
       const r = rng(s.seed * 50 + i);
       const ext = Terrain.extent(d);
-      const want = Math.round((d.kind === 'green' ? 3400 : d.kind === 'ridge' ? 1700 : 130) * detail * detail);
+      const want = Math.round(({ green: 3400, ridge: 1700, stack: 130 }[d.kind as string] ?? 0) * detail * detail);
       const list: { m: Matrix4; c: Color }[] = [];
       for (let k = 0; k < want * 4 && list.length < want; k++) {
         const x = d.x + (r() * 2 - 1) * ext, z = d.z + (r() * 2 - 1) * ext;
