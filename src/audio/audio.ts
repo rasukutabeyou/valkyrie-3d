@@ -166,6 +166,12 @@ export class GameAudio implements Synth {
     this.tone(52, 0, 1.1, 0.9 * v, 'sine', 26);
     this.tone(196, 0.03, 0.9, 0.16 * v, 'triangle', 170);
   }
+  /** 砲手の席に着く、操縦に戻る */
+  seat(on: boolean) {
+    this.burst('bandpass', on ? 420 : 900, on ? 1300 : 380, 0.16, 0.4, 0.02);
+    this.tone(on ? 150 : 230, 0.02, 0.1, 0.3, 'triangle', on ? 230 : 150);
+    this.burst('lowpass', 1500, 260, 0.09, 0.7, 0.003, 0.15);
+  }
   clank() {
     const now = this.ctx?.currentTime ?? 0;
     if (now - this.lastClank < 0.07) return;

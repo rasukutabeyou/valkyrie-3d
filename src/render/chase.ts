@@ -12,6 +12,8 @@ export interface ChaseTarget {
   assist: boolean;
   /** 機体の大きさに合わせて、標準より引く距離(m) */
   extra?: number;
+  /** 全体の大きさの倍率。大きくした母艦の甲板にいる間は、機体と同じだけ引く */
+  size?: number;
 }
 
 const WORLD_UP = new Vector3(0, 1, 0);
@@ -50,6 +52,7 @@ export class ChaseRig {
   private readonly q = new Quaternion();
   private readonly m = new Matrix4();
   private back = 20;
+  private size = 1;
   private side = 0;
   private rise = 0;
   private inverted = 0;
@@ -64,6 +67,7 @@ export class ChaseRig {
     this.lead.set(0, 0, 0);
     this.back = 20 + (t.extra ?? 0);
     this.side = this.rise = this.inverted = 0;
+    this.size = t.size ?? 1;
     this.place(t.pos);
   }
 
@@ -93,6 +97,7 @@ export class ChaseRig {
       this.rise = lerp(this.rise, clamp(-this.lead.dot(this.right) * 1.1, -1.8, 1.8), damp(3, dt));
       this.turn = this.w.length();
     }
+    this.size = t.size ?? 1;
     this.place(t.pos, lookBack);
   }
 
@@ -133,10 +138,10 @@ export class ChaseRig {
   }
 
   private place(p: Vector3, lookBack = false) {
-    const f = lookBack ? -1 : 1;
+    const f = lookBack ? -1 : 1, z = this.size;
     this.right.copy(this.dir).cross(this.up).normalize();
-    this.pos.copy(p).addScaledVector(this.dir, -this.back * f).addScaledVector(this.up, 4.3 + this.rise).addScaledVector(this.right, this.side);
-    this.v.copy(p).addScaledVector(this.up, lookBack ? 1 : 2.2 + this.rise * 0.5).addScaledVector(this.dir, lookBack ? 0 : 60);
+    this.pos.copy(p).addScaledVector(this.dir, -this.back * f * z).addScaledVector(this.up, (4.3 + this.rise) * z).addScaledVector(this.right, this.side * z);
+    this.v.copy(p).addScaledVector(this.up, (lookBack ? 1 : 2.2 + this.rise * 0.5) * z).addScaledVector(this.dir, lookBack ? 0 : 60 * z);
     this.quat.setFromRotationMatrix(this.m.lookAt(this.pos, this.v, this.up));
   }
 }

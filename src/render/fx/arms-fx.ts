@@ -100,7 +100,9 @@ export class ArmsFx {
     this.time += dt;
     this.bullets(d, lag);
     // 操縦席からは、発射炎が照準をふさぐので小さくする
-    this.flash(d, d.player, jet, cockpit ? 0.3 : 1, dt);
+    // 迎撃砲座の発射炎は、砲の絵(turret.ts)が受け持つ
+    if (d.seat === 'turret') this.shots = d.shots;
+    else this.flash(d, d.player, jet, cockpit ? 0.3 : 1, dt);
     for (const { foe, jet: j } of foes) if (foe && j) this.flash(d, foe.fighter, j.object, 1, dt);
     this.missiles.begin();
     for (const m of d.missiles) {
@@ -150,7 +152,7 @@ export class ArmsFx {
     const shot = f.gun.pellets > 1 ? 1.5 : 1, size = (0.6 + 0.7 * L.width) * shot * big * (this.blaze && mine ? 1.35 : 1);
     const hot = f.gun.temper ? 0.35 + 0.65 * f.glow : 1, c = this.blaze && mine ? this.blaze : tint(L.color);
     this.p.copy(AIRFRAMES[f.body].mounts.gun.at).applyMatrix4(obj.matrixWorld);
-    this.v.copy(f.craft.fwd);
+    this.v.copy(f.nose.fwd);
     this.p.addScaledVector(this.v, 1);
     // 照準の先を隠さないよう、光の筋は斜めに出す
     this.kit.glows.add(this.p, 2.1 * size, c, 0.6 * k * hot, STAR, 2, 0, Math.PI / 4);

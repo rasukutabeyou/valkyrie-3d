@@ -58,6 +58,10 @@ export class ShipDamage {
   private room = STEADY;
   private sunk = 0;
   private object: Object3D | null = null;
+  /** 船の大きさの倍率。火や爆発も、船に合わせて大きくする */
+  private get size() {
+    return this.object?.scale.x ?? 1;
+  }
   /** 沈める前の姿勢と、最後に自分で動かした姿勢 */
   private readonly home = { p: new Vector3(), q: new Quaternion() };
   private readonly last = { p: new Vector3(), q: new Quaternion() };
@@ -113,12 +117,12 @@ export class ShipDamage {
       f.smoke += p.y > -14 ? dt * 2.4 : 0;
       for (; f.smoke > 1; f.smoke--) this.puff(this.w.set(p.x + rand(-6, 6), 1.5, p.z + rand(-6, 6)), this.v.set(rand(-3, 3), rand(7, 12), rand(-3, 3)).addScaledVector(WIND, 0.6), rand(6, 9), 9, 2.4, WHITE, 0.4, 0, 0.6, this.room);
       f.out += dt;
-      this.plume(f.last, f, (0.65 + 0.35 * k) * f.size, k);
+      this.plume(f.last, f, (0.65 + 0.35 * k) * f.size * this.size, k);
       return;
     }
     f.out = 0;
     f.last.copy(p);
-    const s = (0.65 + 0.35 * k) * f.size;
+    const s = (0.65 + 0.35 * k) * f.size * this.size;
     f.flame += dt * 7 * k;
     for (; f.flame > 1; f.flame--) {
       this.w.set(p.x + rand(-2.6, 2.6) * s, p.y + rand(-0.5, 1.6), p.z + rand(-2.6, 2.6) * s);
@@ -160,7 +164,7 @@ export class ShipDamage {
     this.spray += dt * 32 * wild;
     for (; this.spray > 1; this.spray--) {
       const p = o.localToWorld(this.w.set((Math.random() < 0.5 ? -1 : 1) * rand(20, 34), 17, rand(-140, 150)));
-      if (p.y > 13 || p.y < -22) continue;
+      if (p.y > 13 * this.size || p.y < -22 * this.size) continue;
       p.y = 1;
       this.puff(p, this.v.set(rand(-7, 7), rand(12, 30), rand(-7, 7)), rand(7, 12), rand(9, 15), rand(1.4, 2.3), WHITE, 0.62, 0, 0.7);
     }
@@ -183,7 +187,7 @@ export class ShipDamage {
     // 艦尾から先に、右へ傾きながら沈む。はじめは持ちこたえ、だんだん速くなる
     const drop = 3 * smoothstep(0, 0.3, s) + 85 * Math.pow(Math.max(0, s - 0.24) / 0.76, 2.1);
     const pitch = 0.42 * smoothstep(0.14, 0.95, s), roll = -0.1 * smoothstep(0, 0.35, s) - 0.14 * smoothstep(0.3, 1, s);
-    o.position.copy(home.p).setY(home.p.y - drop);
+    o.position.copy(home.p).setY(home.p.y - drop * o.scale.x);
     o.quaternion.copy(home.q).multiply(this.q.setFromAxisAngle(this.v.set(1, 0, 0), pitch)).multiply(this.q.setFromAxisAngle(this.v.set(0, 0, 1), roll));
     last.p.copy(o.position);
     last.q.copy(o.quaternion);
@@ -191,14 +195,14 @@ export class ShipDamage {
 
   /** 対艦ミサイルの命中 */
   hit(at: Vector3, big: boolean) {
-    const k = big ? 1.5 : 1;
+    const k = (big ? 1.5 : 1) * Math.sqrt(this.size);
     this.flash(at, 7 * k, 34 * k, FIRE, 0.42, 0.9);
     this.flash(at, 8 * k, 62 * k, HOT, 0.45, 0.3, RING);
     this.kit.sparks.burst(at, null, Math.round(26 * k), 190 * k, HOT, { life: 1.2, fall: 60, width: 0.85 });
     this.fireball(at, Math.round(13 * k), 9 * k, 40 * k);
     this.smoke(at, Math.round(10 * k), 11 * k, 26 * k);
     // 水線の近くに当たると、水柱が上がる
-    if (at.y < 14) for (let i = 0; i < 12 * k; i++) this.puff(this.w.set(at.x + rand(-4, 4), 1, at.z + rand(-4, 4)), this.v.set(rand(-9, 9), rand(20, 52) * k, rand(-9, 9)), rand(6, 10) * k, rand(9, 14), rand(1.5, 2.5), WHITE, 0.62, 0, 0.7);
+    if (at.y < 14 * this.size) for (let i = 0; i < 12 * k; i++) this.puff(this.w.set(at.x + rand(-4, 4), 1, at.z + rand(-4, 4)), this.v.set(rand(-9, 9), rand(20, 52) * k, rand(-9, 9)), rand(6, 10) * k, rand(9, 14), rand(1.5, 2.5), WHITE, 0.62, 0, 0.7);
     // 少し遅れて、中で誘爆する
     if (this.object) for (let i = 0; i < (big ? 3 : 1); i++) this.later(at, 0.18 + i * 0.22, 8 * k, 0.95 * k);
   }
@@ -210,7 +214,7 @@ export class ShipDamage {
       return;
     }
     // 艦橋のような大きい爆発は、粒の数を増やさず、1つずつを大きくして見せ場にする
-    const k = Math.sqrt(size), grand = size > 1.5, g = grand ? 1.5 : 1;
+    const k = Math.sqrt(size * this.size), grand = size > 1.5, g = grand ? 1.5 : 1;
     this.flash(at, 7 * k, 34 * k * g, FIRE, 0.5, 0.95);
     this.flash(at, 8 * k, 70 * k, HOT, 0.5, 0.32, RING);
     this.kit.sparks.burst(at, null, Math.round(34 * k), 210 * g, HOT, { life: 1.6, fall: 60, width: 0.9 });
@@ -380,7 +384,7 @@ export class Torpedoes {
   /** id: 同じ弾を見分けるもの(煙の尾をつなぐため)  dir: 進む向き  big: 敵艦の大型ミサイル(ふた回り大きい) */
   add(id: object, pos: Vector3, dir: Vector3, speed: number, big: boolean) {
     if (this.n >= MAX_TORPEDOES) return;
-    const k = big ? 2.3 : 1.25, j = this.jets[this.n];
+    const k = big ? 3.2 : 2, j = this.jets[this.n];
     // 翼が傾かないよう、上を向けたまま進む向きへ回す
     this.m.lookAt(A.set(0, 0, 0), dir, UP).scale(this.s.setScalar(k)).setPosition(pos);
     this.mesh.setMatrixAt(this.n, this.m);

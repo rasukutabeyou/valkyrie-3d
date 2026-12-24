@@ -1,9 +1,10 @@
 import { Vector3 } from 'three';
 import type { App } from '../app/app';
 import type { Action } from '../app/input';
-import { PLANES } from '../data/fleet';
+import { PLANES, SCALE } from '../data/fleet';
 import type { Battle, BattleEvent } from '../sim/battle';
 import type { DuelEvent } from '../sim/duel';
+import type { SeatId } from '../sim/seat';
 import type { CrashCause, FlightSession } from '../sim/session';
 import type { Hud } from '../ui/hud';
 import { MARK } from '../ui/paint';
@@ -23,8 +24,8 @@ export interface Deck {
   say(text: string, secs?: number): void;
   /** 使い方を教えている最中でも、割り込んで知らせる */
   tell(text: string, secs: number): void;
-  /** 初めてのときだけ、使い方を伝える。もう伝えたものなら false */
-  teach(id: string, text: string, secs: number): boolean;
+  /** 初めてのときだけ、使い方を伝える。もう伝えたものなら false。now なら、ほかの説明の途中でも替える */
+  teach(id: string, text: string, secs: number, now?: boolean): boolean;
   /** 撃墜の瞬間、時間をゆっくりにする(秒) */
   slow(secs: number): void;
   /** 飛行画面の上に板を重ねる */
@@ -85,6 +86,18 @@ export class BattleFlow {
     this.deck.say({ sea: '海面に接触', land: '地形に接触', ship: '船に接触', shot: '機体を撃墜された' }[what], 2.5);
   }
 
+  /** 砲手の席に着いた、または操縦に戻った */
+  seat(id: SeatId | null) {
+    const { deck, s, b } = this, { app } = deck;
+    app.world.changeSeat(s);
+    if (id === 'turret') app.audio.engine(null);
+    if (b.outcome || s.phase !== 'flight') return;
+    app.audio.seat(!!id);
+    if (id === 'turret') deck.teach('turret', '照準を合わせて撃ち落とす。機体は、自動で飛んでいる', 4.5, true);
+    else if (id === 'orbit') deck.teach('orbit', '機体は、自動で敵艦のまわりを回る。砲台を狙って撃つ', 4.5, true);
+    else deck.say('操縦に戻った', 1.3);
+  }
+
   /** 母艦へ戻って乗り換える */
   home() {
     const { deck, s, b } = this, me = s.duel!.player, hp = me.hp / me.maxHp;
@@ -143,7 +156,7 @@ export class BattleFlow {
     } else if (view === 'crash' && this.t > FALL) this.open('次の機体を選ぶ');
     else if (this.flying && this.s.canReturn) {
       const me = this.s.duel!.player;
-      if (me.hp < me.maxHp * 0.45) this.deck.teach('swap', `${this.deck.touch ? '「交代」' : 'Enter '}で母艦へ戻り、別の機体に乗り換えられる`, 4);
+      if (me.hp < me.maxHp * 0.45 && !this.s.offer) this.deck.teach('swap', `${this.deck.touch ? '「交代」' : 'Enter '}で母艦へ戻り、別の機体に乗り換えられる`, 4);
     }
     board?.update(b.planes.map((p, i) => ({ repair: p.repair, note: p.repair > 0 ? this.notes[i] : '' })));
   }
@@ -156,8 +169,9 @@ export class BattleFlow {
       return [this.s.craft.pos, 26];
     }
     const at = this.view === 'target' ? this.b.target!.pos : HOME;
-    world.watchShip(at, this.t, !!this.board);
-    return [at, 190];
+    const size = this.view === 'target' ? SCALE.foe : SCALE.own;
+    world.watchShip(at, this.t, !!this.board, size);
+    return [at, 190 * size];
   }
 
   /** 戦況の知らせ */
@@ -183,7 +197,7 @@ export class BattleFlow {
         break;
       case 'torpedo':
         a.torpedoAway();
-        if (!deck.teach(e.big ? 'big-torpedo' : 'torpedo', `${e.big ? '敵艦が、母艦へ大型ミサイルを撃った' : '対艦ミサイルが放たれた'}。撃てば落とせる${deck.touch ? '' : '(赤いひし形)'}`, 4.5)) deck.say(e.big ? '敵艦が大型ミサイルを撃った' : '対艦ミサイルが放たれた', 2);
+        if (!deck.teach('torpedo', `${e.big ? '敵艦が、母艦へ大型ミサイルを撃った' : '対艦ミサイルが放たれた'}。近づいたら、${deck.touch ? '「迎撃砲座」のボタン' : 'G '}で母艦の砲に着き、撃ち落とす`, 5.5)) deck.say(e.big ? '敵艦が大型ミサイルを撃った' : '対艦ミサイルが放たれた', 2);
         break;
       case 'repaired':
         // 選んでいる間は、札が光って分かる

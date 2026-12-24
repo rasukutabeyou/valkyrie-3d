@@ -151,6 +151,7 @@ export class Gunner {
       m.tilt = TILT.turret;
       d.select(x);
       m.face(at);
+      d.shakeOff();
     } else {
       const c = me.craft, t = this.b.target!.pos;
       this.back = null;

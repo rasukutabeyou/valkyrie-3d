@@ -746,7 +746,10 @@ export class Duel {
         vel.x += (this.rand() - 0.5) * g.spread;
         vel.y += (this.rand() - 0.5) * g.spread;
         vel.z += (this.rand() - 0.5) * g.spread;
-        this.shoot(a, c.pos.clone().addScaledVector(c.fwd, 9), vel.multiplyScalar(g.speed).add(c.vel), damage);
+        const from = c.pos.clone().addScaledVector(c.fwd, 9);
+        // 母艦の砲座では、左右の砲から交互に出す
+        if (mine && this.seat === 'turret') from.addScaledVector(c.right, this.shots % 2 ? 1.6 : -1.6).addScaledVector(c.up, -2.1);
+        this.shoot(a, from, vel.multiplyScalar(g.speed).add(c.vel), damage);
       }
       if (mine) this.shots += g.pellets;
     }

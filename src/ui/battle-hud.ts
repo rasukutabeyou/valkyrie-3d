@@ -3,12 +3,14 @@ import type { Battle } from '../sim/battle';
 import type { Duel } from '../sim/duel';
 import type { Foe } from '../sim/foe';
 import { Torpedo } from '../sim/gear';
+import { inbound } from '../sim/seat';
 import type { FlightSession } from '../sim/session';
+import { Striker } from '../sim/striker';
 import { DIM, face, HEAT, INK, MAIN, MARK, WARN, type Paint, type View } from './paint';
 
 const OWN = new Vector3(0, 0, 0);
 /** 船の名前を出す高さ(m)。艦橋の上 */
-const MAST = 78;
+const MAST = 130;
 /** この秒数を切ったら、着弾の近い対艦ミサイルとして赤くする */
 const SOON = 8;
 
@@ -111,16 +113,11 @@ export class BattleHud {
     }
   }
 
-  /** 母艦へ向かっている対艦ミサイルを、着弾の早い順に並べたもの */
-  coming(d: Duel) {
-    return d.foes.filter((x) => x.alive && x.gear instanceof Torpedo).sort((a, b) => etaOf(a) - etaOf(b));
-  }
-
   /** 狙っていない対艦ミサイルの印。ひし形と、着弾までの秒数 */
   torpedoes(d: Duel, cam: PerspectiveCamera, o: View) {
-    const { p } = this, { u } = o;
+    const { p } = this, { u } = o, main = p.project(d.enemy.viewPos, cam);
     let arrows = 0;
-    for (const x of this.coming(d)) {
+    for (const x of inbound(d)) {
       if (x === d.focus) continue;
       const q = p.project(x.fighter.viewPos, cam), eta = etaOf(x), left = `${Math.ceil(eta)}秒`;
       if (q.behind || q.x < 20 || q.x > p.w - 20 || q.y < 30 || q.y > p.h - 30) {
@@ -130,13 +127,14 @@ export class BattleHud {
       }
       const r = 10 * u;
       p.line([q.x, q.y - r, q.x + r, q.y, q.x + r, q.y, q.x, q.y + r, q.x, q.y + r, q.x - r, q.y, q.x - r, q.y, q.x, q.y - r], WARN, 1.8);
-      p.text(left, q.x, q.y + r + 11 * u, 15 * u, 'center', WARN, 700);
+      // 狙っているものの近くでは、文字が重なるので、印だけにする
+      if (main.behind || Math.abs(main.x - q.x) > 60 * u || Math.abs(main.y - q.y) > 46 * u) p.text(left, q.x, q.y + r + 11 * u, 15 * u, 'center', WARN, 700);
     }
   }
 
   /** 対艦ミサイルの警告。出したら true */
   alarm(d: Duel, y: number, o: View, blink: boolean) {
-    const [x, ...rest] = this.coming(d);
+    const [x, ...rest] = inbound(d);
     if (!x || d.outcome) return false;
     const eta = etaOf(x), soon = eta < SOON, small = o.small && !o.wide;
     const text = `${x.def.name}${rest.length ? ` ×${rest.length + 1}` : ''} 着弾まで${Math.ceil(eta)}秒`;
@@ -152,9 +150,34 @@ export class BattleHud {
 
   /** 狙っている敵の枠に添える言葉。機体なら名前と距離、対艦ミサイルなら着弾までの秒数 */
   label(x: Foe, dist: number) {
-    return x.gear instanceof Torpedo ? `${x.def.name} ${Math.ceil(x.gear.eta)}秒` : `${x.def.role === 'strike' ? x.def.rank : x.def.name} ${meters(dist)}`;
+    return x.gear instanceof Torpedo ? `${x.def.name} ${Math.ceil(x.gear.eta)}秒` : x.def.role === 'strike' ? toneOf(x).name + (dueOf(x) < SHOW ? '' : ` ${meters(dist)}`) : `${x.def.name} ${meters(dist)}`;
+  }
+
+  /** 旋回射撃の動きを、対空砲に読まれた度合い。照準のすぐ下に出す */
+  reading(s: FlightSession, o: View, blink: boolean) {
+    // 縦向きのスマホでは、席のボタンの反対側へ寄せる
+    const { p } = this, { u } = o, g = s.gunner!, x = o.nose.x + (o.small && !o.wide ? (o.lefty ? 70 : -70) : 0);
+    if (g.read < 0.05) return;
+    const W = 120 * u, y1 = o.nose.y + (o.small ? 82 : 104) * u, hot = g.read > 0.6, c = hot ? WARN : g.read > 0.35 ? HEAT : MAIN;
+    p.bar(x - W / 2, y1, W, 5 * u, g.read, c);
+    if (!hot) p.text('動きを読まれる', x, y1 + 15 * u, 14 * u, 'center', DIM);
+    else if (g.shedIn <= 0) p.tag(o.touch ? 'ロールで外す' : 'ロールで外す [Q / E]', x, y1 + 20 * u, 18 * u, blink ? MARK : MAIN);
+  }
+
+  /** 着ける席と、操縦へ戻るためのキー(PC だけ。スマホではボタンが受け持つ) */
+  key(s: FlightSession, y: number, o: View, blink: boolean) {
+    const { offer, seat } = s;
+    if (offer === 'turret') this.p.tag('迎撃砲座へ [G]', this.p.w / 2, y, 22 * o.u, blink ? MARK : MAIN);
+    else if (offer || seat) this.p.text(offer ? '旋回射撃へ [G]' : '操縦へ戻る [G]', this.p.w / 2, y, 18 * o.u, 'center', MAIN);
   }
 }
 
-/** 狙っていない敵の、印の色と添える名前。攻撃機は、戦闘機より先に止めたいので目立たせる */
-export const toneOf = (x: Foe): { color: string; name: string } => (x.def.role === 'strike' ? { color: HEAT, name: x.def.rank } : { color: DIM, name: '' });
+/** 攻撃機が対艦ミサイルを放つまでの秒数。これより近づいたら、距離の代わりに見せる */
+const SHOW = 16;
+const dueOf = (x: Foe) => (x.pilot instanceof Striker ? x.pilot.due : Infinity);
+/** 狙っていない敵の、印の色と添える名前。攻撃機は、戦闘機より先に止めたいので目立たせる。timed は、名前に秒数が入っているか */
+export const toneOf = (x: Foe): { color: string; name: string; timed: boolean } => {
+  if (x.def.role !== 'strike') return { color: DIM, name: '', timed: false };
+  const due = dueOf(x), timed = due < SHOW;
+  return { color: due < 6 ? WARN : HEAT, name: timed ? `${x.def.rank} 発射まで${Math.ceil(due)}秒` : x.def.rank, timed };
+};

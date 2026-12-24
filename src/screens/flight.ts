@@ -134,7 +134,10 @@ export class FlightScreen implements Screen {
           this.lessonT = 0;
           this.say(t, secs);
         },
-        teach: (id, t, secs) => this.teach(id, t, secs),
+        teach: (id, t, secs, now) => {
+          if (now) this.lessonT = 0;
+          return this.teach(id, t, secs);
+        },
         slow: (secs) => { this.slow = Math.max(this.slow, secs); },
         overlay: (el) => this.el.insertBefore(el, this.pause),
         refit: () => this.refit(),
@@ -284,7 +287,12 @@ export class FlightScreen implements Screen {
     const { app, s } = this;
     if (a === 'pause') this.setPause(!this.paused);
     if (this.paused) return;
-    if (a === 'view') app.world.view = app.world.view === 'chase' ? 'cockpit' : 'chase';
+    if (a === 'view' && !s.seat) app.world.view = app.world.view === 'chase' ? 'cockpit' : 'chase';
+    if (a === 'seat' && this.flow?.flying) {
+      const ev = s.takeSeat();
+      if (ev.length) ev.forEach((e) => this.handle(e));
+      else app.audio.deny();
+    }
     if (a === 'return' && this.flow) {
       if (s.battle!.outcome) this.finish();
       else if (this.flow.flying) this.flow.home();
@@ -522,6 +530,9 @@ export class FlightScreen implements Screen {
       case 'war':
         this.flow!.on(e.e);
         break;
+      case 'seat':
+        this.flow!.seat(e.id);
+        break;
       case 'airborne':
         app.audio.release();
         w.shake = 0.4;
@@ -571,13 +582,14 @@ export class FlightScreen implements Screen {
 
     const input = app.input.poll(dt);
     if (!still) {
-      if (input.barrel && !s.craft.rolling && s.phase === 'flight') app.audio.whoosh();
-      w.lookBack = app.input.lookBack;
+      if (input.barrel && !s.craft.rolling && s.phase === 'flight' && s.seat !== 'turret') app.audio.whoosh();
+      w.lookBack = app.input.lookBack && !s.seat;
       // 狙う敵を替えるための短押しでは、カメラを動かさない
       const several = !!s.duel && s.duel.foes.length > 1 && s.duel.live.length > 1;
-      w.focusFoe = app.input.focus && (!several || app.input.focusFor >= TAP) && !!s.duel && s.duel.dying < 0 && s.duel.enemy.alive && !s.duel.enemy.hidden && s.phase === 'flight';
+      w.focusFoe = app.input.focus && (!several || app.input.focusFor >= TAP) && !!s.duel && s.duel.dying < 0 && s.duel.enemy.alive && !s.duel.enemy.hidden && s.phase === 'flight' && !s.seat;
       for (const e of s.update(input, dt)) this.handle(e);
       w.syncSession(s, dt);
+      if (s.seat) w.updateSeat(s, dt);
       this.pad?.sync(s, this.hud.seen);
       if (s.duel) {
         w.syncDuel(s.duel, dt);
@@ -587,12 +599,13 @@ export class FlightScreen implements Screen {
       if (this.ended === 99) return;
       this.el.classList.toggle('over', !!this.ended || (!!flow && !flow.flying));
       if (!this.ended && !flow?.outside) {
-        w.updateChase(s, dt);
+        if (!s.seat) w.updateChase(s, dt);
         const c = s.craft;
-        app.audio.engine({ throttle: s.phase === 'flight' ? c.throttle : 1, boost: c.boosting, speed: c.speed, g: c.g });
+        // 母艦の砲座では、機体の音は聞こえない
+        if (s.seat !== 'turret') app.audio.engine({ throttle: s.phase === 'flight' ? c.throttle : 1, boost: c.boosting, speed: c.speed, g: c.g });
       }
     }
-    const outside = !!flow?.outside && !this.ended, [focus, reach] = outside ? flow!.camera(dt) : [s.craft.pos, s.phase === 'stroke' ? 75 : 26] as const;
+    const outside = !!flow?.outside && !this.ended, [focus, reach] = outside ? flow!.camera(dt) : [s.aimPos, s.phase === 'stroke' ? 75 * s.size : s.seat === 'turret' ? 60 : 26] as const;
     if (this.ended > 0 && this.ended < 50) {
       this.ended += dt;
       w.watchCrash(s, dt);
@@ -601,14 +614,14 @@ export class FlightScreen implements Screen {
     w.update(dt, focus, reach);
     const away = !!this.ended || outside;
     app.pipeline.blur = away ? 0 : w.rush;
-    app.pipeline.swing = away || still ? 0 : w.swing;
+    app.pipeline.swing = away || still || s.seat ? 0 : w.swing;
     app.pipeline.screen = away ? null : w.screen;
 
     this.lessonT -= dt;
     if (this.msgT > 0 && (this.msgT -= dt) <= 0) this.msg.classList.remove('on');
     const c = s.craft;
     const ahead = Math.max(0, s.terrain.heightAt(c.pos.x + c.vel.x * 1.6, c.pos.z + c.vel.z * 1.6));
-    const warn = !this.ended && s.phase === 'flight' && !outside && c.pos.y + Math.min(0, c.vel.y) * 1.6 < ahead + 8;
+    const warn = !this.ended && s.phase === 'flight' && !outside && !s.seat && c.pos.y + Math.min(0, c.vel.y) * 1.6 < ahead + 8;
     if (warn && !still && (this.warnT -= dt) <= 0) {
       app.audio.warn();
       this.warnT = 0.5;

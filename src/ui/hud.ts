@@ -66,22 +66,22 @@ export class Hud extends Paint {
     // --- 機首と進行方向 ---
     // 空中戦では、敵と同じ距離での着弾位置を示す(カメラが機体の後ろ上にあるぶんのずれをなくす)
     const duel = s.duel?.active ? s.duel : null;
-    const foeDist = duel && !duel.down ? duel.enemy.viewPos.distanceTo(s.viewPos) : Infinity, reach = clamp(foeDist, 40, 900);
+    const { seat } = s, foeDist = duel && !duel.down ? duel.enemy.viewPos.distanceTo(s.aimPos) : Infinity, reach = clamp(foeDist, 40, 900);
     // 機銃の間合いでは、照準の十字だけを大きく出す(drawDuel)。進行方向の印は紛らわしいので隠す
     const gunning = !!duel && duel.dying < 0 && foeDist < duel.player.reach * 1.15;
-    const nose = this.project(this.tmp.set(0, 0, -reach).applyQuaternion(s.viewQuat).add(s.viewPos), cam);
-    if (!nose.behind && !gunning) this.line([nose.x - 12 * u, nose.y, nose.x - 4 * u, nose.y, nose.x + 4 * u, nose.y, nose.x + 12 * u, nose.y, nose.x, nose.y - 9 * u, nose.x, nose.y - 4 * u]);
+    const nose = this.project(this.tmp.set(0, 0, -reach).applyQuaternion(s.aimQuat).add(s.aimPos), cam);
+    if (!nose.behind && !gunning && !seat) this.line([nose.x - 12 * u, nose.y, nose.x - 4 * u, nose.y, nose.x + 4 * u, nose.y, nose.x + 12 * u, nose.y, nose.x, nose.y - 9 * u, nose.x, nose.y - 4 * u]);
     const vp = this.project(this.tmp.copy(s.viewPos).addScaledVector(c.vel, 900 / Math.max(1, c.speed)), cam);
-    if (!vp.behind && !gunning) {
+    if (!vp.behind && !gunning && !seat) {
       this.circle(vp.x, vp.y, 5 * u, DIM);
       this.line([vp.x - 13 * u, vp.y, vp.x - 5 * u, vp.y, vp.x + 5 * u, vp.y, vp.x + 13 * u, vp.y, vp.x, vp.y - 10 * u, vp.x, vp.y - 5 * u], DIM);
     }
 
-    if (s.pointer.active) this.pointed(s, cam, nose, reach, u);
+    if (s.pointer.active && !seat) this.pointed(s, cam, nose, reach, u);
     if (info.grab) this.tag('クリックすると、マウスで操縦できる', w / 2, h * 0.8, 18 * u, MAIN);
 
     // --- 水平儀 ---
-    if (!nose.behind && !small) {
+    if (!nose.behind && !small && !seat) {
       for (let deg = -60; deg <= 60; deg += 10) {
         const el = (deg * Math.PI) / 180;
         if (Math.abs(el - c.pitch) > 0.3) continue;
@@ -101,8 +101,10 @@ export class Hud extends Paint {
     const cy = wide ? Math.max(h * 0.38, 124) : small ? (info.touch ? mid.y - 60 : h * 0.36) : h * 0.5, sx = wide ? w * 0.5 - 210 : small ? tx : Math.max(tx, w * 0.5 - 440 * u);
     const ax = small ? rx : w - sx, alt = ft.toLocaleString('en-US'), sky = info.warn ? WARN : MAIN;
     this.nums.length = 0;
-    if (small && info.touch && !wide) this.nums.push({ x: sx + 34, y: cy, r: 56 }, { x: ax - 34, y: cy, r: 56 });
-    if (wide) {
+    // 砲手の席では、機体は自動で飛んでいるので、速さや高さは出さない
+    if (small && info.touch && !wide && !seat) this.nums.push({ x: sx + 34, y: cy, r: 56 }, { x: ax - 34, y: cy, r: 56 });
+    if (seat) { /* 出さない */ }
+    else if (wide) {
       const side = info.lefty ? 'right' : 'left', x = info.lefty ? w - sx : sx;
       this.pair(String(kt), 'kt', x, cy, 46 * u, side, MAIN);
       this.pair(alt, 'ft', x, cy + 64 * u, 28 * u, side, sky);
@@ -117,7 +119,7 @@ export class Hud extends Paint {
     }
 
     // --- アフターバーナー残量(スマホでは、加速のボタンの輪で見せる) ---
-    if (!info.touch) {
+    if (!info.touch && !seat) {
       const by = cy + 58 * u, bw = 112 * u;
       this.bar(sx, by, bw, 7 * u, c.ab, c.boosting ? '#ff9d3c' : c.ab < 0.2 ? WARN : MAIN);
       this.text('AB', sx + bw + 8 * u, by + 4 * u, 14 * u, 'left', DIM);
@@ -125,7 +127,7 @@ export class Hud extends Paint {
 
     // --- 方位 ---
     const hy = small ? 22 : 34, span = Math.min(w * 0.4, 420 * u), deg = ((c.heading * 180) / Math.PI + 360) % 360;
-    if (!small) {
+    if (!small && !seat) {
       for (let k = -40; k <= 40; k += 5) {
         const d = Math.round(deg / 5) * 5 + k, off = d - deg;
         const x = w / 2 + (off / 40) * (span / 2);
@@ -151,7 +153,7 @@ export class Hud extends Paint {
     }
 
     // --- 消耗品 ---
-    if (!info.touch) {
+    if (!info.touch && !seat) {
       this.text(`発煙剤 ×${s.supplies.smoke}   [1]`, rx, h - 58 * u, 17 * u, 'right', s.smokeTime > 0 ? MARK : s.supplies.smoke ? MAIN : DIM);
       this.text(`ブースター ×${s.supplies.booster}   [2]`, rx, h - 32 * u, 17 * u, 'right', s.supplies.booster ? MAIN : DIM);
     }
@@ -264,9 +266,10 @@ export class Hud extends Paint {
 
   /** 武器の残りと ULT。PC だけ、右下にまとめる(スマホはボタンの上に出す。touch.ts) */
   private weapons(d: Duel, x: number, u: number) {
-    const me = d.player, W = 176 * u, y = (up: number) => this.h - up * u;
-    this.text(`${me.overheated ? '冷却中' : this.arms.gun}   [J]`, x, y(150), 17 * u, 'right', me.overheated ? WARN : MAIN);
+    const me = d.player, W = 176 * u, y = (up: number) => this.h - up * u, turret = d.seat === 'turret';
+    this.text(`${me.overheated ? '冷却中' : turret ? '迎撃砲' : this.arms.gun}   [J]`, x, y(150), 17 * u, 'right', me.overheated ? WARN : MAIN);
     this.bar(x - W, y(138), W, 5 * u, me.glow, this.heatColor(d));
+    if (turret) return;
     this.text(`${this.arms.missile} ×${me.missiles}   [K]`, x, y(118), 17 * u, 'right', me.missiles ? MAIN : DIM);
     // 使ったぶんの補充の進み
     if (d.reloading > 0) this.bar(x - W, y(106), W, 3 * u, d.reloading, DIM);
@@ -301,9 +304,9 @@ export class Hud extends Paint {
    */
   private gauges(d: Duel, x: number, y: number, u: number, touch: boolean) {
     const v = ultView(d), me = d.player;
-    if (touch ? v.state === 'busy' : v.state !== 'wait') this.arc(x, y, -1, v.k, v.state === 'far' ? DIM : v.left && v.k < 0.2 ? WARN : MARK, u, (v.state === 'busy' ? 4.5 : 2.5) * u);
+    if (d.seat !== 'turret' && (touch ? v.state === 'busy' : v.state !== 'wait')) this.arc(x, y, -1, v.k, v.state === 'far' ? DIM : v.left && v.k < 0.2 ? WARN : MARK, u, (v.state === 'busy' ? 4.5 : 2.5) * u);
     const c = this.heatColor(d), { temper } = me.gun;
-    if (me.glow < 0.02 || (touch && !temper)) return;
+    if (me.glow < 0.02 || (touch && !temper && !d.seat)) return;
     this.arc(x, y, 1, me.glow, c, u, 3 * u);
     if (temper) this.text(`×${me.temper.toFixed(1)}`, x + 46 * u, y - 42 * u, 16 * u, 'left', c, 700);
   }
@@ -349,9 +352,9 @@ export class Hud extends Paint {
     this.circle(cx, cy, R, DIM, 1.2);
     this.circle(cx, cy, R / 2, 'rgba(236,255,244,.32)', 1);
     this.line([cx, cy - 5 * u, cx, cy + 4 * u, cx - 5 * u, cy + 1 * u, cx + 5 * u, cy + 1 * u], MAIN, 1.8);
-    const hd = s.craft.heading, cs = Math.cos(hd), sn = Math.sin(hd);
+    const hd = me.nose.heading, cs = Math.cos(hd), sn = Math.sin(hd);
     const plot = (p: Vector3) => {
-      const dx = p.x - s.viewPos.x, dz = p.z - s.viewPos.z;
+      const dx = p.x - s.aimPos.x, dz = p.z - s.aimPos.z;
       const x = (dx * cs + dz * sn) / 3200, y = (-dx * sn + dz * cs) / 3200, l = Math.max(1, Math.hypot(x, y));
       return { x: cx + (x / l) * R, y: cy + (y / l) * R };
     };
@@ -368,6 +371,8 @@ export class Hud extends Paint {
     const inc = d.incoming('player');
     this.held = !!war && (!!inc || !!d.foeUlt?.phase);
     if (this.card && !this.held && !d.foeUlt?.phase) this.banner(this.card, o);
+    if (war && !o.touch) this.war.key(s, h * 0.735, o, blink);
+    if (s.seat === 'orbit') this.war.reading(s, o, blink);
     // 母艦戦では、次の敵が来るまで、狙う相手がいないことがある
     if (!d.active || d.down || d.focus.down) {
       if (war && !d.live.length) this.war.calm(war, this.high(o), o);
@@ -407,7 +412,7 @@ export class Hud extends Paint {
     if (war) this.war.torpedoes(d, cam, o);
 
     // --- 敵の枠 ---
-    const dist = foe.viewPos.distanceTo(s.viewPos);
+    const dist = foe.viewPos.distanceTo(s.aimPos);
     const label = war ? this.war.label(d.focus, dist) : meters(dist);
     const p = this.project(foe.viewPos, cam);
     const px = p.x, py = p.y;
@@ -424,7 +429,7 @@ export class Hud extends Paint {
     if (aiming) {
       leadPoint(me, foe, this.tmp).sub(foe.craft.pos).add(foe.viewPos);
       const l = this.project(this.tmp, cam), reach = d.tolerance(dist);
-      const off = this.tmp.sub(s.viewPos).angleTo(this.side.set(0, 0, -1).applyQuaternion(s.viewQuat));
+      const off = this.tmp.sub(s.aimPos).angleTo(this.side.set(0, 0, -1).applyQuaternion(s.aimQuat));
       if (!l.behind && l.x > 0 && l.x < w && l.y > 0 && l.y < h) gun = { x: l.x, y: l.y, r: Math.max(7 * u, Math.tan(reach) * focal), on: off < reach && dist < me.reach };
     }
     // 残り火は、狙っている敵とは別の、後ろの敵を捕捉していることがある
@@ -467,7 +472,7 @@ export class Hud extends Paint {
     if (d.dying < 0 && !o.nose.behind) this.gauges(d, o.nose.x, o.nose.y, u, o.touch);
     this.reins(d, cam, o.nose, u);
     // --- 捕捉できる範囲(正面で捕捉するミサイルだけ) ---
-    if (!o.nose.behind && me.missiles > 0 && !small && !guide) {
+    if (!o.nose.behind && me.missiles > 0 && !small && !guide && s.seat !== 'turret') {
       const r = Math.tan(me.missile.cone) * focal;
       g.setLineDash([3, 10]);
       g.strokeStyle = 'rgba(236,255,244,.5)';
@@ -502,9 +507,11 @@ export class Hud extends Paint {
       this.line([mx, gy - 5 * u, mx, gy + gh + 5 * u], WARN, 4 * u);
 
       const hint = (k: string) => (o.touch ? '' : ` [${k}]`);
-      if (now) this.text(`今、${way}へ急旋回${s.pointer.active ? hint(`マウスを大きく${way}へ`) : s.craft.assist ? hint(`${right ? 'D' : 'A'} + Space`) : ''}`, w / 2, top + 52 * u, 25 * u, 'center', MARK, 700);
+      const roll = s.seat === 'orbit';
+      if (now && roll) this.text(`今、ロール${hint('Q / E')}`, w / 2, top + 52 * u, 25 * u, 'center', MARK, 700);
+      else if (now) this.text(`今、${way}へ急旋回${s.pointer.active ? hint(`マウスを大きく${way}へ`) : s.craft.assist ? hint(`${right ? 'D' : 'A'} + Space`) : ''}`, w / 2, top + 52 * u, 25 * u, 'center', MARK, 700);
       if (now && me.flares) this.text(`またはフレア${hint('F')}`, w / 2, top + 78 * u, 17 * u, 'center', MAIN);
-      if (inc.time >= DODGE.from) this.text(`引きつけて、${way}へ急旋回`, w / 2, top + 52 * u, Math.min(20 * u, pw / 12), 'center', MAIN);
+      if (inc.time >= DODGE.from) this.text(roll ? '引きつけて、ロール' : `引きつけて、${way}へ急旋回`, w / 2, top + 52 * u, Math.min(20 * u, pw / 12), 'center', MAIN);
       else if (!now && me.flares) this.text(`フレア${hint('F')}`, w / 2, top + 52 * u, 25 * u, 'center', MARK, 700);
 
       const m = this.project(inc.pos, cam);
@@ -541,7 +548,7 @@ export class Hud extends Paint {
     for (const x of d.foes) {
       const f = x.fighter;
       if (x === d.focus || !x.alive || f.hidden || f.sealed || x.def.role === 'torpedo') continue;
-      const p = this.project(f.viewPos, cam), dist = f.viewPos.distanceTo(s.viewPos), tone = toneOf(x), c = x === six ? WARN : tone.color, out = p.behind || p.x < 20 || p.x > w - 20 || p.y < 30 || p.y > h - 30;
+      const p = this.project(f.viewPos, cam), dist = f.viewPos.distanceTo(s.aimPos), tone = toneOf(x), c = x === six ? WARN : tone.color, out = p.behind || p.x < 20 || p.x > w - 20 || p.y < 30 || p.y > h - 30;
       // 敵艦の部位は、近くで見えているものだけに、小さな印を付ける
       if (x.gear) {
         const k = 6 * u;
@@ -556,7 +563,7 @@ export class Hud extends Paint {
       this.line([p.x - r, p.y + r - k, p.x - r, p.y + r, p.x - r, p.y + r, p.x - r + k, p.y + r, p.x + r, p.y - r + k, p.x + r, p.y - r, p.x + r, p.y - r, p.x + r - k, p.y - r], c, 1.4);
       if (shown.some((q) => !q.behind && Math.abs(q.x - p.x) < 78 * u && Math.abs(q.y - p.y) < 62 * u)) continue;
       shown.push(p);
-      this.text(tone.name ? `${tone.name} ${meters(dist)}` : meters(dist), p.x, p.y + r + 11 * u, 14 * u, 'center', c);
+      this.text(tone.timed ? tone.name : tone.name ? `${tone.name} ${meters(dist)}` : meters(dist), p.x, p.y + r + 11 * u, 14 * u, 'center', c);
     }
   }
 
