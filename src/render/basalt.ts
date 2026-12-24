@@ -66,7 +66,7 @@ export function slagGeometry(t: Terrain, index: number, detail: number) {
 export function coneGeometry(t: Terrain, index: number, detail: number) {
   const d = t.islands[index], nu = Math.round(150 * detail), nv = Math.round(44 * detail);
   const g = sheet(nu, nv, (i, j) => {
-    const a = (i / nu) * Math.PI * 2, r = d.rx * Terrain.extent({ ...d, rx: 1 }) * (j / nv) ** 1.5;
+    const a = (i / nu) * Math.PI * 2, r = Terrain.extent(d) * (j / nv) ** 1.5;
     return [d.x + Math.cos(a) * r, d.z + Math.sin(a) * r];
   }, (x, z) => t.land(x, z), PEAK);
   const p = g.attributes.position, rock = g.attributes.aRock;

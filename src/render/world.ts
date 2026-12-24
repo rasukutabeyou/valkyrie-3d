@@ -236,6 +236,7 @@ export class World {
     this.war.clear();
     this.streaks.mesh.visible = this.cone.mesh.visible = false;
     this.smokeN = 0;
+    this.vel.set(0, 0, 0);
     this.kit.clear();
     this.arms.clear();
     this.ult.clear();

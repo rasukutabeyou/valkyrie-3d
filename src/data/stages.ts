@@ -229,7 +229,7 @@ export const STAGES: StageDef[] = [
     exposure: 1,
     motes: 'ember',
     islands: [
-      ...caldera(0, -2500, 8200, 900),
+      ...caldera(0, -2500, 8200, 980),
       { kind: 'cone', x: 3500, z: -8700, rx: 2100, height: 1250 },
       { kind: 'basalt', x: 400, z: -2150, rx: 125, height: 240 },
       { kind: 'basalt', x: -340, z: -2450, rx: 150, rz: 470, rot: 0.15, height: 310 },
