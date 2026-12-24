@@ -34,6 +34,8 @@ export interface GunSpec {
   temper?: number;
   /** 前から来る敵のミサイルを、撃っている間に自動で落とす */
   flak?: boolean;
+  /** 敵に当たっても消えず、突き抜けて後ろの敵にも当たる */
+  pierce?: boolean;
   look: TraceLook;
 }
 
@@ -74,10 +76,12 @@ export interface MissileSpec {
   split?: number;
   /** 当てると、敵が息切れする秒数 */
   shake?: number;
+  /** 続けて撃てるまでの秒数。書かなければ 1.6 */
+  pause?: number;
   look: TraceLook & { scale: number };
 }
 
-export type UltKind = 'laser' | 'stealth' | 'bird' | 'emp' | 'bits' | 'blink' | 'barrage' | 'frenzy' | 'chrono';
+export type UltKind = 'laser' | 'stealth' | 'bird' | 'emp' | 'bits' | 'blink' | 'barrage' | 'frenzy' | 'chrono' | 'shield' | 'bless' | 'leech' | 'over';
 
 /** ULT 1つぶんの性能。数値の意味は種類ごとに違うので、data/ults.ts の説明を見る */
 export interface UltSpec {

@@ -124,4 +124,8 @@ export const ULT_SOUNDS: Record<UltKind, Voice> = {
       a.burst('bandpass', 200, 1400, 0.5, 0.28, 0.35);
     },
   },
+  shield: { start: (a) => a.tone(660, 0, 0.5, 0.14, 'triangle', 990) },
+  bless: { start: (a) => a.tone(784, 0, 0.8, 0.12, 'triangle') },
+  leech: { start: (a) => a.tone(180, 0, 0.6, 0.2, 'sawtooth', 70) },
+  over: { start: (a) => a.tone(220, 0, 0.6, 0.2, 'triangle', 880) },
 };

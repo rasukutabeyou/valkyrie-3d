@@ -1,9 +1,10 @@
 import { Vector3 } from 'three';
-import { STD_MISSILE } from '../data/missiles';
+import { RAY_GUN } from '../data/guns';
+import { ENEMY_MISSILE, METEOR, STD_MISSILE } from '../data/missiles';
 import { DRILL } from '../data/opponents';
 import { AIM_LEVELS } from './aim';
 import type { MissileSpec, UltKind, UltSpec } from './arms';
-import type { Duel, DuelEvent } from './duel';
+import type { DownBy, Duel, DuelEvent } from './duel';
 import type { Foe } from './foe';
 import { HULL_GROW, type Fighter } from './fighter';
 import { hullHit } from './hull';
@@ -21,6 +22,14 @@ const WAVE_SPEED = 2600;
 const RAM_DAZE = 1.4;
 /** 二段の2回目が押せるようになるまでの秒数。続けて押してしまっても、むだにならない */
 const AGAIN = 0.6;
+/** 結界が防ぐもの。地面や海への衝突と、空域の熱は防げない */
+const WARDED: DownBy[] = ['gun', 'missile', 'ult', 'crash'];
+/** 結界: gap 秒より間を空けずに続く攻撃は、span 秒まで、まとめて1回と数える。after は、割れたあとに攻撃が当たらない秒数 */
+const WARD = { gap: 0.45, span: 2, after: 0.6 };
+/** 施しの1回で、冷える砲身と、直る母艦の耐久 */
+const ALMS = { heat: 0.6, ship: 10 };
+/** 血の昂り: 威力の上がり幅に対する、連射と旋回の上がり幅 */
+const RAGE = { rapid: 0.5, agile: 0.35 };
 
 /** 閃光砲の光線(世界座標) */
 export interface Beam {
@@ -117,6 +126,12 @@ export class Ult implements UltState {
   apart = true;
   /** この発動で、もう当たった敵(麻痺網と、神鳥が途中で貫いたもの) */
   readonly struck = new Set<Foe>();
+  /** 魂喰いが、この発動で吸い取った損害 */
+  fed = 0;
+  /** 結界が受け止めている、ひとまとまりの攻撃の、始まりと最後の時刻 */
+  private guard = { from: -9, last: -9 };
+  /** 発動中だけ替えた武器の、もとのもの。stop で戻す */
+  private kept: Pick<Fighter, 'gun' | 'missile' | 'missiles' | 'maxMissiles' | 'reload'> | null = null;
 
   constructor(readonly spec: UltSpec, public rate = 1) {
     this.swarm = {
@@ -142,6 +157,7 @@ export class Ult implements UltState {
     if (kind === 'emp') return dist < reach * 0.92;
     if (kind === 'bird') return dist < reach * time * 0.8;
     if (kind === 'bits') return dist < reach * 1.4;
+    if (kind === 'bless' && reach) return dist < reach * 0.95;
     return true;
   }
 
@@ -183,6 +199,8 @@ export class Ult implements UltState {
       this.t = this.tick = 0;
       this.hit = false;
       this.struck.clear();
+      this.fed = 0;
+      this.guard = { from: -9, last: -9 };
       p.charge?.(this, d);
       if (this.spec.charge > 0) out.push({ type: 'ult', kind: this.spec.kind, phase: 'charge', hit: false });
       d.pilot.alarm(this.spec.kind);
@@ -211,14 +229,95 @@ export class Ult implements UltState {
     this.phase = null;
     this.t = this.left = this.uses = 0;
     if (active) POWERS[this.spec.kind].end?.(this, d);
-    me.hidden = me.immune = me.cold = this.flying = false;
-    me.power = me.rapid = me.craft.drift = 1;
-    d.slowFoes(1);
+    me.hidden = me.immune = me.cold = me.sheltered = this.flying = false;
+    me.power = me.rapid = me.agile = me.thrust = me.keen = me.frail = me.craft.drift = 1;
+    if (this.kept) {
+      if (this.kept.missile !== me.missile) me.lock = 0;
+      Object.assign(me, this.kept);
+      this.kept = null;
+    }
+    d.releaseFoes();
     me.sight = me.gun;
     d.aim.over = null;
     this.beam = this.wave = null;
     for (const x of this.bits) x.alive = x.fire = false;
     out.push({ type: 'ult', kind: this.spec.kind, phase: 'end', hit: this.hit });
+  }
+
+  /** 照り返しの結界が張られているか */
+  get mirror() {
+    return this.phase === 'active' && this.spec.kind === 'shield' && this.spec.power > 0 && this.uses > 0;
+  }
+
+  /** 自機への攻撃を、結界が受け止めたら true。at は攻撃が来たところ、owner は撃った相手 */
+  ward(d: Duel, amount: number, at: Vector3, by: DownBy, owner: Fighter | null, out: DuelEvent[]) {
+    if (this.phase !== 'active' || this.spec.kind !== 'shield' || !WARDED.includes(by)) return false;
+    const { guard: g, t, mirror } = this;
+    if (t - g.last > WARD.gap || t - g.from > WARD.span) {
+      g.from = t;
+      this.uses--;
+      this.hit = true;
+      out.push({ type: 'ward', pos: at.clone(), by, left: this.uses });
+      if (!this.uses) {
+        // 割れる。同じ攻撃の続きは、破片が受け止める
+        this.left = 0;
+        d.player.grace = WARD.after;
+      }
+    }
+    g.last = t;
+    if (mirror && owner?.alive) this.reflect(d, amount * this.spec.power, at, by, owner, out);
+    return true;
+  }
+  /** 照り返し: ミサイルは向きを変えて撃った相手へ飛び、ほかの攻撃は、そのまま相手を傷つける */
+  private reflect(d: Duel, damage: number, at: Vector3, by: DownBy, owner: Fighter, out: DuelEvent[]) {
+    const me = d.player;
+    if (by === 'missile') {
+      d.launch(me, at.clone(), a.subVectors(owner.craft.pos, at), 640, {
+        ...ENEMY_MISSILE, damage, burn: 1.6, accel: 700, top: 980, life: 6, turn: 2.8, gain: 4.4, lag: 0.08, seeker: 3.1, settle: 0.5, decoy: 0,
+        look: { color: this.spec.color, length: 16, width: 1.4, scale: 0.85 },
+      }, owner);
+      out.push({ type: 'missile', side: 'player', small: true });
+    } else {
+      out.push({ type: 'hit', pos: owner.craft.pos.clone(), by: 'ult', foe: d.foeOf(owner) });
+      d.damage(owner, damage, me.craft.pos, 'ult', out);
+    }
+  }
+
+  /** 敵に与えた損害を受け取る(魂喰い) */
+  feed(d: Duel, dealt: number, foe: Foe, out: DuelEvent[]) {
+    const me = d.player, { kind, power, size, extra } = this.spec;
+    if (kind !== 'leech' || this.phase !== 'active' || !me.alive || dealt <= 0) return;
+    this.hit = true;
+    this.fed += dealt;
+    me.hp = Math.min(me.maxHp, me.hp + dealt * power);
+    me.heat = Math.max(0, me.heat - dealt * extra);
+    me.craft.ab = Math.min(1, me.craft.ab + dealt * extra);
+    if (size > 1) {
+      const up = (size - 1) * this.surge;
+      me.power = 1 + up;
+      me.rapid = 1 + up * RAGE.rapid;
+      me.agile = 1 + up * RAGE.agile;
+    }
+    out.push({ type: 'drain', foe, amount: dealt });
+  }
+  /** 血の昂りの、昂り具合 0..1 */
+  get surge() {
+    return this.spec.kind === 'leech' && this.spec.reach ? Math.min(1, this.fed / this.spec.reach) : 0;
+  }
+
+  /** 発動中だけ、武器を替える(超化)。替える前の弾数と補充の進みは、終わったら戻る */
+  rearm(me: Fighter) {
+    const { gun, missile, missiles, maxMissiles, reload } = me, { size, count } = this.spec;
+    this.kept = { gun, missile, missiles, maxMissiles, reload };
+    if (size === 1) {
+      me.gun = me.sight = RAY_GUN;
+      me.heat = 0;
+      me.overheated = false;
+    } else {
+      me.missile = METEOR;
+      me.missiles = me.maxMissiles = count;
+      me.reload = me.missileCd = 0;
+    }
   }
 
   /** 貫いたあとの次の一撃。舞い上がって敵を先に行かせ、上から襲い直す(引き返すより画面が回らない) */
@@ -289,8 +388,9 @@ const POWERS: Record<UltKind, Power> = {
     charge(u, d) {
       d.player.sight = { speed: 1e6, range: u.spec.reach, size: u.spec.size, grow: 0, spread: 0, bend: 1 };
     },
-    start(u) {
+    start(u, d) {
       u.beam = { from: new Vector3(), dir: new Vector3(0, 0, -1), len: u.spec.reach, size: u.spec.size, hit: false, on: [] };
+      d.player.agile = u.spec.extra;
       u.tick = 0;
     },
     step(u, d, dt, out) {
@@ -334,13 +434,10 @@ const POWERS: Record<UltKind, Power> = {
       const me = d.player;
       me.hidden = me.immune = true;
       me.power = u.spec.power;
+      me.agile = me.thrust = u.spec.extra;
       for (const x of d.foes) x.fighter.lock = 0;
       d.shakeOff();
       u.hit = true;
-    },
-    step(u, d, dt) {
-      const me = d.player;
-      me.hp = Math.min(me.maxHp, me.hp + u.spec.extra * dt);
     },
     end(_u, d) {
       d.player.grace = 0.4;
@@ -538,6 +635,7 @@ const POWERS: Record<UltKind, Power> = {
       me.overheated = false;
       me.rapid = u.spec.size;
       me.power = u.spec.power;
+      me.agile = u.spec.extra;
       // 補助を切っている人には、付けない
       if (d.aim.base.level > 0) d.aim.over = AIM_LEVELS[AIM_LEVELS.length - 1];
       u.hit = true;
@@ -554,6 +652,57 @@ const POWERS: Record<UltKind, Power> = {
       const k = clamp(Math.min(u.t / 0.25, u.left / 0.35), 0, 1);
       d.slowFoes(1 - (1 - u.spec.extra) * k);
       d.player.craft.drift = 1 - (1 - u.spec.extra) * 0.8 * k;
+      u.hit = true;
+    },
+  },
+
+  // 結界: 攻撃を受け止める(ward)。残りの回数は uses
+  shield: {
+    start(u, d) {
+      d.player.sheltered = u.spec.extra > 0;
+    },
+  },
+
+  // 祝福: 鐘の間隔で治る。呪いは、発動中に届く範囲へ入った敵すべてにかかり、終わるまで解けない
+  bless: {
+    start(u) {
+      u.hit = !u.spec.reach;
+    },
+    step(u, d, _dt, out) {
+      const me = d.player, { power, count, time, size, reach, extra } = u.spec;
+      while (u.uses > 0 && u.t >= ((count - u.uses) / count) * time) {
+        const n = count - u.uses-- + 1, gift = size > 0 && n % size === 0, before = me.hp;
+        me.hp = Math.min(me.maxHp, me.hp + power);
+        if (gift) {
+          me.missiles = Math.min(me.maxMissiles, me.missiles + 1);
+          me.flares = Math.min(me.kit.flares, me.flares + 1);
+          me.heat = Math.max(0, me.heat - ALMS.heat);
+          if (d.ship) d.ship.hp = Math.min(d.ship.maxHp, d.ship.hp + ALMS.ship);
+        }
+        out.push({ type: 'bell', healed: me.hp - before, gift });
+      }
+      if (!reach) return;
+      for (const x of d.live) {
+        const f = x.fighter;
+        if (f.weak < 1 || f.craft.pos.distanceTo(me.craft.pos) > reach) continue;
+        f.weak = extra;
+        u.hit = true;
+        out.push({ type: 'curse', foe: x });
+      }
+    },
+  },
+
+  // 魂喰い: 与えた損害は、そのつど Duel から feed に届く
+  leech: {},
+
+  // 超化: 力を少しずつ全部上げる。改造では、機銃かミサイルも替える
+  over: {
+    start(u, d) {
+      const me = d.player, { power, extra, size } = u.spec;
+      me.power = me.rapid = me.thrust = me.keen = power;
+      me.frail = 1 / power;
+      me.agile = extra;
+      if (size) u.rearm(me);
       u.hit = true;
     },
   },

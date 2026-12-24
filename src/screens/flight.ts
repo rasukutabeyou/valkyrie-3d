@@ -32,6 +32,10 @@ const USAGE: Record<UltKind, [string, string]> = {
   barrage: ['', '捕捉しなくても撃てる'],
   frenzy: ['狙いながら', '過熱せずに撃てる'],
   chrono: ['', 'まわりが遅くなる'],
+  shield: ['狙われる前に', '攻撃を決まった回数だけ防ぐ'],
+  bless: ['傷ついたら', '鐘の音に合わせて治る'],
+  leech: ['狙いながら', '与えた損害のぶん治る'],
+  over: ['狙いながら', '機体の力がすべて上がる'],
 };
 /** 効果がなかったときに伝えるもの。ほかの ULT は、使えば必ず効くか、当たり方が見て分かる */
 const MISS: Partial<Record<UltKind, string>> = { laser: 'は外れた', bird: 'は外れた。速さが落ちている', emp: 'は敵に届かなかった' };

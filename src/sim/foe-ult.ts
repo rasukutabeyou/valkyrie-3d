@@ -216,7 +216,7 @@ export class FoeUlt implements UltState {
         this.hit = true;
         // 知らせと音が細切れにならないよう、0.1秒ぶんずつまとめる
         if ((this.burn += dt) >= 0.1) {
-          d.damage(me, s.power * this.burn, c.pos, 'ult', out);
+          d.damage(me, s.power * this.burn, c.pos, 'ult', out, foe);
           this.burn = 0;
         }
       }
@@ -233,7 +233,7 @@ export class FoeUlt implements UltState {
         this.hit = true;
         this.uses--;
         out.push({ type: 'ram', side: 'enemy', foe: this.foe, pos: me.craft.pos.clone() });
-        d.damage(me, s.power, c.pos, 'ult', out);
+        d.damage(me, s.power, c.pos, 'ult', out, foe);
         // 突き抜けるときの接触で、もう一度傷つかないようにする
         me.grace = 1;
         this.left = Math.min(this.left, 0.5);

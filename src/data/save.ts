@@ -131,10 +131,14 @@ export const defaultSave = (): SaveData => share({
   fleets: {},
 });
 
+/** 別の装備に差し替えた、古い id と新しい id。買った人の持ち物と選んだものを、そのまま引き継ぐ */
+const RENAMED: [string, string][] = [['stealth-mend', 'stealth-swift']];
+
 /** 壊れた・古いセーブでも起動できるよう、知っている項目だけを拾う */
 export function parseSave(raw: string | null): SaveData {
   const d = defaultSave();
   if (!raw) return d;
+  for (const [old, now] of RENAMED) raw = raw.replaceAll(`"${old}"`, `"${now}"`);
   try {
     const s = JSON.parse(raw) as Partial<SaveData>;
     if (typeof s.credits === 'number' && Number.isFinite(s.credits)) d.credits = Math.max(0, Math.floor(s.credits));
