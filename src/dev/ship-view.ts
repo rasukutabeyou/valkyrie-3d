@@ -2,7 +2,7 @@
  * 敵艦と、船の演出の確認(viewer.html?model=enemy-ship)。海、空、画面の仕上げは、ゲームと同じものを使う。
  * cam と at は船から見た位置。stage、quality、fov のほかに、次のものを指定できる
  *   armor=0..1(装甲。0 で開く) dead=0,2(壊れた部位の番号) hp=0..1 aim=右回りの向き,仰角(度) who=carrier(味方の空母で試す)
- *   fx=hit,big,burst,bridge,sink,torpedo,pd,muzzle(演出。1秒後に始まる) run=秒(そこまで進めてから表示) stop=1(その瞬間で止める)
+ *   fx=hit,big,burst,bridge,sink,torpedo,pd,muzzle(演出。when 秒後に始まる) run=秒(そこまで進めてから表示) stop=1(その瞬間で止める)
  */
 import { NoToneMapping, Vector3, type WebGLRenderer } from 'three';
 import { ENEMY_SHIP } from '../data/fleet';
@@ -47,16 +47,17 @@ export function shipView(renderer: WebGLRenderer, q: URLSearchParams, cam: Vecto
 
   const up = new Vector3(0, 1, 0), pos = cam.clone().applyMatrix4(object.matrixWorld), look = at.clone().applyMatrix4(object.matrixWorld);
   const ids = [{}, {}, {}, {}], p = new Vector3(), dir = new Vector3(), v = new Vector3();
+  const when = num('when', 1);
   let t = 0, shot = 0, peak = 0;
   const tick = (dt: number) => {
     const was = t, now = (s: number) => was < s && t >= s;
     t += dt;
     kit.begin();
-    if (fx.has('hit') && now(1)) damage.hit(object.localToWorld(new Vector3(-36, 9, 20)), false);
-    if (fx.has('big') && now(1)) damage.hit(object.localToWorld(new Vector3(-36, 12, -20)), true);
-    if (fx.has('burst') && now(1)) { ship.setPart(1, { yaw, pitch, hp: 0 }); damage.burst(object.localToWorld(new Vector3(...ENEMY_SHIP.parts[1].at)), 1); }
-    if (fx.has('bridge') && now(1)) { ship.setPart(6, { yaw, pitch, hp: 0 }); damage.burst(object.localToWorld(new Vector3(...ENEMY_SHIP.parts[6].at)), 2.5); }
-    damage.update(object, num('hp', 1), fx.has('sink') ? clamp((t - 1) / 7, 0, 1) : num('sink', 0), world.camera.position, dt);
+    if (fx.has('hit') && now(when)) damage.hit(object.localToWorld(new Vector3(-36, 9, 20)), false);
+    if (fx.has('big') && now(when)) damage.hit(object.localToWorld(new Vector3(-36, 12, -20)), true);
+    if (fx.has('burst') && now(when)) { ship.setPart(1, { yaw, pitch, hp: 0 }); damage.burst(object.localToWorld(new Vector3(...ENEMY_SHIP.parts[1].at)), 1); }
+    if (fx.has('bridge') && now(when)) { ship.setPart(6, { yaw, pitch, hp: 0 }); damage.burst(object.localToWorld(new Vector3(...ENEMY_SHIP.parts[6].at)), 2.5); }
+    damage.update(object, num('hp', 1), fx.has('sink') ? clamp((t - when) / 7, 0, 1) : num('sink', 0), world.camera.position, dt);
     torpedoes.begin();
     if (fx.has('torpedo')) ids.forEach((id, i) => {
       // 左舷の前方から、海面すれすれを飛んでくる
@@ -79,7 +80,8 @@ export function shipView(renderer: WebGLRenderer, q: URLSearchParams, cam: Vecto
     ship.update(dt);
     peak = Math.max(peak, damage.count);
   };
-  Object.assign(window, { world, ship, renderer, damage, particles, kit, peak: () => peak, scene: world.scene });
+  // 検査のスクリプトから、カメラや中身に触れるようにする
+  Object.assign(window, { world, ship, renderer, damage, particles, kit, torpedoes, pos, look, peak: () => peak });
   world.aim(pos, look, up, num('fov', 62), 0);
   for (let s = 0; s < num('run', 0); s += STEP) tick(STEP);
 
@@ -92,7 +94,8 @@ export function shipView(renderer: WebGLRenderer, q: URLSearchParams, cam: Vecto
     world.prepass(pipe.width * renderer.getPixelRatio(), pipe.height * renderer.getPixelRatio());
     renderer.info.autoReset = false;
     renderer.info.reset();
-    pipe.render(world.scene, world.camera, dt);
+    draw();
   };
-  return Object.assign(window, { step }).step;
+  const draw = () => pipe.render(world.scene, world.camera, 0);
+  return Object.assign(window, { step, draw }).step;
 }
