@@ -120,6 +120,8 @@
 .touch .top .swap { font-size: 14px; font-weight: 700; color: var(--line); }
 .touch .top .swap.hot { background: #ffd21f; color: var(--ink); box-shadow: none; }
 .touch .top [hidden] { display: none; }
+/* 幅の狭い端末では、左上の機体の札に重なるので、出ている間は視点のボタンの場所を使う */
+@media (max-width: 359px) { .touch .top .swap:not([hidden]) + button { display: none; } }
 @media (prefers-reduced-motion: reduce) { .key.ult[data-state="hot"]::after { animation: none; } }
 
 @media (max-width: 760px) {

@@ -21,7 +21,7 @@ npx vite-node tools/gun.ts [bout]     # 機銃の命中率を、照準の補助�
 npx vite-node tools/arms.ts gun       # 武器を1つずつ測る(gun、missile、ult)
 npx vite-node tools/gauntlet.ts 20    # 連戦を自動で遊び、何機目まで進めるかを測る(boss を付けると、ボスの ULT の強さ)
 npx vite-node tools/squad.ts 40       # 敵が1〜3機のときの勝率を測る(操作と good を付けると、よい装備での値)
-npx vite-node tools/fleet.ts guard 24 # 母艦戦の成功率を、難しさと装備ごとに測る(raid で敵艦強襲。後ろに難しさ 1〜3 と操作を付けられる)
+npx vite-node tools/fleet.ts guard 24 # 母艦戦の成功率を、難しさと装備ごとに測る(raid で敵艦強襲。後ろに難しさ 1〜3 と、操作か parts を付けられる。parts は装備ごとの向き不向き)
 npx vite-node tools/parts.ts wing     # 装備を1つ替えたときの有利・不利を、自動対戦で測る(body、engine、wing、tank、gun、missile、ult)
 npm run build:single   # VALKYRIE.html を作り直す
 npm run build          # Web サーバーに置く公開用一式を dist/ に出力

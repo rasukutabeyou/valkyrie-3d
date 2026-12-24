@@ -143,7 +143,7 @@ export class BattleFlow {
     } else if (view === 'crash' && this.t > FALL) this.open('次の機体を選ぶ');
     else if (this.flying && this.s.canReturn) {
       const me = this.s.duel!.player;
-      if (me.hp < me.maxHp * 0.45) this.deck.teach('swap', `${this.deck.touch ? '「交代」' : 'Enter'}で、母艦へ戻って、別の機体に乗り換えられる`, 4);
+      if (me.hp < me.maxHp * 0.45) this.deck.teach('swap', `${this.deck.touch ? '「交代」' : 'Enter '}で母艦へ戻り、別の機体に乗り換えられる`, 4);
     }
     board?.update(b.planes.map((p, i) => ({ repair: p.repair, note: p.repair > 0 ? this.notes[i] : '' })));
   }

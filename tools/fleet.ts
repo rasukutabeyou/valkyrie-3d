@@ -2,9 +2,10 @@
  * 母艦戦を自動で遊び、守りきれる割合や、沈めるまでの時間を測る。
  *   npx vite-node tools/fleet.ts guard 20 [難しさ 1〜3、省くと全部] [thumb / keys / mouse]
  *   npx vite-node tools/fleet.ts raid 20
+ *   npx vite-node tools/fleet.ts guard 16 2 parts  装備を1つだけ替えたときの成績(3機とも同じ装備。数分かかる)
  */
 import { LEVELS, OPS, type LevelId, type OpId } from '../src/data/fleet';
-import { DEFAULT_LOADOUT, type Loadout } from '../src/data/parts';
+import { DEFAULT_LOADOUT, modsOf, PARTS, type Loadout } from '../src/data/parts';
 import { STAGES } from '../src/data/stages';
 import { Battle } from '../src/sim/battle';
 import { computeBuild } from '../src/data/parts';
@@ -61,7 +62,15 @@ export function war(op: OpId, level: LevelId, skill: Skill | null, seed: number,
 }
 
 const [op, n, a3, a4] = process.argv.slice(2);
-if (OPS.some((o) => o.id === op)) {
+if (OPS.some((o) => o.id === op) && a4 === 'parts') {
+  const N = Number(n), level = Number(a3) as LevelId, rows: [string, number, number][] = [];
+  for (const p of [null, ...PARTS.filter((x) => x.slot !== 'livery' && x.slot !== 'mod' && !/-std$/.test(x.id))]) {
+    const l: Partial<Loadout> = p ? { [p.slot]: p.id, ...(p.slot === 'ult' ? { mod: modsOf(p.id)[0].id } : {}) } : {};
+    const r = Array.from({ length: N }, (_, i) => war(op as OpId, level, SKILLS.average, 700 + i * 7, [l, l, l]));
+    rows.push([p?.name ?? '初期装備', r.filter((x) => x.won).length / N, r.reduce((a, x) => a + x.ship, 0) / N]);
+  }
+  for (const [name, won, ship] of rows.sort((a, b) => b[2] - a[2])) console.log(name.padEnd(12, '　'), `成功${`${Math.round(won * 100)}%`.padStart(5)} 母艦${`${Math.round(ship * 100)}%`.padStart(5)}`);
+} else if (OPS.some((o) => o.id === op)) {
   const N = Number(n ?? 20), levels = LEVELS.filter((l) => !Number(a3) || l.id === Number(a3)), device = (a4 ?? 'thumb') as Device;
   for (const l of levels) for (const [name, sets] of Object.entries(SETS)) {
     const row = [null, ...Object.values(SKILLS)].filter((k) => k || name === '初期装備').map((k) => {
