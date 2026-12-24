@@ -81,11 +81,12 @@ export class SortieScreen implements Screen {
     curtain.classList.add('on');
     setTimeout(() => {
       this.prepare();
-      // 初めて見る空域の材質を、暗いうちに組み立てておく
-      this.app.world.rehearse();
       this.app.renderer.toneMappingExposure = s.exposure;
-      curtain.classList.remove('on');
-      this.loading = false;
+      // 初めて見る空域は、材質の組み立てで1コマ目が止まる。それが終わってから、明るくする
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        curtain.classList.remove('on');
+        this.loading = false;
+      }));
     }, 270);
   }
 
