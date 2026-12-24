@@ -679,6 +679,8 @@ export class Hud {
   /** 狙っていない敵。画面の中では細い角、外では小さな矢印で、いる方向だけを示す */
   private others(d: Duel, s: FlightSession, cam: PerspectiveCamera, o: View, six: Foe | null) {
     const { u } = o, { w, h } = this, focal = h / 2 / Math.tan((cam.fov * Math.PI) / 360);
+    // 固まって飛んでいるときに文字が重ならないよう、近くにほかの敵がいれば、距離は省く
+    const shown = d.dying < 0 && !d.enemy.hidden ? [this.project(d.enemy.viewPos, cam)] : [];
     for (const x of d.foes) {
       const f = x.fighter;
       if (x === d.focus || !x.alive || f.hidden) continue;
@@ -689,6 +691,8 @@ export class Hud {
       }
       const r = clamp((10 / dist) * focal, 10 * u, 90), k = r * 0.5;
       this.line([p.x - r, p.y + r - k, p.x - r, p.y + r, p.x - r, p.y + r, p.x - r + k, p.y + r, p.x + r, p.y - r + k, p.x + r, p.y - r, p.x + r, p.y - r, p.x + r - k, p.y - r], c, 1.4);
+      if (shown.some((q) => !q.behind && Math.abs(q.x - p.x) < 78 * u && Math.abs(q.y - p.y) < 62 * u)) continue;
+      shown.push(p);
       this.text(dist >= 1000 ? `${(dist / 1000).toFixed(1)} km` : `${Math.round(dist / 10) * 10} m`, p.x, p.y + r + 11 * u, 14 * u, 'center', c);
     }
   }
