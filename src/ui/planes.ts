@@ -14,8 +14,8 @@ export function planeArt(l: Loadout) {
 
 /** 札に書く武器の一覧。絵は、飛行中のボタンと同じもの */
 export function armsList(l: Loadout) {
-  const mod = partById(l.mod), row = (id: IconId, part: string, note = '') => h('li', {}, icon(id), h('span', { text: partById(part).name }, note && h('small', { text: note })));
-  return h('ul', { class: 'kit' }, row('gun', l.gun), row('missile', l.missile), row(ultById(l.ult).kind, l.ult, mod.price ? mod.name : ''));
+  const mod = partById(l.mod), row = (id: IconId, part: string, note = '') => h('span', {}, icon(id), h('b', { text: partById(part).name }, note && h('small', { text: note })));
+  return h('span', { class: 'kit' }, row('gun', l.gun), row('missile', l.missile), row(ultById(l.ult).kind, l.ult, mod.price ? mod.name : ''));
 }
 
 /** 3機の切り替え。板の縁から出た見出し札にして、3D の機体のすぐ横に置く。板の中の場所は取らない */
