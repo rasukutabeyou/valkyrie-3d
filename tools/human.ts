@@ -155,7 +155,9 @@ export class Human {
       this.next = this.t + k.tick * (0.8 + this.rand() * 0.4);
       if (visible) {
         this.steer(yaw, pitch);
-        this.boost = (now.dist > 1000 || c.speed < 230) && this.rand() < 0.4 + k.craft * 0.6;
+        // 氷が付いてきたら、溶かすためにも加速する
+        const iced = s.climate.id === 'frost' && s.climate.level > 0.5 && c.ab > 0.3 && this.rand() < k.craft;
+        this.boost = iced || ((now.dist > 1000 || c.speed < 230) && this.rand() < 0.4 + k.craft * 0.6);
         this.brake = now.dist < 330 && now.closing > 45 && this.rand() < k.craft;
       } else if (this.lostFor > k.find) {
         // 画面の外: 矢印の向きへ曲がる。正確な角度は分からない

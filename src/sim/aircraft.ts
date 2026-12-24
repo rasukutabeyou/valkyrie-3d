@@ -94,6 +94,8 @@ export class Aircraft {
   drift = 1;
   /** AB が減らない状態(背水タンク) */
   abFree = false;
+  /** AB の回復の速さの倍率(空域の環境) */
+  abRate = 1;
   /** 舵の見た目用 -1..1 */
   readonly surf = { pitch: 0, roll: 0, brake: 0 };
 
@@ -153,7 +155,7 @@ export class Aircraft {
     if (this.boosting && cruising && this.rested >= DASH.rest) this.dashT = DASH.time;
     this.rested = this.boosting ? 0 : this.rested + dt;
     this.dashT = Math.max(0, this.dashT - dt);
-    this.ab = clamp(this.ab + (this.boosting ? (this.abFree ? 0 : -dt / s.abSeconds) : dt / s.abRecover), 0, 1);
+    this.ab = clamp(this.ab + (this.boosting ? (this.abFree ? 0 : -dt / s.abSeconds) : (dt * this.abRate) / s.abRecover), 0, 1);
     this.throttle += ((input.brake ? 0.12 : input.boost ? 1 : 0.7) - this.throttle) * damp(7, dt);
     /** 遅いとき・速いときにだけ効くパーツの、効き 0..1 */
     const slow = 1 - smoothstep(220, 330, this.speed), fast = smoothstep(370, 470, this.speed);

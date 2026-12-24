@@ -9,6 +9,7 @@ import type { FoeUlt } from '../sim/foe-ult';
 import type { Gauntlet } from '../sim/gauntlet';
 import type { FlightSession } from '../sim/session';
 import { BattleHud, meters, toneOf } from './battle-hud';
+import { climateRow } from './climate';
 import { DIM, face, HEAT, INK, MAIN, MARK, Paint, PLATE, WARN, type Spot, type View } from './paint';
 import { missileCue, ultView } from './status';
 
@@ -151,6 +152,7 @@ export class Hud extends Paint {
     const mm = `${Math.floor(co.time / 60)}:${(co.time % 60).toFixed(1).padStart(4, '0')}`;
     this.text(mm, tx, ty + 31 * u, 34 * u, 'left', co.time > s.stage.par && !co.completed ? WARN : MAIN, 700);
     this.text(`目標 ${s.stage.par}秒${info.best ? `   自己ベスト ${info.best.toFixed(1)}秒` : ''}`, tx, ty + 58 * u, 15 * u, 'left', DIM);
+    if (s.climate.id === 'frost') climateRow(this, s.climate, tx, ty + 76 * u, u, Math.floor(info.time * 3) % 2 === 0);
     }
 
     // --- 消耗品 ---
@@ -339,6 +341,9 @@ export class Hud extends Paint {
     this.text('機体', tx, hy + 4 * u, 15 * u, 'left', DIM);
     this.bar(tx + 36 * u, hy, 118 * u, 8 * u, hp, hp < 0.35 ? WARN : MAIN);
     this.text(String(Math.ceil(me.hp)), tx + 162 * u, hy + 4 * u, 17 * u, 'left', hp < 0.35 ? WARN : MAIN);
+    // 空域の環境。母艦の砲座では、機体のことなので出さない
+    const env = s.climate.id === 'calm' ? 0 : 17 * u;
+    if (env && s.seat !== 'turret') climateRow(this, s.climate, tx, hy + 17 * u, u, blink);
 
     // --- 武器 ---
     // スマホでは、残りの数をボタンの上に出す(touch.ts)
@@ -346,7 +351,7 @@ export class Hud extends Paint {
 
     // --- レーダー(機首が上) ---
     const R = (small ? 44 : 64) * u;
-    const cx = o.wide ? tx + 205 * u + R : small ? tx + R : tx + R + 6, cy = o.wide ? ty - 8 + R : o.touch ? hy + 26 * u + R : h - R - 30 * u;
+    const cx = o.wide ? tx + 205 * u + R : small ? tx + R : tx + R + 6, cy = o.wide ? ty - 8 + R : o.touch ? hy + 26 * u + env + R : h - R - 30 * u;
     g.fillStyle = 'rgba(8,20,28,.34)';
     g.beginPath();
     g.arc(cx, cy, R, 0, 7);

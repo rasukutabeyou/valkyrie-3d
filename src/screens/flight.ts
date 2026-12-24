@@ -13,7 +13,9 @@ import { DODGE } from '../sim/fighter';
 import { clamp } from '../sim/noise';
 import type { RunEvent } from '../sim/gauntlet';
 import type { FlightResult, FlightSession, SessionEvent } from '../sim/session';
+import { atmo } from '../render/atmosphere';
 import { aimRows } from '../ui/aim-settings';
+import { climateEdge } from '../ui/climate';
 import { touchRows } from '../ui/touch-settings';
 import { fmt, h } from '../ui/dom';
 import { Hud } from '../ui/hud';
@@ -60,6 +62,8 @@ export class FlightScreen implements Screen {
   private s!: FlightSession;
   /** 母艦戦の進行。ほかの任務では null */
   private flow: BattleFlow | null = null;
+  /** 画面の縁の氷や熱 */
+  private edge: ReturnType<typeof climateEdge> = null;
   private paused = false;
   private ended = 0;
   private t = 0;
@@ -138,6 +142,9 @@ export class FlightScreen implements Screen {
       this.app.world.snapChase(this.s);
       this.app.renderer.toneMappingExposure = this.s.stage.exposure;
     } else this.s = this.app.session;
+    this.edge = climateEdge(this.s.climate);
+    if (this.edge) this.el.prepend(this.edge.el);
+    this.el.classList.toggle('env', this.s.climate.id !== 'calm');
     const { battle } = this.s;
     if (battle) {
       this.flow = new BattleFlow({
@@ -238,6 +245,16 @@ export class FlightScreen implements Screen {
   private howTo({ kind, mod, name }: UltSpec) {
     const [when, then] = USAGE[mod] ?? USAGE[kind];
     return this.touch ? `${name}のボタンが光った。${when}押すと、${then}` : `${name}が使える。${when && `${when} `}X を押すと、${then}`;
+  }
+
+  /** 空域の環境を、画面の縁に映し、初めて効いたときに伝える */
+  private weather({ climate: c, duel, phase, phaseTime, seat }: FlightSession) {
+    this.edge?.update(this.ended || this.flow?.outside || seat === 'turret' ? 0 : c.level);
+    if (phase !== 'flight' || this.ended || duel?.outcome) return;
+    if (c.id === 'frost' && c.level > 0.45) this.teach('frost', '機体に氷が付いて、曲がりにくくなってきた。加速すると溶ける', 4.5);
+    else if (c.id === 'heat' && duel && phaseTime > 7) this.teach('heat', '溶岩の熱で、機体が傷んでいく。高く飛ぶと、ゆるやかになる', 4.5);
+    else if (c.id === 'cloud' && duel && c.level > 0.7) this.teach('cloud', '雲の中では、敵も味方も、相手を捕捉できない', 3.5);
+    else if (c.id === 'glare' && c.level > 0.7) this.teach('glare', '太陽を背にしている。敵は、捕捉に手間取る', 3.5);
   }
 
   /** 押しても出なかった理由 */
@@ -617,7 +634,9 @@ export class FlightScreen implements Screen {
       // 狙う敵を替えるための短押しでは、カメラを動かさない
       const several = !!s.duel && s.duel.foes.length > 1 && s.duel.live.length > 1;
       w.focusFoe = app.input.focus && (!several || app.input.focusFor >= TAP) && !!s.duel && s.duel.dying < 0 && s.duel.enemy.alive && !s.duel.enemy.hidden && s.phase === 'flight' && !s.seat;
+      s.climate.clock = atmo.uTime.value;
       for (const e of s.update(input, dt)) this.handle(e);
+      this.weather(s);
       w.syncSession(s, dt);
       if (s.seat) w.updateSeat(s, dt);
       this.pad?.sync(s, this.hud.seen);

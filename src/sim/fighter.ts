@@ -74,6 +74,9 @@ export class Fighter {
   pace = 1;
   /** 空域の環境(寒さや熱)の影響を受けない */
   sheltered = false;
+  /** 機銃の熱くなりやすさの倍率(寒い空域では下がる)と、太陽がまぶしくて狙いが甘くなる割合 */
+  chill = 1;
+  dazzle = 0;
 
   /** 装甲に覆われていて、撃ってもはじかれる(敵艦の艦橋) */
   sealed = false;
@@ -144,7 +147,7 @@ export class Fighter {
     if (this.overheated && this.heat < 0.35) this.overheated = false;
     this.firing = pull && !this.overheated && this.alive;
     const g = this.gun, cool = 1 / g.cool + (this.craft.boosting ? this.kit.abCool : 0);
-    this.heat = this.cold ? Math.max(0, this.heat - dt * 2) : clamp(this.heat + dt * (this.firing ? this.kit.heat / g.hold - (this.craft.boosting ? this.kit.abCool : 0) : -cool), 0, 1);
+    this.heat = this.cold ? Math.max(0, this.heat - dt * 2) : clamp(this.heat + dt * (this.firing ? (this.kit.heat * this.chill) / g.hold - (this.craft.boosting ? this.kit.abCool : 0) : -cool), 0, 1);
     if (!this.firing || this.gunCd > 1e-9) return false;
     // 端数を次へ持ち越し、平均の連射速度を性能どおりにする
     this.gunCd = Math.max(this.gunCd, -dt) + 1 / (g.rate * this.rapid);

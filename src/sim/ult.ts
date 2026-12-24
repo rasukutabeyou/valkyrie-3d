@@ -162,7 +162,7 @@ export class Ult implements UltState {
 
   gain(x: number, d: Duel, out: DuelEvent[]) {
     if (this.phase || this.gauge >= 1) return;
-    this.gauge = Math.min(1, this.gauge + x * this.rate * this.spec.fill * (d.pilot.mode === 'rest' ? GAIN.opening : 1) * (d.def.target ? DRILL.fast : 1));
+    this.gauge = Math.min(1, this.gauge + x * this.rate * this.spec.fill * (d.climate?.haste ?? 1) * (d.pilot.mode === 'rest' ? GAIN.opening : 1) * (d.def.target ? DRILL.fast : 1));
     if (this.gauge >= 1) out.push({ type: 'ready' });
   }
 

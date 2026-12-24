@@ -7,6 +7,7 @@ import type { StageDef } from '../data/stages';
 import type { SupplyId } from '../data/supplies';
 import { aimLevel } from './aim';
 import { Aircraft, MACH, neutralInput, type ControlInput } from './aircraft';
+import { Climate } from './climate';
 import { Course } from './course';
 import { Duel, type DuelEvent } from './duel';
 import { RUN_MEET, type Gauntlet, type RunEvent, type RunResult } from './gauntlet';
@@ -104,6 +105,7 @@ export class FlightSession {
   /** 空中戦ではゲートのない空のコースになる */
   readonly course: Course;
   readonly duel: Duel | null = null;
+  readonly climate: Climate;
   /** 砲手の席(母艦戦だけ) */
   readonly gunner: Gunner | null = null;
   /** 母艦の大きさの倍率。母艦戦では大きくする。発艦の間は、機体の絵とカメラも同じ倍率にする */
@@ -143,6 +145,8 @@ export class FlightSession {
       this.gunner = new Gunner(this.duel, battle);
     }
     else if (opponent) this.duel = new Duel(opponent, this.craft, build, this.terrain, opts.aimAssist ?? 0, seed, run ? RUN_MEET : undefined);
+    this.climate = new Climate(stage.climate, stage);
+    if (this.duel) this.duel.climate = this.climate;
     this.tune(opts);
     this.park();
   }
@@ -346,6 +350,9 @@ export class FlightSession {
         break;
       }
       case 'flight': {
+        const d = this.duel;
+        if (!d?.outcome) this.climate.step(c, d?.player ?? null, d?.enemy.alive ? d.enemy : null, STEP);
+        if (!d) c.turnMul = this.climate.turn;
         if (this.duel?.ult.flying) {
           // 神鳥の突進中は、操縦の代わりに ULT が機体を動かす
           this.pointer.release();
