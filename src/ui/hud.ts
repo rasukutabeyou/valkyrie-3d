@@ -372,7 +372,7 @@ export class Hud extends Paint {
     }
     if (war) {
       this.war.radar(war, plot, hd, u);
-      this.war.ships(s, war, cam, o);
+      if (s.seat !== 'turret') this.war.ships(s, war, cam, o);
     }
     // 大技の予告やミサイルの警告が始まったら、見出しより先に見せる。見出しは、そのあとに続きを出す
     const inc = d.incoming('player');
