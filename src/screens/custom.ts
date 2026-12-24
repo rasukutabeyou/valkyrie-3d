@@ -45,7 +45,7 @@ export class CustomScreen extends HangarBacked {
       this.open(v);
     }, 'パーツの種類');
     const p = panelScreen(app, 'hangar/custom', {
-      lead: '持っていないものも試着できます。機体はドラッグで回せます。',
+      lead: '持っていないものも試着できます。買ったものは、3機とも付けられます。機体はドラッグで回せます。',
       body: [this.list, unlockRow(app, () => this.unlocked())], footer: [this.action],
     });
     p.panel.classList.add('picker');
