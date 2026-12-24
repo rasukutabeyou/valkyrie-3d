@@ -1,5 +1,6 @@
 import { MeshStandardMaterial } from 'three';
 import { toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import type { IslandDef } from '../data/stages';
 import { Terrain } from '../sim/terrain';
 import { patchMaterial } from './atmosphere';
 import { platesTexture } from './textures';
@@ -19,9 +20,12 @@ function snap(t: Terrain, i: number, x: number, z: number, cell: number): [numbe
   return [x, z];
 }
 
+/** 戦場から離れた、景色としての氷山か。近くを飛ぶことはまれなので、粗く作る */
+const scenery = (d: IslandDef) => Math.hypot(d.x, d.z + 3000) > 5000;
+
 /** 氷山1つぶんの形 */
 export function iceGeometry(t: Terrain, index: number, detail: number) {
-  const d = t.islands[index], ext = Terrain.extent(d), cell = (d.kind === 'berg' ? Math.min(9.5, 6 + d.rx / 200) : Math.min(9.5, 4 + d.rx / 60)) / detail, n = Math.ceil((ext * 2) / cell);
+  const d = t.islands[index], ext = Terrain.extent(d), cell = ((d.kind === 'berg' ? 11 : Math.min(10, 4 + d.rx / 55)) * (scenery(d) ? 2.4 : 1)) / detail, n = Math.ceil((ext * 2) / cell);
   const f = field((x, z) => t.land(x, z), d.x - ext, d.z - ext, ext * 2, n), N = n + 1, pos = new Float32Array(N * N * 3), h = new Float32Array(N * N);
   for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
     const k = j * N + i;
