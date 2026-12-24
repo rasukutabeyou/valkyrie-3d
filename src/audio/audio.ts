@@ -192,12 +192,13 @@ export class GameAudio implements Synth {
     if (!c) return;
     if (this.gunFor !== g) {
       this.gunFor = g;
-      // 同じ音の繰り返しに聞こえないよう、少しずつ違うものを3つ作っておく
-      this.gunWaves = [1, 2, 3].map((seed) => {
+      // 同じ音の繰り返しに聞こえないよう、少しずつ違うものを3つ作っておく。ULT で替わったときに引っかからないよう、取っておく
+      this.gunWaves = this.gunStore.get(g) ?? [1, 2, 3].map((seed) => {
         const w = gunshot(g, c.sampleRate, seed), b = c.createBuffer(1, w.length, c.sampleRate);
         b.getChannelData(0).set(w);
         return b;
       });
+      this.gunStore.set(g, this.gunWaves);
       this.gunBus ??= c.createGain();
       this.gunBus.connect(this.fxBus);
       // 速く撃つ銃は音が重なるので、1発を小さくする
@@ -216,6 +217,7 @@ export class GameAudio implements Synth {
   }
   private gunFor: GunSpec | null = null;
   private gunWaves: AudioBuffer[] = [];
+  private readonly gunStore = new Map<GunSpec, AudioBuffer[]>();
   private gunBus: GainNode | null = null;
   private lastShot = 0;
 
