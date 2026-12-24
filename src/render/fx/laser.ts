@@ -79,7 +79,7 @@ export class LaserFx implements Fx {
   }
 
   update(g: Stage, dt: number) {
-    const { u, spec, kit, color, d } = g, b = u.beam, me = d.player.craft, U = this.u;
+    const { u, spec, kit, color } = g, b = u.beam, me = g.me.craft, U = this.u, foe = g.side === 'enemy';
     if (u.phase === 'charge') {
       // 溜め: 光の玉が育つ
       const t = clamp(u.t / spec.charge, 0, 1), r = lerp(0.5, 1.6 + spec.size * 0.16, t * t);
@@ -87,6 +87,17 @@ export class LaserFx implements Fx {
       const near = g.cockpit ? 0.35 : 1;
       kit.glows.add(this.p, r * 1.9 * near, color, 0.4 + 0.5 * t, BALL, 2);
       kit.glows.add(this.p, r * 2.4 * near, color, 0.7 * t, STAR, 2, 0, Math.PI / 4 + 0.25 * Math.sin(u.t * 6));
+      // ボス: 狙いの線を見せる。色が濃くなり、最後に太くなったら、撃ってくる
+      if (foe && u.aim) {
+        const far = Math.max(1, this.p.distanceTo(g.camera.position) / 260), locked = t > 0.82;
+        kit.glows.add(this.p, (3 + 9 * t) * far, color, 0.5 + 0.4 * t, STAR, 3);
+        this.v.copy(this.p).addScaledVector(u.aim, spec.reach);
+        for (let i = 0; i <= 12; i++) {
+          this.end.lerpVectors(this.p, this.v, (i / 12) ** 2);
+          kit.lines.point(this.end.x, this.end.y, this.end.z, locked ? 1.1 : 0.45, i, color, (0.25 + 0.5 * t) * (1 - i / 13));
+        }
+        kit.lines.cut();
+      }
     }
     // 出始めはすばやく、終わりは細くなりながら消える
     this.k = toward(this.k, b ? 1 : 0, b ? 14 : 3.6, dt);
@@ -101,7 +112,8 @@ export class LaserFx implements Fx {
       U.uColor.value.copy(color);
       this.reach(g, b.len);
     } else g.at(0, g.nose.y, g.nose.z + 0.9, U.uFrom.value);
-    U.uK.value = this.k;
+    // 自機がのみ込まれても、画面が光で埋まらないようにする
+    U.uK.value = this.k * (foe ? this.through(g) : 1);
     U.uThin.value = b ? 1 : 0.15 + 0.85 * this.k ** 2;
     this.burn = toward(this.burn, b?.hit ? 1 : 0, 9, dt);
     U.uPass.value = 1 - 0.72 * this.burn;
@@ -135,6 +147,13 @@ export class LaserFx implements Fx {
     if (this.ground) this.splash(g, steps);
   }
 
+  /** カメラが光の柱の中にいるとき、薄くする割合 */
+  private through(g: Stage) {
+    const U = this.u, to = this.v.subVectors(g.camera.position, U.uFrom.value), along = to.dot(U.uDir.value);
+    if (along < 0 || along > U.uLen.value) return 1;
+    return lerp(0.22, 1, clamp(to.addScaledVector(U.uDir.value, -along).length() / (U.uR.value * 3) - 0.25, 0, 1));
+  }
+
   /** 柱が届く先。海面や島では、当たる場所を細かく求める */
   private reach(g: Stage, len: number) {
     const from = this.u.uFrom.value, dir = this.u.uDir.value;
@@ -161,7 +180,12 @@ export class LaserFx implements Fx {
 
   /** 敵に当たっている所: 白く焼ける光と、溶けて飛び散る火花 */
   private melt(g: Stage, steps: number) {
-    const { kit, spec, color, d } = g, at = this.p.copy(g.foe.object.position).addScaledVector(this.u.uDir.value, -3), vel = d.enemy.craft.vel;
+    const { kit, spec, color } = g, at = this.p.copy(g.foe.object.position).addScaledVector(this.u.uDir.value, -3), vel = g.opp.craft.vel;
+    if (g.side === 'enemy') {
+      // 自機が焼かれている: 視界をふさがないよう、火花だけにする
+      if (steps && Math.random() < 0.5) kit.sparks.burst(at, vel, 2, 60, EMBER, { life: 0.5, fall: 60, width: 1.2 });
+      return;
+    }
     // 遠くの敵でも、当たっているのが分かる大きさにする
     const r = Math.max(6 + spec.size, at.distanceTo(g.camera.position) * 0.02);
     kit.glows.add(at, r, color, 0.7);

@@ -101,7 +101,7 @@ export class ArmsFx {
     this.flash(d, d.enemy, foe, 1, dt);
     this.missiles.begin();
     for (const m of d.missiles) {
-      this.missile(m, lag * d.of(m.side).pace, m.spec === d.ult.swarm);
+      this.missile(m, lag * d.of(m.side).pace, m.spec === d.ult.swarm || m.spec === d.foeUlt?.swarm);
       if (m.spec.guide === 'nose' && m.side === 'player' && m.chase) this.rein(m, jet, d.player);
     }
     this.missiles.end();

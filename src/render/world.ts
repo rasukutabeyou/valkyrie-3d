@@ -1,10 +1,12 @@
 import { Color, DirectionalLight, HalfFloatType, HemisphereLight, type InstancedBufferGeometry, InstancedMesh, Light, type Material, Mesh, type Object3D, PerspectiveCamera, Quaternion, Scene, Vector3, type Texture, type WebGLRenderer, WebGLRenderTarget } from 'three';
+import type { OpponentDef } from '../data/opponents';
 import type { Loadout } from '../data/parts';
 import type { Quality } from '../data/save';
 import type { StageDef } from '../data/stages';
 import { clamp, damp, lerp, noise2, smoothstep } from '../sim/noise';
 import { CAT_END, CAT_START, CAT_X, DECK_Y, GEAR_H, type FlightSession } from '../sim/session';
 import type { Duel, DuelEvent } from '../sim/duel';
+import { Gauntlet } from '../sim/gauntlet';
 import { Terrain } from '../sim/terrain';
 import { atmo, setAtmosphere } from './atmosphere';
 import { CarrierModel } from './carrier';
@@ -66,7 +68,11 @@ export class World {
   private readonly kit = new Kit(this.particles);
   private readonly arms = new ArmsFx(this.kit);
   private readonly status = new StatusFx(this.kit);
-  private readonly ult = new UltFx(this.kit, this.arms, this.jet, this.foe, this.camera, this.screen);
+  private readonly ult = new UltFx('player', this.kit, this.arms, this.jet, this.foe, this.camera, this.screen);
+  /** ボスの ULT。画面全体の色は変えない */
+  private readonly foeUlt = new UltFx('enemy', this.kit, this.arms, this.foe, this.jet, this.camera, { veil: new Color(), amount: 0, mono: 0 });
+  /** いま foe に付けている装備の持ち主 */
+  private foeId = '';
   private readonly streaks = new AirStreaks();
   private readonly cone = new VaporCone();
   private readonly rig = new ChaseRig();
@@ -92,7 +98,7 @@ export class World {
     this.sun.shadow.normalBias = 0.06;
     this.sun.shadow.bias = -0.0002;
     this.ocean = new Ocean(QUALITY[quality].detail);
-    this.scene.add(this.sky, this.ocean.mesh, this.sun, this.sun.target, this.hemi, this.carrier.object, this.jet.object, this.islands.group, this.particles.mesh, this.streaks.mesh, this.cone.mesh, this.clouds.composite, this.foe.object, this.kit.group, this.arms.missiles.mesh, this.ult.group);
+    this.scene.add(this.sky, this.ocean.mesh, this.sun, this.sun.target, this.hemi, this.carrier.object, this.jet.object, this.islands.group, this.particles.mesh, this.streaks.mesh, this.cone.mesh, this.clouds.composite, this.foe.object, this.kit.group, this.arms.missiles.mesh, this.ult.group, this.foeUlt.group);
     for (const r of [...this.ribbons, ...this.foeRibbons]) this.scene.add(r.mesh);
     this.foe.object.visible = false;
     // 遠くでも形が分かるよう、敵機は少し大きく見せる
@@ -156,6 +162,7 @@ export class World {
     this.kit.clear();
     this.arms.clear();
     this.ult.clear();
+    this.foeUlt.clear();
   }
 
   setSession(s: FlightSession | null) {
@@ -171,15 +178,34 @@ export class World {
     }
     this.foe.object.visible = false;
     this.focusFoe = false;
-    if (s?.duel) this.foe.setLoadout(s.duel.def.loadout);
+    if (s?.duel) this.dress(s.duel.def);
     if (!s) this.jet.setState({ speed: 0, firing: false, heat: 0, missiles: null });
     this.jet.object.visible = true;
     this.view = 'chase';
     this.lookBack = false;
     this.jet.setCockpitView(false);
     // 自機の材質を入れ替える ULT(幻影)は、入れ替えた姿でも一度描いておく
-    this.ult.setup(s, (o) => { this.warm(o); if (o === this.jet.object) this.rehearse(); });
+    this.foeUlt.setup(null, [], () => {});
+    this.ult.setup(s, s?.duel ? [s.duel.ult.spec] : [], (o) => { this.warm(o); if (o === this.jet.object) this.rehearse(); });
     if (s?.duel) for (const o of [this.kit.group, this.arms.missiles.mesh, this.particles.mesh, this.cone.mesh, this.streaks.mesh, this.ribbons[0].mesh]) this.warm(o);
+  }
+
+  /** 敵機の形と塗装を、相手に合わせる */
+  private dress(o: OpponentDef) {
+    this.foeUlt.clear();
+    this.foe.setLoadout(o.loadout);
+    this.foeId = o.id;
+  }
+
+  /** 連戦に出てくる相手すべての形、塗装、ULT を、出撃前に一度ずつ描いておく */
+  rehearseCast(s: FlightSession) {
+    for (const o of Gauntlet.cast) {
+      this.dress(o);
+      this.foeUlt.setup(s, o.ults ?? [], (x) => { this.warm(x); if (x === this.foe.object) this.rehearse(); });
+      this.rehearse();
+    }
+    this.foeUlt.setup(null, [], () => {});
+    this.dress(s.duel!.def);
   }
 
   /** 材質を先に組み立てる。初めて画面に出た瞬間に、動きが止まるのを防ぐ */
@@ -350,6 +376,16 @@ export class World {
   onDuel(e: DuelEvent, s: FlightSession) {
     const d = s.duel!;
     switch (e.type) {
+      case 'spawn':
+        // 連戦では、次の敵が遠くに現れたところで、姿を替える
+        if (d.def.id !== this.foeId) {
+          this.dress(d.def);
+          this.ult.swap();
+        }
+        this.foeUlt.setup(s, d.def.ults ?? [], () => {});
+        for (const r of this.foeRibbons) r.clear();
+        this.pierced = 0;
+        break;
       case 'hit':
         this.hit.color = e.by === 'ult' ? tint(d.ult.spec.color) : this.arms.blaze ?? tint(d.player.gun.look.color);
         this.hit.vel.copy(d.enemy.craft.vel);
@@ -373,16 +409,22 @@ export class World {
         break;
       }
       case 'ram':
+        if (e.side === 'enemy') break;
         // 当たる半径が広いほど、手前で当たるので、すれ違うまでに時間がかかる
         this.pierced = (d.ult.spec.size + 36) / 480;
         break;
       case 'blink':
+        if (e.side === 'enemy') {
+          for (const r of this.foeRibbons) r.clear();
+          break;
+        }
         // 跳んだ先へ、カメラも一緒に移す。翼端の雲は、前の場所とつながらないよう切る
         for (const r of this.ribbons) r.clear();
         this.snapChase(s);
         break;
     }
     this.ult.on(e);
+    this.foeUlt.on(e);
   }
   /** 次に出す火花の色と、当たった相手の速さ。次の爆発の大きさ */
   private readonly hit = { color: SPARK, vel: new Vector3() };
@@ -422,6 +464,7 @@ export class World {
     this.arms.update(d, this.jet.object, obj, lag, cockpit, dt);
     this.status.update(d, obj, this.camera.position, dt);
     this.ult.update(dt, cockpit, lag);
+    this.foeUlt.update(dt, false, lag);
     for (const f of d.flares) {
       for (let i = 0; i < Math.min(steps, 1); i++) {
         this.particles.add({ pos: f.pos, vel: f.vel, size: 3.2, grow: -4, life: 0.3, color: SPARK, alpha: 1, glow: 1 });

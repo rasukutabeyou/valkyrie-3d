@@ -258,15 +258,20 @@ export class BirdFx implements Fx {
 
   on(e: DuelEvent, g: Stage) {
     if (e.type !== 'ram') return;
+    if (g.side === 'enemy') {
+      // 自機が貫かれた: 目の前で光らせず、火花だけにする
+      g.kit.sparks.burst(e.pos, this.v.copy(g.opp.craft.vel).multiplyScalar(0.9), 30, 120, g.color, { life: 0.8, width: 1.8 });
+      return;
+    }
     // 貫いた: 前方に火の花が開き、その真ん中をくぐり抜ける
     this.bloom = 0;
     this.blastIn = 0.1;
-    g.kit.sparks.burst(e.pos, this.v.copy(g.d.player.craft.vel).multiplyScalar(0.8), 24, 150, g.color, { life: 0.6, width: 2 });
+    g.kit.sparks.burst(e.pos, this.v.copy(g.me.craft.vel).multiplyScalar(0.8), 24, 150, g.color, { life: 0.6, width: 2 });
   }
 
   /** 貫かれた敵の爆発。カメラが中を通り抜けると画面が染まるので、通り過ぎてから出す */
-  private blast({ kit, color, d, foe, spec }: Stage) {
-    const at = foe.object.position, vel = this.v.copy(d.enemy.craft.vel).multiplyScalar(0.8), size = Math.min(1.6, 0.8 + spec.size / 40);
+  private blast({ kit, color, opp, foe, spec }: Stage) {
+    const at = foe.object.position, vel = this.v.copy(opp.craft.vel).multiplyScalar(0.8), size = Math.min(1.6, 0.8 + spec.size / 40);
     kit.flashes.add(at, vel, 8 * size, 46 * size, color, 0.5, 0.9);
     kit.flashes.add(at, vel, 10 * size, 80 * size, color, 0.7, 0.8, RING);
     kit.sparks.burst(at, vel, 40, 230, color, { life: 1.1, fall: 40, width: 2.4 });
@@ -274,12 +279,13 @@ export class BirdFx implements Fx {
   }
 
   update(g: Stage, dt: number) {
-    const { u, spec, kit, color, jet } = g, o = jet.object, me = g.d.player.craft, U = this.u;
+    const { u, spec, kit, color, jet } = g, o = jet.object, me = g.me.craft, U = this.u;
     this.time += dt;
     this.color.value.copy(color);
     const on = u.phase !== null, charging = u.phase === 'charge';
     this.k = on ? toward(this.k, charging ? 0.75 : 1, 3.2, dt) : toward(this.k, 0, 2.2, dt);
-    const big = lerp(1, 1.3, smoothstep(16, 55, spec.size));
+    // ボスの鳥は、遠くからでも分かるよう大きくし、すれ違うときは薄くして画面をふさがない
+    const big = g.side === 'enemy' ? 1.9 : lerp(1, 1.3, smoothstep(16, 55, spec.size)), thin = g.side === 'enemy' ? smoothstep(25, 130, o.position.distanceTo(g.camera.position)) : 1;
     this.bird.visible = this.k > 0.003;
 
     if (this.bird.visible) {
@@ -295,12 +301,12 @@ export class BirdFx implements Fx {
       U.uLift.value += (lerp(0.06, 0.2, up) - 0.12 * down - U.uLift.value) * damp(5, dt);
       U.uSweep.value += (0.95 * down - 0.08 * up - U.uSweep.value) * damp(5, dt);
       U.uGrow.value = ease(charging ? (u.t / spec.charge) * 0.75 : Math.max(0.75, this.k));
-      U.uK.value = this.k;
+      U.uK.value = this.k * thin;
       this.bird.position.copy(o.position);
       this.bird.quaternion.copy(o.quaternion);
       this.bird.scale.setScalar(big);
       U.uInside.value = g.cockpit ? 1 : 0;
-      if (!g.cockpit) kit.glows.add(o.position, 16 * big, color, 0.2 * this.k, BALL);
+      if (!g.cockpit) kit.glows.add(o.position, 16 * big, color, 0.2 * this.k * thin, BALL);
     }
     this.prev.copy(o.quaternion);
 
@@ -331,7 +337,7 @@ export class BirdFx implements Fx {
       const f = (this.ringT + i / 2) % 1;
       m.visible = on;
       if (!on) return;
-      m.position.copy(g.jet.object.position).addScaledVector(g.d.player.craft.fwd, 14 + 96 * f);
+      m.position.copy(g.jet.object.position).addScaledVector(g.me.craft.fwd, 14 + 96 * f);
       m.quaternion.copy(g.jet.object.quaternion);
       m.scale.setScalar(g.spec.size * (0.2 + 0.8 * ease(f * 1.15)));
       (m.material as ShaderMaterial).uniforms.uK.value = 0.85 * Math.min(1, f * 6, (1 - f) * 3.2);
@@ -345,7 +351,7 @@ export class BirdFx implements Fx {
     const m = this.flower, t = this.bloom, r = Math.min(60, 34 + g.spec.size * 0.5);
     m.visible = t < 1;
     if (!m.visible) return;
-    m.position.copy(g.jet.object.position).addScaledVector(g.d.player.craft.fwd, lerp(75, 4, t ** 1.6));
+    m.position.copy(g.jet.object.position).addScaledVector(g.me.craft.fwd, lerp(75, 4, t ** 1.6));
     m.quaternion.copy(g.jet.object.quaternion);
     m.rotateZ(t * 0.35);
     m.scale.setScalar(r * (0.25 + 0.75 * (1 - (1 - t) ** 2.6)));

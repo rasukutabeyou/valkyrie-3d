@@ -56,12 +56,17 @@ export class BlinkFx implements Fx {
     this.bend.y += Math.min(90, far * 0.12);
     g.kit.flashes.add(e.from, null, 5, 26, g.color, 0.6, 0.8);
     g.kit.sparks.burst(e.from, null, 26, 60, g.color, { life: 1.1, width: 1.8 });
-    g.kit.sparks.burst(e.to, g.d.player.craft.vel, 18, 55, g.color, { life: 0.5, width: 1.4 });
+    g.kit.sparks.burst(e.to, g.me.craft.vel, 18, 55, g.color, { life: 0.5, width: 1.4 });
   }
 
   update(g: Stage, dt: number) {
     const { u, kit, color, screen, spec, jet, camera } = g, S = this.shades!;
     // 溜めの間に少しずつ白み、跳んだ瞬間がいちばん濃く、ゆっくり晴れる
+    if (u.phase === 'charge' && g.side === 'enemy') {
+      // ボス: 跳んでくる場所(自機の後ろ)と、消える機体を光らせる
+      const t = u.t / spec.charge;
+      kit.glows.add(jet.object.position, 26 * Math.max(1, jet.object.position.distanceTo(camera.position) / 400) * (0.4 + 0.6 * t), color, 0.7 * t, BALL);
+    }
     if (u.phase === 'charge') this.veil = VEIL.max * ease(u.t / spec.charge);
     else this.veil = toward(this.veil, 0, VEIL.max / VEIL.fade, dt);
     screen.veil.copy(this.pale);

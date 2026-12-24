@@ -29,7 +29,7 @@ const to = new Vector3();
 /** いまミサイルを撃った場合の間合い。撃てない、または撃っても無駄なら null */
 export function missileCue(d: Duel): Duel['zone'] | null {
   const me = d.player, c = me.craft;
-  if (me.lock < 1 || !me.missiles || !d.enemy.alive) return null;
+  if (me.lock < 1 || !me.missiles || !d.enemy.alive || d.enemy.hidden) return null;
   // 手綱は捕捉がいらないぶん、敵が前にいるときだけを撃ちどきとする
   if (me.missile.guide === 'nose' && to.subVectors(d.enemy.craft.pos, c.pos).normalize().dot(c.fwd) < 0.6) return null;
   return d.zone;

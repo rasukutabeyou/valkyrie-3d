@@ -22,8 +22,18 @@ export class ResultScreen implements Screen {
     }
     const s = stageById(r.stageId);
     const fact = (k: string, v: string) => [h('dt', { text: k }), h('dd', { class: 'num', text: v })];
-    const d = r.duel, foe = d ? opponentById(d.opponentId) : null, won = d?.outcome === 'win';
-    const head = d
+    const run = r.run, d = r.duel, foe = d ? opponentById(d.opponentId) : null, won = d?.outcome === 'win';
+    const head = run ? [
+      h('p', { class: `verdict ${run.kills ? 'good' : 'bad'}` }, h('b', { text: `${run.kills}機を撃墜` }), h('span', { text: s.name })),
+      h('p', { class: 'time' }, h('span', { class: 'num', text: fmt(run.score) }), h('em', { text: run.newBest ? '最高得点を更新' : `最高 ${fmt(run.best)}` })),
+      h('dl', { class: 'facts' },
+        ...fact('倒したボス', `${run.bosses}機`),
+        ...fact('最後の倍率', `×${run.mult.toFixed(2)}`),
+        ...fact(r.cause === 'shot' ? '墜とされた相手' : '最後の相手', run.last),
+        ...(r.cause && r.cause !== 'shot' ? fact('墜落の原因', { sea: '海面に接触', land: '地形に接触', ship: '空母に接触' }[r.cause]) : []),
+        ...fact('戦った時間', fmtTime(run.time)),
+        ...(run.perks.length ? fact('選んだ強化', run.perks.map((p) => (p.count > 1 ? `${p.name}×${p.count}` : p.name)).join('、')) : [])),
+    ] : d
       ? [
         h('p', { class: `verdict ${won ? 'good' : d.outcome === 'lose' ? 'bad' : ''}` },
           h('b', { text: { win: '撃墜', trade: '相打ち', lose: r.cause === 'shot' ? '被撃墜' : '墜落', left: foe!.target ? '訓練を終了' : '戦闘を離脱' }[d.outcome] }), h('span', { text: `${foe!.name}(${foe!.rank})` })),

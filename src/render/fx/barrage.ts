@@ -16,18 +16,18 @@ export class BarrageFx implements Fx {
   clear() {}
 
   on(e: DuelEvent, g: Stage) {
-    const { kit, color, jet, foe, d } = g;
+    const { kit, color, jet, foe } = g, vel = g.me.craft.vel;
     if (e.type === 'ult' && e.phase === 'start') {
-      const s = near(g);
-      for (let i = 0; i < 2; i++) kit.flashes.add(foe.object.position, d.enemy.craft.vel, (46 - i * 14) * s, 11 * s, color, 0.55 + i * 0.15, 0.8, RING);
+      const s = g.side === 'enemy' ? 0.5 : near(g);
+      for (let i = 0; i < 2; i++) kit.flashes.add(foe.object.position, g.opp.craft.vel, (46 - i * 14) * s, 11 * s, color, 0.55 + i * 0.15, 0.8, RING);
     }
     if (e.type !== 'missile' || !e.small) return;
     this.side = -this.side;
     g.at(this.side * 3.2, -0.7, 0.5, this.p);
     if (!g.cockpit) kit.flashes.add(this.p, jet.object, 1, 4.2, color, 0.2, 0.75);
-    kit.sparks.burst(this.p, d.player.craft.vel, 3, 34, color, { life: 0.3 });
+    kit.sparks.burst(this.p, vel, 3, 34, color, { life: 0.3 });
     // 撃ち出しの煙は、機体の速さで後ろへ残していく
-    kit.particles.add({ pos: this.p, vel: this.v.copy(d.player.craft.vel).multiplyScalar(0.72), size: 1.6, grow: 6, life: 0.6, color: PUFF, alpha: 0.4 });
+    kit.particles.add({ pos: this.p, vel: this.v.copy(vel).multiplyScalar(0.72), size: 1.6, grow: 6, life: 0.6, color: PUFF, alpha: 0.4 });
   }
 
   update() {}

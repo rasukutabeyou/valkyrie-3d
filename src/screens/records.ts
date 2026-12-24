@@ -2,7 +2,7 @@ import type { App } from '../app/app';
 import { save } from '../data/save';
 import { OPPONENTS } from '../data/opponents';
 import { STAGES } from '../data/stages';
-import { fmtTime, h, panelScreen } from '../ui/dom';
+import { fmt, fmtTime, h, panelScreen } from '../ui/dom';
 import { ExtrasBase } from './extras';
 
 export class RecordsScreen extends ExtrasBase {
@@ -17,6 +17,12 @@ export class RecordsScreen extends ExtrasBase {
           return h('div', { class: 'card item record' }, h('div', {}, h('b', { text: `${o.name}(${o.rank})` }),
             h('span', { text: r ? `${r.wins}勝 ${r.losses}敗` : 'まだ戦っていません' })),
           h('em', { class: 'num', text: r?.bestTime ? fmtTime(r.bestTime) : '—' }));
+        })),
+        h('h2', { text: '連戦' }),
+        h('div', { class: 'cards' }, ...STAGES.map((s) => {
+          const r = save.data.runs[s.id];
+          return h('div', { class: 'card item record' }, h('div', {}, h('b', { text: s.name }), h('span', { text: r ? `最多 ${r.kills}機　挑戦 ${r.tries}回` : 'まだ挑戦していません' })),
+            h('em', { class: 'num', text: r ? fmt(r.best) : '—' }));
         })),
         h('h2', { text: 'コース飛行' }),
         h('div', { class: 'cards' }, ...STAGES.map((s) => {

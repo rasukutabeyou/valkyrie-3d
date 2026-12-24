@@ -22,6 +22,9 @@ export class ChronoFx implements Fx {
   private readonly p = new Vector3();
   private readonly v = new Vector3();
 
+  swap(g: Stage) {
+    this.prepare(g);
+  }
   prepare(g: Stage) {
     this.dispose();
     this.shades = new Shades(bakeShape(g.foe.object));

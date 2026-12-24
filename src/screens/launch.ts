@@ -3,24 +3,27 @@ import type { App } from '../app/app';
 import type { Screen } from '../app/screen';
 import { computeBuild, partById } from '../data/parts';
 import { save } from '../data/save';
-import { opponentById, TARGET } from '../data/opponents';
+import { opponentById, ROSTER, TARGET } from '../data/opponents';
 import { stageById } from '../data/stages';
 import { damp, smoothstep } from '../sim/noise';
+import { Gauntlet } from '../sim/gauntlet';
 import { FlightSession } from '../sim/session';
 import { h } from '../ui/dom';
 
 const UP = new Vector3(0, 1, 0);
 
-/** これから飛ぶ任務の相手。コース飛行なら null */
-export const foeOf = (app: App) => (app.training ? TARGET : save.data.lastMission === 'duel' ? opponentById(save.data.lastOpponent) : null);
+/** これから飛ぶ任務の相手。コース飛行なら null。連戦では、出てくる相手の代表を返す */
+export const foeOf = (app: App) => (app.training ? TARGET : { duel: opponentById(save.data.lastOpponent), gauntlet: ROSTER[0], course: null }[save.data.lastMission]);
 
 /** 新しい出撃を用意する。飛行画面を直接開いたときにも使う */
 export function newSession(app: App) {
   const stage = stageById(save.data.lastStage);
   app.world.load(stage);
-  app.session = new FlightSession(stage, computeBuild(save.data.loadout), app.handling(), save.data.supplies, foeOf(app));
+  const run = !app.training && save.data.lastMission === 'gauntlet' ? new Gauntlet() : null;
+  app.session = new FlightSession(stage, computeBuild(save.data.loadout), app.handling(), save.data.supplies, run?.first ?? foeOf(app), undefined, run);
   app.world.setSession(app.session);
   app.pipeline.retry();
+  if (app.session.run) app.world.rehearseCast(app.session);
   app.world.rehearse();
   return app.session;
 }

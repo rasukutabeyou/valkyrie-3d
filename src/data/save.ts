@@ -46,7 +46,14 @@ export interface DuelRecord {
   bestTime: number | null;
 }
 
-export type Mission = 'course' | 'duel';
+export interface RunRecord {
+  best: number;
+  kills: number;
+  tries: number;
+}
+
+export type Mission = 'course' | 'duel' | 'gauntlet';
+export const MISSIONS: { id: Mission; name: string }[] = [{ id: 'duel', name: '空中戦' }, { id: 'gauntlet', name: '連戦' }, { id: 'course', name: 'コース飛行' }];
 
 export interface SaveData {
   version: 2;
@@ -62,6 +69,8 @@ export interface SaveData {
   records: Record<string, StageRecord>;
   lastStage: string;
   duels: Record<string, DuelRecord>;
+  /** 連戦の記録。空域ごと */
+  runs: Record<string, RunRecord>;
   lastMission: Mission;
   lastOpponent: string;
 }
@@ -82,6 +91,7 @@ export const defaultSave = (): SaveData => ({
   records: {},
   lastStage: 'archipelago',
   duels: {},
+  runs: {},
   lastMission: 'duel',
   lastOpponent: 'lark',
 });
@@ -121,7 +131,8 @@ export function parseSave(raw: string | null): SaveData {
     }
     if (typeof s.lastStage === 'string') d.lastStage = s.lastStage;
     if (s.duels && typeof s.duels === 'object') d.duels = s.duels;
-    if (s.lastMission === 'course' || s.lastMission === 'duel') d.lastMission = s.lastMission;
+    if (s.runs && typeof s.runs === 'object') d.runs = s.runs;
+    if (MISSIONS.some((m) => m.id === s.lastMission)) d.lastMission = s.lastMission!;
     if (typeof s.lastOpponent === 'string') d.lastOpponent = s.lastOpponent;
   } catch {
     /* 読めないセーブは初期値で始める */

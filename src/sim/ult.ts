@@ -67,6 +67,8 @@ export interface UltState {
   wave: Wave | null;
   bits: Bit[];
   readonly remain: number;
+  /** ボスの閃光砲が、撃つ前に狙っている向き */
+  readonly aim?: Vector3;
 }
 
 /** ULT 1種類ぶんの動き。start から left が尽きるまで step が呼ばれ、最後に end が呼ばれる */

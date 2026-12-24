@@ -1,10 +1,11 @@
 import type { App } from '../app/app';
 import type { Screen } from '../app/screen';
-import { CHOICES, opponentById } from '../data/opponents';
+import { BOSSES, CHOICES, opponentById } from '../data/opponents';
 import { partById } from '../data/parts';
-import { save, type Mission } from '../data/save';
+import { MISSIONS, save, type Mission } from '../data/save';
 import { stageById, STAGES, type StageDef } from '../data/stages';
 import { SUPPLIES } from '../data/supplies';
+import { EVERY } from '../sim/gauntlet';
 import { fmt, fmtTime, h, panelScreen, segmented } from '../ui/dom';
 import { stageMap } from '../ui/map';
 import { OverviewBackdrop } from './backdrop';
@@ -25,7 +26,7 @@ export class SortieScreen implements Screen {
   constructor(private readonly app: App) {
     this.bg = new OverviewBackdrop(app);
     app.audio.engine(null);
-    const mission = segmented<Mission>([{ id: 'duel', name: '空中戦' }, { id: 'course', name: 'コース飛行' }], save.data.lastMission, (m) => {
+    const mission = segmented<Mission>(MISSIONS, save.data.lastMission, (m) => {
       save.data.lastMission = m;
       save.commit();
       app.audio.move();
@@ -71,12 +72,12 @@ export class SortieScreen implements Screen {
   }
 
   private paint() {
-    const duel = save.data.lastMission === 'duel';
+    const { lastMission } = save.data, course = lastMission === 'course';
     this.list.replaceChildren(...STAGES.map((s) =>
       h('button', { onclick: () => this.pick(s), attrs: { 'aria-pressed': String(s === this.stage) } },
-        h('span', { class: 'num', text: s.time }), h('b', { text: s.name }), duel ? null : h('em', { text: LEVEL[s.level] }))));
-    this.detail.className = duel ? '' : 'stage-detail';
-    this.detail.replaceChildren(...(duel ? this.duelDetail() : this.courseDetail()));
+        h('span', { class: 'num', text: s.time }), h('b', { text: s.name }), course ? h('em', { text: LEVEL[s.level] }) : null)));
+    this.detail.className = course ? 'stage-detail' : '';
+    this.detail.replaceChildren(...{ duel: () => this.duelDetail(), gauntlet: () => this.runDetail(), course: () => this.courseDetail() }[lastMission]());
   }
 
   private readonly fact = (k: string, v: string) => [h('dt', { text: k }), h('dd', { class: 'num', text: v })];
@@ -101,6 +102,25 @@ export class SortieScreen implements Screen {
           ...this.fact('撃墜報酬', `${fmt(cur.reward)} Cr`),
           ...this.fact('戦績', r ? `${r.wins}勝 ${r.losses}敗` : 'なし'),
           ...this.fact('最短撃墜', r?.bestTime ? fmtTime(r.bestTime) : 'なし'))),
+    ];
+  }
+
+  private runDetail() {
+    const r = save.data.runs[this.stage.id], far = Math.max(0, ...Object.values(save.data.runs).map((x) => x.kills));
+    return [
+      h('div', { class: 'foe-detail' },
+        h('p', { text: `敵が1機ずつ現れます。墜とされるまで、何機倒せるかに挑みます。自機の傷は次の戦いに残り、${EVERY.perk}機倒すごとに強化を1つ選べます。` }),
+        h('p', { text: '素早く倒す、傷つかずに倒す、ULT でとどめを刺すと、得点の倍率が上がります。' }),
+        h('dl', { class: 'facts' },
+          ...this.fact('最高得点', r ? fmt(r.best) : 'なし'),
+          ...this.fact('最多撃墜', r ? `${r.kills}機` : 'なし'),
+          ...this.fact('挑戦', `${r?.tries ?? 0}回`))),
+      h('h2', { text: `${EVERY.boss}機ごとに、ULT を使うボス` }),
+      // 会ったことのないボスは伏せておく
+      h('ol', { class: 'bosses' }, ...BOSSES.map((b, i) => {
+        const n = (i + 1) * EVERY.boss, met = far >= n - 1;
+        return h('li', { class: met ? '' : 'unknown' }, h('span', { class: 'num', text: `${n}機目` }), h('b', { text: met ? b.name : '？？？' }), h('em', { text: met ? b.ults![0].name : '' }));
+      })),
     ];
   }
 

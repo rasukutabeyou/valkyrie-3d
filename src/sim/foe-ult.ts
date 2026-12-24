@@ -43,8 +43,9 @@ export class FoeUlt implements UltState {
   private late = 0;
   private turn = 0;
   private tick = 0;
+  private burn = 0;
   /** 閃光砲の狙い。撃つ少し前に止まるので、横へ動いていれば外れる */
-  private readonly aim = new Vector3();
+  readonly aim = new Vector3();
 
   constructor(readonly specs: FoeUltSpec[]) {
     this.spec = specs[0];
@@ -202,7 +203,11 @@ export class FoeUlt implements UltState {
       m.hit = !me.immune && hullHit(HULLS[me.body], a.subVectors(m.from, me.craft.pos), b.copy(m.dir).multiplyScalar(m.len), me.craft.quat, m.size + HULL_GROW.player) >= 0;
       if (m.hit) {
         this.hit = true;
-        d.damage(me, s.power * dt, c.pos, 'ult', out);
+        // 知らせと音が細切れにならないよう、0.1秒ぶんずつまとめる
+        if ((this.burn += dt) >= 0.1) {
+          d.damage(me, s.power * this.burn, c.pos, 'ult', out);
+          this.burn = 0;
+        }
       }
     } else if (s.kind === 'barrage') {
       while (this.uses > 0 && this.t >= ((s.count - this.uses) / s.count) * s.time) {

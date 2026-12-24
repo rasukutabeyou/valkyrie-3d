@@ -349,3 +349,11 @@ kbd { display: inline-block; font: 600 15px/1 var(--num); padding: 4px 7px; marg
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
 }
+
+/* 連戦のボスの一覧 */
+.bosses { list-style: none; padding: 0; display: grid; gap: 2px; }
+.bosses li { display: flex; align-items: baseline; gap: 14px; padding: 9px 14px; background: var(--paper-2); }
+.bosses .num { width: 58px; font: 600 14px var(--jp); color: var(--ink-2); }
+.bosses b { flex: 1; font-size: 16px; }
+.bosses em { font-size: 13px; }
+.bosses .unknown { color: var(--ink-2); opacity: .7; }

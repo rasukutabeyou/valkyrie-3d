@@ -153,6 +153,10 @@ export class GameAudio implements Synth {
     this.tone(1320, 0.07, 0.38, 0.15);
     if (center) this.tone(1760, 0.14, 0.5, 0.13);
   }
+  /** 連戦で1機倒した / ボスが現れた / ボスの大技の予告 */
+  kill(boss: boolean) { (boss ? [523, 784, 1047, 1568] : [784, 1175]).forEach((f, i) => this.tone(f, i * 0.08, 0.4, 0.13, 'triangle')); }
+  bossIn() { [98, 98, 131].forEach((f, i) => this.tone(f, i * 0.32, i === 2 ? 0.9 : 0.26, 0.3, 'sawtooth')); }
+  omen(secs: number) { this.tone(220, 0, secs, 0.12, 'sawtooth', 880); [0, 0.16, 0.32].forEach((t) => this.tone(1320, t, 0.09, 0.12, 'square')); }
   complete() { [523, 659, 784, 1047].forEach((f, i) => this.tone(f, i * 0.12, 0.6, 0.15, 'triangle')); }
   catapult() { this.burst('lowpass', 900, 90, 2.2, 0.9, 0.03); this.tone(62, 0, 0.5, 0.7, 'sine', 34); }
   release() { this.tone(80, 0, 0.35, 0.6, 'sine', 40); this.burst('highpass', 1800, 600, 0.5, 0.2); }

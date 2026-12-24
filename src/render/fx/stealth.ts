@@ -41,7 +41,7 @@ export class StealthFx implements Fx {
 
   on(e: DuelEvent, g: Stage) {
     if (e.type !== 'ult' || e.phase !== 'start') return;
-    const c = g.d.player.craft, h = c.heading, pitch = c.pitch * 0.4, D = this.decoy;
+    const c = g.me.craft, h = c.heading, pitch = c.pitch * 0.4, D = this.decoy;
     D.pos.copy(g.jet.object.position);
     D.quat.setFromAxisAngle(UP, -h).multiply(this.q.setFromAxisAngle(X, pitch));
     D.vel.set(0, 0, -Math.max(260, c.speed)).applyQuaternion(D.quat);

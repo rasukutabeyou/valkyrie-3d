@@ -3,18 +3,26 @@ import type { UltSpec } from '../../sim/arms';
 import type { Duel, DuelEvent } from '../../sim/duel';
 import type { FlightSession } from '../../sim/session';
 import type { Terrain } from '../../sim/terrain';
-import type { Ult } from '../../sim/ult';
+import type { Fighter, Side } from '../../sim/fighter';
+import type { UltState } from '../../sim/ult';
 import type { JetModel } from '../jet';
 import type { ArmsFx } from './arms-fx';
 import type { Kit } from './ink';
 
-/** 演出から見える、出撃中のもの。位置は、機体の object(補間した位置)を使う */
+/**
+ * 演出から見える、出撃中のもの。位置は、機体の object(補間した位置)を使う。
+ * ボスの ULT では、jet と me がボス、foe と opp が自機になる
+ */
 export interface Stage {
   kit: Kit;
   arms: ArmsFx;
   s: FlightSession;
   d: Duel;
-  u: Ult;
+  side: Side;
+  /** 使う側と、相手 */
+  readonly me: Fighter;
+  readonly opp: Fighter;
+  readonly u: UltState;
   spec: UltSpec;
   color: Color;
   jet: JetModel;
@@ -29,7 +37,7 @@ export interface Stage {
   lag: number;
   /** 画面全体の演出(World.screen) */
   screen: { veil: Color; amount: number; mono: number };
-  /** 自機から見た座標(機首 -Z)を、世界の座標にする */
+  /** 使う機体から見た座標(機首 -Z)を、世界の座標にする */
   at(x: number, y: number, z: number, out: Vector3): Vector3;
 }
 
@@ -39,6 +47,8 @@ export interface Fx {
   readonly group?: Object3D;
   /** 出撃のたびに呼ばれる。機体の形を写し取るなど。compile は、材質を先に組み立てる */
   prepare?(g: Stage, compile: (o: Object3D) => void): void;
+  /** 連戦で、相手の機体が替わった */
+  swap?(g: Stage): void;
   on?(e: DuelEvent, g: Stage): void;
   /** 毎フレーム。余韻があるので、効果が終わったあとも呼ばれる */
   update(g: Stage, dt: number): void;

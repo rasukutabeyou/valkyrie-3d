@@ -9,11 +9,13 @@ import type { UltKind, UltSpec } from '../sim/arms';
 import type { Duel, DuelEvent } from '../sim/duel';
 import { DODGE } from '../sim/fighter';
 import { clamp } from '../sim/noise';
+import type { RunEvent } from '../sim/gauntlet';
 import type { FlightResult, FlightSession, SessionEvent } from '../sim/session';
 import { aimRows } from '../ui/aim-settings';
 import { touchRows } from '../ui/touch-settings';
 import { fmt, h } from '../ui/dom';
 import { Hud } from '../ui/hud';
+import { perkBoard } from '../ui/perks';
 import { touchControls } from '../ui/touch';
 import { foeOf, newSession } from './launch';
 
@@ -58,6 +60,9 @@ export class FlightScreen implements Screen {
   /** 音を鳴らし終えた射撃の数 */
   private shots = 0;
   private openings = 0;
+  /** 連戦の強化を選んでいる間の板と、出すまでの間(秒) */
+  private board: ReturnType<typeof perkBoard> | null = null;
+  private boardIn = 0;
   private readonly onMouse: (e: PointerEvent) => void;
   private readonly onMenu = (e: Event) => e.preventDefault();
   /** マウスの固定が外れた時刻。Esc で外れた直後に、同じ Esc で再開してしまうのを防ぐ */
@@ -84,7 +89,7 @@ export class FlightScreen implements Screen {
     // 1つ押したまま2つ目を押すと、pointerdown ではなく pointermove で届く(button が -1 以外になる)
     // マウスを固定している間は、出来事がこの画面ではなく固定した要素に届くので、文書全体で受ける
     this.onMouse = (e) => {
-      if (e.pointerType !== 'mouse' || e.button < 0 || this.paused || this.pause.contains(e.target as Node)) return;
+      if (e.pointerType !== 'mouse' || e.button < 0 || this.paused || this.board || this.pause.contains(e.target as Node)) return;
       e.preventDefault();
       // 固定が外れていたら、クリックで戻す。固定できないブラウザでも撃てるよう、クリックそのものも通す
       if (e.type === 'pointerdown' && !this.ended) app.grabMouse();
@@ -144,7 +149,8 @@ export class FlightScreen implements Screen {
   }
 
   private setPause(on: boolean) {
-    if (this.ended || this.paused === on) return;
+    // 強化を選んでいる間は、もう止まっている
+    if (this.ended || this.paused === on || this.board) return;
     this.paused = on;
     this.pause.toggleAttribute('hidden', !on);
     this.app.input.reset();
@@ -196,7 +202,7 @@ export class FlightScreen implements Screen {
     if (this.ended === 99) return;
     this.ended = 99;
     const { app, s } = this;
-    const r = s.duel ? this.finishDuel(s.duel) : this.finishCourse();
+    const r = s.run ? this.finishRun() : s.duel ? this.finishDuel(s.duel) : this.finishCourse();
     save.data.credits += Math.max(0, r.total);
     save.commit();
     app.result = r;
@@ -214,6 +220,12 @@ export class FlightScreen implements Screen {
     return r;
   }
 
+  private finishRun(): FlightResult {
+    const { s } = this, old = save.data.runs[s.stage.id] ?? { best: 0, kills: 0, tries: 0 }, r = s.finish(old.best), { score, kills } = r.run!;
+    save.data.runs[s.stage.id] = { best: Math.max(old.best, score), kills: Math.max(old.kills, kills), tries: old.tries + 1 };
+    return r;
+  }
+
   private finishDuel(d: Duel): FlightResult {
     const id = d.def.id, old = save.data.duels[id] ?? { wins: 0, losses: 0, bestTime: null };
     const r = this.s.finish(old.bestTime), o = r.duel!.outcome;
@@ -227,7 +239,7 @@ export class FlightScreen implements Screen {
     if (a === 'pause') this.setPause(!this.paused);
     if (this.paused) return;
     if (a === 'view') app.world.view = app.world.view === 'chase' ? 'cockpit' : 'chase';
-    if (a === 'return' && (s.course.completed || s.duel?.down)) this.finish();
+    if (a === 'return' && (s.course.completed || (s.duel?.down && !s.run))) this.finish();
     if (a === 'smoke' || a === 'booster') {
       const ev = s.useSupply(a);
       if (ev.length) ev.forEach((e) => this.handle(e));
@@ -246,6 +258,7 @@ export class FlightScreen implements Screen {
     switch (e.type) {
       case 'spawn':
         if (d.def.target) this.say(`標的機は撃ってこない。${this.touch ? '右上の一時停止で' : 'Esc で止めると'}、感度を変えられる`, 7);
+        else if (s.run) this.say(`${s.run.n}機目 ${d.def.name}。${d.def.desc.split('。')[0]}`, 4.5);
         else this.say(`${d.def.rank} ${d.def.name} 接近。すれ違ったら後ろへ回り込め`, 5);
         break;
       case 'hit':
@@ -260,7 +273,10 @@ export class FlightScreen implements Screen {
         if (e.amount > 20) w.shake = Math.max(w.shake, 0.7);
         break;
       case 'missile':
-        if (e.side === 'enemy') this.say('敵がミサイルを発射', 1.6);
+        if (e.side === 'enemy') {
+          if (e.small) a.swarm();
+          else this.say('敵がミサイルを発射', 1.6);
+        }
         else if (e.small) a.swarm();
         else {
           a.missileAway(d.player.missile);
@@ -295,12 +311,17 @@ export class FlightScreen implements Screen {
         break;
       case 'blink':
         a.blink();
+        if (e.side === 'enemy') this.say('後ろへ跳ばれた', 1.6);
+        break;
+      case 'foeUlt':
+        this.bossMove(e, d);
         break;
       case 'shock':
         a.shock();
         break;
       case 'ram':
         a.ram();
+        if (e.side === 'enemy') w.shake = Math.max(w.shake, 0.8);
         break;
       case 'flare':
         a.flareOut();
@@ -325,12 +346,14 @@ export class FlightScreen implements Screen {
       case 'dying':
         w.blast(d.enemy.craft.pos, 0.5, false);
         a.blast(far(d.enemy.craft.pos));
-        if (!over) this.slow = 1.3;
+        // 連戦では何度も起きるので、短めにする
+        if (!over) this.slow = s.run && !s.run.boss ? 0.6 : 1.3;
         w.focusFoe = false;
         break;
       case 'down':
         w.blast(e.pos, 1.2, e.pos.y < 6);
         a.blast(far(e.pos) * 0.5);
+        if (s.run) break;
         if (over) {
           this.say(`${d.def.name}も墜ちた。相打ち`, 5);
           break;
@@ -341,6 +364,68 @@ export class FlightScreen implements Screen {
         this.homeT = 9;
         break;
     }
+  }
+
+  /** ボスの大技の、予告・発動・終わり */
+  private bossMove(e: Extract<DuelEvent, { type: 'foeUlt' }>, d: Duel) {
+    const a = this.app.audio, u = d.def.ults!.find((x) => x.kind === e.kind)!;
+    if (e.phase === 'charge') a.omen(u.charge);
+    else if (e.phase === 'start') {
+      a.ult(u, 'start');
+      if (e.kind === 'stealth') this.say('敵が姿を消した。弾と煙の出どころを追え', 3);
+    } else if (d.outcome) return;
+    else if (e.cut) this.say(`${u.name}を止めた`, 2);
+    else if (e.kind === 'stealth') this.say('敵が姿を現した。攻めどき', 2);
+    else if (!e.hit && (e.kind === 'laser' || e.kind === 'bird')) this.say(`${u.name}をかわした。攻めどき`, 2);
+  }
+
+  /** 連戦の進行 */
+  private handleRun(e: RunEvent) {
+    const { app, hud } = this, run = this.s.run!;
+    switch (e.type) {
+      case 'kill':
+        app.audio.kill(e.boss);
+        this.lessonT = 0;
+        hud.award();
+        this.say(`${e.name}を撃墜 +${fmt(e.points)}${e.tags.length ? `。${e.tags.join('、')}` : ''}`, 3);
+        break;
+      case 'choose':
+        // 爆発を見せてから止める
+        this.boardIn = 0.9;
+        break;
+      case 'next':
+        if (!e.boss) break;
+        app.audio.bossIn();
+        hud.announce(run.first.name, `${run.first.rank}。ULT は「${run.first.ults!.map((u) => u.name).join('」「')}」`);
+        break;
+    }
+  }
+
+  /** 強化を選ばせる。選ぶまで、時間を止める */
+  private openBoard() {
+    const { app, s } = this, run = s.run!;
+    if (!run.choices || this.ended) return;
+    app.input.reset();
+    this.pad?.release();
+    app.audio.quiet();
+    this.board = perkBoard(run, (i) => {
+      const p = run.choose(i, s.duel!);
+      if (!p || !this.board) return;
+      this.board.el.remove();
+      this.board = null;
+      app.audio.buy();
+      app.input.reset();
+      app.grabMouse();
+      this.say(`${p.name}。${p.desc}`, 2.2);
+    });
+    this.el.append(this.board.el);
+    // マウスの固定が外れても、一時停止にはしない(board があるので setPause が無視する)
+    app.releaseMouse();
+  }
+
+  onKey(code: string) {
+    const i = ['Digit1', 'Digit2', 'Digit3'].indexOf(code);
+    if (this.board && i >= 0) this.board.pick(i);
   }
 
   private handle(e: SessionEvent) {
@@ -367,6 +452,9 @@ export class FlightScreen implements Screen {
       case 'duel':
         this.handleDuel(e.e);
         break;
+      case 'run':
+        this.handleRun(e.e);
+        break;
       case 'crash':
         app.audio.quiet();
         app.audio.crash();
@@ -382,8 +470,11 @@ export class FlightScreen implements Screen {
 
   update(dt: number) {
     const { app, s } = this, w = app.world;
-    for (const a of app.input.take()) this.act(a);
-    if (this.paused) dt = 0;
+    if (this.board) this.board.pad(app.input.take());
+    else for (const a of app.input.take()) this.act(a);
+    if (this.boardIn > 0 && !this.paused && (this.boardIn -= dt) <= 0) this.openBoard();
+    const still = this.paused || !!this.board;
+    if (still) dt = 0;
     this.t += dt;
     this.hud.tick(dt);
     if (this.homeT > 0 && (this.homeT -= dt) <= 0 && !this.ended) {
@@ -396,10 +487,10 @@ export class FlightScreen implements Screen {
     }
 
     const input = app.input.poll(dt);
-    if (!this.paused) {
+    if (!still) {
       if (input.barrel && !s.craft.rolling) app.audio.whoosh();
       w.lookBack = app.input.lookBack;
-      w.focusFoe = app.input.focus && !!s.duel && s.duel.dying < 0;
+      w.focusFoe = app.input.focus && !!s.duel && s.duel.dying < 0 && !s.duel.enemy.hidden;
       for (const e of s.update(input, dt)) this.handle(e);
       w.syncSession(s, dt);
       this.pad?.sync(s, this.hud.seen);
@@ -420,7 +511,7 @@ export class FlightScreen implements Screen {
     }
     w.update(dt, s.craft.pos, 26);
     app.pipeline.blur = this.ended ? 0 : w.rush;
-    app.pipeline.swing = this.ended || this.paused ? 0 : w.swing;
+    app.pipeline.swing = this.ended || still ? 0 : w.swing;
     app.pipeline.screen = this.ended ? null : w.screen;
 
     this.lessonT -= dt;
@@ -428,12 +519,12 @@ export class FlightScreen implements Screen {
     const c = s.craft;
     const ahead = Math.max(0, w.terrain!.heightAt(c.pos.x + c.vel.x * 1.6, c.pos.z + c.vel.z * 1.6));
     const warn = !this.ended && c.pos.y + Math.min(0, c.vel.y) * 1.6 < ahead + 8;
-    if (warn && !this.paused && (this.warnT -= dt) <= 0) {
+    if (warn && !still && (this.warnT -= dt) <= 0) {
       app.audio.warn();
       this.warnT = 0.5;
     }
     if (this.ended) this.hud.clear();
-    else this.hud.draw(s, w.camera, { best: save.data.records[s.stage.id]?.bestTime ?? null, warn, touch: this.touch, lefty: this.touch && save.data.settings.lefty, time: this.t, grab: app.mouseSteer && !app.input.captured && !this.paused });
+    else this.hud.draw(s, w.camera, { best: save.data.records[s.stage.id]?.bestTime ?? null, warn, touch: this.touch, lefty: this.touch && save.data.settings.lefty, time: this.t, grab: app.mouseSteer && !app.input.captured && !still });
   }
 
   private duelSound(dt: number) {
