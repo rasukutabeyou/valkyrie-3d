@@ -12,6 +12,7 @@ import { clamp, rng } from './noise';
 import { Pilot, type Incoming } from './pilot';
 import type { Pointer } from './pointer';
 import type { Terrain } from './terrain';
+import { FoeUlt } from './foe-ult';
 import { GAIN, Ult } from './ult';
 
 export interface Bullet {
@@ -85,11 +86,13 @@ export type DuelEvent =
   /** hit は、終わったときに、敵へ効果があったか */
   | { type: 'ult'; kind: UltKind; phase: 'charge' | 'start' | 'end'; hit: boolean }
   /** 燕返しで跳んだ。カメラも一緒に移す */
-  | { type: 'blink'; from: Vector3; to: Vector3 }
+  | { type: 'blink'; side: Side; from: Vector3; to: Vector3 }
   /** 麻痺網が敵に届いた */
   | { type: 'shock' }
-  /** 神鳥が敵を貫いた */
-  | { type: 'ram'; pos: Vector3 }
+  /** 神鳥が相手を貫いた */
+  | { type: 'ram'; side: Side; pos: Vector3 }
+  /** ボスの ULT。cut は、途中で止めた */
+  | { type: 'foeUlt'; kind: UltKind; phase: 'charge' | 'start' | 'end'; hit: boolean; cut: boolean }
   | { type: 'dying'; by: DownBy }
   | { type: 'down'; pos: Vector3; by: DownBy };
 
@@ -116,11 +119,14 @@ const shardOf = (m: MissileSpec) => {
 
 const other = (s: Side): Side => (s === 'player' ? 'enemy' : 'player');
 
-/** 1対1の空中戦。描画と音は知らず、起きたことを events で返す */
+/** 1対1の空中戦。描画と音は知らず、起きたことを events で返す。連戦では、敵だけを次々に入れ替える(next) */
 export class Duel {
   readonly player: Fighter;
-  readonly enemy: Fighter;
-  readonly pilot: Pilot;
+  def!: OpponentDef;
+  enemy!: Fighter;
+  pilot!: Pilot;
+  /** ボスの ULT。ボスでなければ null */
+  foeUlt: FoeUlt | null = null;
   readonly aim: AimAssist;
   readonly ult: Ult;
   readonly bullets: Bullet[] = [];
@@ -143,7 +149,7 @@ export class Duel {
   private readonly v = new Vector3();
   private readonly w = new Vector3();
   private readonly aimAt = new Vector3();
-  private readonly foeThrust: number;
+  private foeThrust = 0;
   /** 幻影の間、敵が追いかける「最後に見た動きの続き」 */
   private phantom: Fighter | null = null;
   private bump = 0;
@@ -151,11 +157,18 @@ export class Duel {
   private rested = 0;
   private wasResting = false;
 
-  constructor(readonly def: OpponentDef, playerCraft: Aircraft, build: Build, readonly terrain: Terrain, aimAssist: number, seed = Math.floor(Math.random() * 1e9)) {
+  /** meet: 敵と出会う距離(m) */
+  constructor(def: OpponentDef, playerCraft: Aircraft, build: Build, readonly terrain: Terrain, aimAssist: number, private readonly seed = Math.floor(Math.random() * 1e9), private readonly meet = MEET) {
     this.rand = rng(seed);
     this.aim = new AimAssist(aimAssist);
     this.player = new Fighter('player', playerCraft, build.gun, build.missile, build.stats, build.body);
     this.ult = new Ult(build.ult, build.stats.charge);
+    this.enter(def);
+  }
+
+  /** 敵と、その操縦士を用意する */
+  private enter(def: OpponentDef) {
+    this.def = def;
     const stats: Stats = { ...BASE_STATS, hp: def.hp, flares: def.flares };
     stats.thrust *= def.power;
     stats.abThrust *= def.power;
@@ -163,17 +176,30 @@ export class Duel {
     stats.rollRate *= 0.85 + def.agility * 0.15;
     this.foeThrust = stats.abThrust;
     const body = def.loadout.body ? (partById(def.loadout.body).look!.body as BodyId) : 'std';
-    this.enemy = new Fighter('enemy', new Aircraft(stats), ENEMY_GUN, { ...ENEMY_MISSILE, count: def.missiles }, stats, body);
+    this.enemy = new Fighter('enemy', new Aircraft(stats), def.gun ? { ...ENEMY_GUN, ...def.gun } : ENEMY_GUN, { ...ENEMY_MISSILE, ...def.arms, count: def.missiles }, stats, body);
+    this.foeUlt = def.ults ? new FoeUlt(def.ults) : null;
     // 静音エンジンは、敵が気づくのも捕捉するのも遅らせる
-    const { quiet } = build.stats;
-    this.pilot = new Pilot({ ...def, react: def.react * quiet, lockTime: def.lockTime * quiet }, this.rand, (seed % 97) + 3);
+    const { quiet } = this.player.kit;
+    this.pilot = new Pilot({ ...def, react: def.react * quiet, lockTime: def.lockTime * quiet }, this.rand, (this.seed % 97) + 3);
+  }
+
+  /** 倒した敵の代わりに、次の敵を出す。自機の状態はそのまま続く */
+  next(def: OpponentDef, out: DuelEvent[]) {
+    this.enter(def);
+    this.dying = -1;
+    this.down = this.wasResting = false;
+    this.outcome = this.phantom = null;
+    this.rested = 0;
+    this.player.lock = 0;
+    this.aim.release();
+    this.spawn(out);
   }
 
   /** 自機の前方、少し横にずれた空に敵を置く */
   spawn(out: DuelEvent[]) {
     const p = this.player.craft;
     const a = p.heading + (this.rand() < 0.5 ? -1 : 1) * (0.2 + this.rand() * 0.2);
-    this.v.set(p.pos.x + Math.sin(a) * MEET, 0, p.pos.z - Math.cos(a) * MEET);
+    this.v.set(p.pos.x + Math.sin(a) * this.meet, 0, p.pos.z - Math.cos(a) * this.meet);
     this.v.y = Math.max(p.pos.y + 60 + (this.rand() - 0.5) * 240, this.terrain.heightAt(this.v.x, this.v.z) + 300);
     // 互いに同じだけ機首をずらし、どちらも有利にならない位置から始める
     this.enemy.craft.place(this.v, a + Math.PI + (a - p.heading), 0, 310);
@@ -254,7 +280,7 @@ export class Duel {
   aimed(out: Vector3) {
     const a = this.player, b = this.enemy, bend = this.aim.kind.bend * a.sight.bend;
     out.copy(a.craft.fwd);
-    if (bend && b.alive) {
+    if (bend && b.alive && !b.hidden) {
       const dist = leadPoint(a, b, this.aimAt).sub(a.craft.pos).length();
       const err = this.aimAt.divideScalar(dist || 1).angleTo(out);
       if (err > 1e-4 && err < this.tolerance(dist)) out.lerp(this.aimAt, Math.min(1, bend / err)).normalize();
@@ -280,7 +306,7 @@ export class Duel {
 
   /** 自機の操縦に加える照準の補助。働かないときは null */
   assist(input: ControlInput, dt: number, at: Pointer | null = null) {
-    return this.active && !this.outcome ? this.aim.update(this.player, this.enemy, input, dt, at) : this.aim.release();
+    return this.active && !this.outcome && !this.enemy.hidden ? this.aim.update(this.player, this.enemy, input, dt, at) : this.aim.release();
   }
 
   /** 自機の操縦が済んだあとに呼ぶ。playerPrev は自機の直前の位置 */
@@ -294,6 +320,7 @@ export class Duel {
     this.ult.step(this, input.ult, dt, out);
     /** 敵にとっての1歩。刻止めの間は短くなる */
     const slow = dt * foe.pace;
+    this.foeUlt?.step(this, slow, out);
 
     // --- 敵の操縦 ---
     if (!this.down) {
@@ -344,7 +371,8 @@ export class Duel {
     if (this.def.target && (this.rested += dt) > DRILL.healWait) foe.hp = Math.min(foe.maxHp, foe.hp + DRILL.heal * dt);
     foe.jam = Math.max(0, foe.jam - (JAM.max / JAM.fade) * dt);
     const shocked = foe.shocked > 0, helpless = shocked || foe.dazed > 0;
-    c.turnMul = (1 - foe.jam) * (shocked ? this.ult.spec.extra : 1);
+    const special = this.foeUlt;
+    c.turnMul = (1 - foe.jam) * (shocked ? this.ult.spec.extra : 1) * (special?.heavy ?? 1);
     c.thrustMul = (1 - foe.jam * 0.7) * (shocked ? 0.6 : 1);
     // 離脱のあいだは加速を強め、追われていても仕切り直せるだけの間合いを作る
     const dash = this.pilot.mode === 'breakaway' && !helpless;
@@ -354,8 +382,10 @@ export class Duel {
     if (!me.hidden) this.phantom = null;
     // しびれている間は、武器もフレアも加速も使えない
     if (helpless) input.gun = input.missile = input.flare = input.boost = false;
+    if (special?.busy) input.gun = input.missile = false;
     const near = this.terrain.heightAt(c.pos.x + c.vel.x * 0.3, c.pos.z + c.vel.z * 0.3);
-    c.step(input, dt, Math.max(near, this.terrain.heightAt(c.pos.x + c.vel.x * 0.8, c.pos.z + c.vel.z * 0.8)));
+    if (special?.flying) special.fly(this, dt);
+    else c.step(input, dt, Math.max(near, this.terrain.heightAt(c.pos.x + c.vel.x * 0.8, c.pos.z + c.vel.z * 0.8)));
     if (me.alive) this.lockOn(foe, me, dt, out);
     this.arm(foe, me, input, dt, out);
     this.restock(foe, this.def.reload, dt);
@@ -413,8 +443,8 @@ export class Duel {
     }
     // 残り火は、後ろの敵を捕捉する。手綱は、捕捉がいらない
     const miss = m.guide === 'rear' ? Math.PI - off : off;
-    if (m.guide === 'nose') a.lock = b.alive && dist < m.range ? 1 : 0;
-    else if (b.alive && dist < m.range && miss < m.cone) {
+    if (m.guide === 'nose') a.lock = b.alive && !b.hidden && dist < m.range ? 1 : 0;
+    else if (b.alive && !b.hidden && dist < m.range && miss < m.cone) {
       const front = m.guide === 'rear' ? 0 : clamp(-to.dot(b.craft.fwd), 0, 1);
       // 正面に捉えているほど早い
       a.lock = Math.min(1, a.lock + dt / ((0.9 + front * 0.5) * (miss < 0.14 ? 0.55 : 1) * m.lock * a.kit.lock));
@@ -674,7 +704,7 @@ export class Duel {
     amount *= f.kit.armor;
     if (f.side === 'enemy') {
       this.rested = 0;
-      if (by === 'gun' || by === 'missile') amount *= this.player.power;
+      if (by === 'gun' || by === 'missile') amount *= this.player.power * this.player.might[by];
     }
     f.hp = Math.max(0, f.hp - amount);
     // 決着がついた一撃では、ULT はたまらない

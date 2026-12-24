@@ -55,6 +55,20 @@ export interface Bit {
   wait: number;
 }
 
+/** 演出から読む、ULT の状態。自機(Ult)とボス(foe-ult.ts)で共通 */
+export interface UltState {
+  phase: 'charge' | 'active' | null;
+  t: number;
+  left: number;
+  uses: number;
+  hit: boolean;
+  spec: UltSpec;
+  beam: Beam | null;
+  wave: Wave | null;
+  bits: Bit[];
+  readonly remain: number;
+}
+
 /** ULT 1種類ぶんの動き。start から left が尽きるまで step が呼ばれ、最後に end が呼ばれる */
 interface Power {
   /** 溜めに入ったとき(溜めの無いものは start の直前) */
@@ -72,7 +86,7 @@ const b = new Vector3();
 const c3 = new Vector3();
 
 /** 自機の ULT。ゲージをため、発動中の効果を進める */
-export class Ult {
+export class Ult implements UltState {
   /** 0..1。1 で使える */
   gauge = GAIN.start;
   /** charge: 溜めている  active: 効いている  null: 使っていない */
@@ -98,7 +112,7 @@ export class Ult {
   /** 敵から離れていて、次に触れたら一撃になる */
   apart = true;
 
-  constructor(readonly spec: UltSpec, private readonly rate = 1) {
+  constructor(readonly spec: UltSpec, public rate = 1) {
     this.swarm = {
       ...STD_MISSILE, count: 1, damage: spec.power, turn: 2.9, gain: 4.2, lag: 0.13, seeker: 2.6, life: 4.6, burn: 1.3, accel: 520, top: 800, settle: 0.35, settleLag: 0.3, fuse: spec.size, decoy: spec.extra,
       look: { color: spec.color, length: 6, width: 0.8, scale: 0.5 },
@@ -126,6 +140,13 @@ export class Ult {
   gain(x: number, d: Duel, out: DuelEvent[]) {
     if (this.phase || this.gauge >= 1) return;
     this.gauge = Math.min(1, this.gauge + x * this.rate * this.spec.fill * (d.pilot.mode === 'rest' ? GAIN.opening : 1) * (d.def.target ? DRILL.fast : 1));
+    if (this.gauge >= 1) out.push({ type: 'ready' });
+  }
+
+  /** 連戦で敵を倒したごほうび。種類や相手によらず、決まった量をためる */
+  gift(x: number, out: DuelEvent[]) {
+    if (this.gauge >= 1) return;
+    this.gauge = Math.min(1, this.gauge + x);
     if (this.gauge >= 1) out.push({ type: 'ready' });
   }
 
@@ -245,7 +266,7 @@ function jump(u: Ult, d: Duel, out: DuelEvent[]) {
   u.hit = true;
   // 跳び終えて、損害も増えない改造なら、敵のひるみが解けたところで終える(何も起きない待ち時間を作らない)
   if (u.uses <= 0 && u.spec.power <= 1) u.left = Math.min(u.left, u.spec.extra);
-  out.push({ type: 'blink', from, to: c.pos.clone() });
+  out.push({ type: 'blink', side: 'player', from, to: c.pos.clone() });
 }
 
 const POWERS: Record<UltKind, Power> = {
@@ -327,7 +348,7 @@ const POWERS: Record<UltKind, Power> = {
       u.apart = false;
       u.tick = 0.12;
       foe.dazed = Math.max(foe.dazed, RAM_DAZE);
-      out.push({ type: 'ram', pos: foe.craft.pos.clone() });
+      out.push({ type: 'ram', side: 'player', pos: foe.craft.pos.clone() });
       d.damage(foe, u.spec.power, me.craft.pos, 'ult', out);
       u.left = u.uses > 0 ? 2.6 + u.spec.time * 0.6 : 0.25;
       if (u.uses > 0) u.rise();

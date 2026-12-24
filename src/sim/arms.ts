@@ -102,3 +102,12 @@ export interface UltSpec {
   extra: number;
   color: number;
 }
+
+/** ボスの ULT。data/foe-ults.ts で決める */
+export interface FoeUltSpec extends UltSpec {
+  /** 次に使うまでの間と、使ったあとに動きが鈍る時間(秒) */
+  gap: number;
+  rest: number;
+  /** 予告の間に、画面へ出す避け方 */
+  hint: string;
+}

@@ -51,6 +51,8 @@ export class Pilot {
   private merging = false;
   private effort = 0;
   private avoiding = false;
+  /** 大技に集中していて、狙いを変えない残り秒数 */
+  private focus = 0;
   /** 相手の大技に気づいて、避け始めるまでの残り秒数 */
   private alarmT = 0;
   private lastAz = 0;
@@ -115,7 +117,10 @@ export class Pilot {
     this.watchMissile(incoming, dt);
 
     // --- 行動の切り替え ---
-    if (this.alarmT > 0 && (this.alarmT -= dt) <= 0 && this.mode !== 'evade' && this.mode !== 'rest') this.defend(c.speed, height, c.right, dist, closing);
+    if (this.focus > 0) {
+      this.focus -= dt;
+      if (this.mode !== 'attack') this.start('attack', 0);
+    } else if (this.alarmT > 0 && (this.alarmT -= dt) <= 0 && this.mode !== 'evade' && this.mode !== 'rest') this.defend(c.speed, height, c.right, dist, closing);
     else if (this.mode === 'evade') {
       if (this.left <= 0) this.start('attack', 0);
     } else if (this.tired >= d.stamina && this.mode !== 'rest') {
@@ -144,7 +149,7 @@ export class Pilot {
     let limit = 1;
     switch (this.mode) {
       case 'attack':
-        this.headOn = foeAta < 0.6 && ata < 0.6 && closing > 260 && dist < 2800;
+        this.headOn = this.focus <= 0 && foeAta < 0.6 && ata < 0.6 && closing > 260 && dist < 2800;
         if (this.headOn) {
           // 正面からは撃ち合わず、横と上下にずらしてすれ違う
           if (!this.merging) {
@@ -154,10 +159,10 @@ export class Pilot {
           }
           const off = dist < 1500 ? clamp(190 / Math.max(dist, 1), 0, 0.5) : 0;
           want.copy(to).addScaledVector(this.v.copy(to).cross(UP).normalize(), this.side * off).addScaledVector(UP, this.vertical * off);
-        } else if (dist < me.gun.range * 1.15 && ata < 0.9) {
+        } else if (this.focus > 0 || (dist < me.gun.range * 1.15 && ata < 0.9)) {
           // 射撃位置: 少し先を狙う。狙いは人間らしく揺れる
           leadPoint(me, foe, want).sub(c.pos).normalize();
-          const err = (d.aim * Math.PI) / 180;
+          const err = this.focus > 0 ? 0.004 : (d.aim * Math.PI) / 180;
           want.addScaledVector(c.right, noise2(this.t * 0.9, this.seed) * err).addScaledVector(c.up, noise2(this.t * 0.9, this.seed + 40) * err);
         } else {
           // 相手の後ろへ回り込む。遠いほど相手の少し後ろを目指す
@@ -274,6 +279,19 @@ export class Pilot {
   tire(secs: number) {
     this.tired = 0;
     this.start('rest', secs);
+  }
+
+  /** secs 秒のあいだ、ほかのことをせずに相手へ機首を向け続ける */
+  commit(secs: number) {
+    this.focus = secs;
+  }
+
+  /** 相手の真後ろへ跳んだ。すぐに攻めに移るが、hold 秒は撃たない */
+  pounce(hold: number) {
+    this.tired = this.run = this.burstT = 0;
+    this.pauseT = hold;
+    this.missileT = Math.max(this.missileT, hold + 2);
+    this.start('attack', 0);
   }
 
   /** 相手が、避けられる大技を構えた。腕のよい敵ほど、気づいて避けようとする */

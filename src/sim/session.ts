@@ -7,6 +7,7 @@ import { aimLevel } from './aim';
 import { Aircraft, MACH, neutralInput, type ControlInput } from './aircraft';
 import { Course } from './course';
 import { Duel, type DuelEvent } from './duel';
+import { RUN_MEET, type Gauntlet, type RunEvent, type RunResult } from './gauntlet';
 import { clamp, smoothstep } from './noise';
 import { Pointer } from './pointer';
 import { Terrain } from './terrain';
@@ -33,6 +34,7 @@ export type SessionEvent =
   | { type: 'complete'; time: number; par: boolean }
   | { type: 'crash'; what: CrashCause }
   | { type: 'duel'; e: DuelEvent }
+  | { type: 'run'; e: RunEvent }
   | { type: 'supply'; id: SupplyId }
   | { type: 'mach' };
 
@@ -52,6 +54,7 @@ export interface FlightResult {
   cause: CrashCause | null;
   /** hp と foeHp は残った耐久 0..1 */
   duel?: { opponentId: string; outcome: 'win' | 'lose' | 'trade' | 'left'; by: Duel['by']; time: number; accuracy: number; hp: number; foeHp: number };
+  run?: RunResult;
 }
 
 /** 操縦と照準の好み。ゲーム設定から渡す */
@@ -94,11 +97,11 @@ export class FlightSession {
   private readonly moved = { x: 0, y: 0 };
   private handoff = false;
 
-  constructor(readonly stage: StageDef, readonly build: Build, opts: Handling, public supplies: Record<SupplyId, number>, opponent: OpponentDef | null = null, seed?: number) {
+  constructor(readonly stage: StageDef, readonly build: Build, opts: Handling, public supplies: Record<SupplyId, number>, opponent: OpponentDef | null = null, seed?: number, readonly run: Gauntlet | null = null) {
     this.craft = new Aircraft(build.stats);
     this.terrain = new Terrain(stage.islands, stage.seed);
     this.course = new Course(opponent ? [] : stage.gates, stage.gateRadius);
-    if (opponent) this.duel = new Duel(opponent, this.craft, build, this.terrain, opts.aimAssist ?? 0, seed);
+    if (opponent) this.duel = new Duel(opponent, this.craft, build, this.terrain, opts.aimAssist ?? 0, seed, run ? RUN_MEET : undefined);
     this.tune(opts);
     this.craft.place(new Vector3(CAT_X, DECK_Y + GEAR_H, CAT_START), 0, 0, 0);
     this.settle();
@@ -288,8 +291,10 @@ export class FlightSession {
       d.spawn(this.duelOut);
     }
     d.step(input, this.prevPos, STEP, this.duelOut);
+    const run = this.run?.step(d, STEP, this.duelOut);
     for (const e of this.duelOut) out.push({ type: 'duel', e });
     this.duelOut.length = 0;
+    if (run) for (const e of run) out.push({ type: 'run', e });
     if (d.jumped) {
       // 跳んだ先までを補間すると、画面が一瞬で流れてしまう
       d.jumped = false;
@@ -311,7 +316,7 @@ export class FlightSession {
     const crashed = this.phase === 'crashed';
     this.phase = 'ended';
     const c = this.course;
-    if (this.duel) return this.finishDuel(this.duel, crashed, prevBest);
+    if (this.duel) return this.run ? this.finishRun(this.run, this.duel, crashed, prevBest) : this.finishDuel(this.duel, crashed, prevBest);
     const lines: { label: string; value: number }[] = [{ label: 'ゲート通過', value: this.gateReward }];
     if (c.completed) {
       lines.push({ label: 'コース完走', value: this.stage.reward });
@@ -332,6 +337,17 @@ export class FlightSession {
       total: lines.reduce((a, l) => a + l.value, 0),
       newBest: c.completed && (prevBest === null || c.time < prevBest),
       cause: this.cause,
+    };
+  }
+
+  /** 連戦の精算。prevBest は、これまでの最高得点 */
+  private finishRun(run: Gauntlet, d: Duel, crashed: boolean, prevBest: number | null): FlightResult {
+    const r = run.result(d, prevBest ?? 0), lines = [{ label: `${run.kills}機の撃墜報酬`, value: run.pay }];
+    if (run.bosses) lines.push({ label: `ボス撃破 ×${run.bosses}`, value: run.bosses * 500 });
+    if (r.newBest && r.score > 0) lines.push({ label: '最高得点を更新', value: 500 });
+    return {
+      stageId: this.stage.id, completed: false, crashed, time: d.time, gates: 0, gateCount: 0, centers: 0, topSpeed: this.topSpeed,
+      lines, total: lines.reduce((a, l) => a + l.value, 0), newBest: r.newBest, cause: this.cause, run: r,
     };
   }
 

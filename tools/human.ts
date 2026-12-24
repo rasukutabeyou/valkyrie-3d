@@ -82,6 +82,9 @@ export class Human {
   /** マウス: いま動かしているひと振りの、残り時間と速さ(rad/s) */
   private swipe = 0;
   private planAt = 0;
+  /** ボスの ULT を避けるつもりか(予告を見たときに決める)と、曲がる向き */
+  private brave: boolean | null = null;
+  private way = 1;
   /** ULT が使えると気づいてからの秒数 */
   private readyFor = 0;
   private handX = 0;
@@ -150,7 +153,23 @@ export class Human {
       this.dodgeUntil = this.t + 1.5;
       input.flare = this.plan === 'flare';
     }
-    const dodging = this.plan === 'dodge' && this.t < this.dodgeUntil;
+    let dodging = this.plan === 'dodge' && this.t < this.dodgeUntil;
+    // ボスの ULT: 予告を見て、画面の指示どおりに急旋回する
+    const u = d.foeUlt;
+    if (!u?.phase) this.brave = null;
+    else if (u.spec.kind !== 'stealth' && u.spec.kind !== 'barrage') {
+      if (this.brave === null) {
+        this.brave = this.rand() < k.dodge;
+        this.way = u.dodge(d);
+      }
+      const now = { laser: u.phase === 'active' || u.omen * u.spec.charge > k.react + 0.3, bird: u.phase === 'active' && u.eta(d) < 0.95 + k.react * 0.4, blink: u.omen > 0.6 }[u.spec.kind as 'laser' | 'bird' | 'blink'];
+      if (this.brave && now) {
+        dodging = true;
+        this.dodgeKey = this.way;
+        this.plan = 'dodge';
+        this.dodgeUntil = this.t + (u.spec.kind === 'blink' ? 1.6 : 0.4);
+      }
+    }
 
     const rollKey = dodging ? this.dodgeKey : this.t < this.rollUntil ? this.roll : 0;
     // 地面が近いときは、下へは押さない
@@ -224,6 +243,11 @@ export class Human {
 
   private look(s: FlightSession) {
     const d = s.duel!, c = s.craft, e = d.enemy.craft;
+    // 姿を消した敵は見えない。最後に見たほうを探す
+    if (d.enemy.hidden && this.seen.length) {
+      this.seen.push({ ...this.seen[this.seen.length - 1], t: this.t, onTarget: false, locked: false });
+      return;
+    }
     const to = e.pos.clone().sub(c.pos);
     const dist = to.length();
     to.divideScalar(dist || 1);

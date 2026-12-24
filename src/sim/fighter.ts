@@ -23,14 +23,14 @@ const rel = new Vector3();
 /** 戦う機体1機ぶんの状態。飛行は Aircraft が受け持つ */
 export class Fighter {
   hp: number;
-  readonly maxHp: number;
+  maxHp: number;
   /** 砲身の熱 0..1。1 になると冷えるまで撃てない */
   heat = 0;
   overheated = false;
   firing = false;
   lock = 0;
   missiles: number;
-  readonly maxMissiles: number;
+  maxMissiles: number;
   flares: number;
   flareCd = 0;
   missileCd = 0;
@@ -56,6 +56,8 @@ export class Fighter {
   power = 1;
   rapid = 1;
   cold = false;
+  /** 連戦の強化で変わる、機銃とミサイルの威力の倍率 */
+  readonly might = { gun: 1, missile: 1 };
   /** 時間の進み方。1 がふつう */
   pace = 1;
 
