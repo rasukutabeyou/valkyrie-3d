@@ -6,8 +6,8 @@ import { loft, outward, V, type Ring } from './geo';
 
 /** 塗りの色 */
 export const C = {
-  steel: 0x4b535a, dark: 0x343a40, light: 0x68727a, edge: 0x7f8a92, black: 0x101214, pit: 0x1b1f22, blood: 0x7c1d15, bone: 0xaab0ae, brass: 0x8a6a34,
-  hot: 0xff7a24, ember: 0xff3a10, lamp: 0xffd9a0,
+  steel: 0x4b535a, dark: 0x343a40, light: 0x68727a, rim: 0x59636b, edge: 0x7f8a92, black: 0x101214, pit: 0x1b1f22, blood: 0x7c1d15, bone: 0xaab0ae, brass: 0x8a6a34,
+  hot: 0xff7a24, ember: 0xff3a10, furnace: 0xd8551a,
 };
 
 /** 仕上げ。シェーダーが、この番号で描き分ける */
@@ -15,11 +15,21 @@ export const ARMOR = 0, PLAIN = 1, GLASS = 2, CORE = 3, VENT = 4;
 /** 出る場面。いつも / 部位が壊れるまで / 壊れたあと */
 export const ALWAYS = 0, WHOLE = 1, WRECK = 2;
 
+/** 灯り方。いつも / 装甲が閉じている間 / 開いている間 / ゆっくり点滅 */
+export const STEADY = 0, SEAM = 1, HEART = 2, BLINK = 3;
+/** 灯り。a から b への光の帯か、a = b の丸い光。w: 芯の太さの半分(m) halo: にじみの半径(m) */
+export interface Lamp { a: Vector3; b: Vector3; w: number; halo: number; color: number; k: number; bone: number; part: number; mode: number }
+
 interface Lot { geo: BufferGeometry; bone: number; part: number; finish: number; when: number }
 
 /** 部品を、動かし方(骨)、部位の番号、仕上げごとに受け取り、最後に1つの形へまとめる */
 export class Yard {
+  readonly lamps: Lamp[] = [];
   private readonly lots: Lot[] = [];
+
+  lamp(a: Vector3, b: Vector3, w: number, halo: number, color: number, k = 1, o: Partial<Lamp> = {}) {
+    this.lamps.push({ a, b, w, halo, color, k, bone: 0, part: 0, mode: STEADY, ...o });
+  }
 
   lay(o: Partial<Omit<Lot, 'geo'>>, draw: (k: Kit) => void) {
     const k = new Kit();

@@ -2,7 +2,7 @@ import { ConeGeometry, Matrix4, Vector3 } from 'three';
 import { rng } from '../sim/noise';
 import type { Kit, P2 } from './carrier-kit';
 import { V } from './geo';
-import { C, CORE, mirrored, ngon, plate, PLAIN, shifted, solid, VENT, WHOLE, WRECK, type Bones, type Yard } from './enemy-ship-kit';
+import { BLINK, C, CORE, HEART, mirrored, ngon, plate, PLAIN, SEAM, shifted, solid, VENT, WHOLE, WRECK, type Bones, type Yard } from './enemy-ship-kit';
 
 /**
  * 敵艦の部位: 対空砲、発射機、艦橋の塔。砲と発射機は、部位の中心(fleet.ts の at)を原点にして形を作る。
@@ -11,6 +11,16 @@ import { C, CORE, mirrored, ngon, plate, PLAIN, shifted, solid, VENT, WHOLE, WRE
 
 /** 回る台と、上下する砲身(箱)の骨 */
 export interface Mount { yaw: number; pitch: number; muzzles: Vector3[] }
+
+const RED = 0xff2a10, AMBER = 0xff6a1c;
+/** 台座を一周する灯り。壊れると消えるので、どの砲台が生きているか遠くからでも分かる */
+function halo(y: Yard, part: number, at: Vector3, r: number, dy: number) {
+  const p = ngon(8, r).map(([x, z]) => V(at.x + x, at.y + dy, at.z + z));
+  p.forEach((a, i) => {
+    const b = p[(i + 1) % 8];
+    y.lamp(a.clone().lerp(b, 0.12), a.clone().lerp(b, 0.88), 0.2, 2.6, AMBER, 1, { part });
+  });
+}
 
 const GUN_AXIS = V(0, 0.7, -0.6), GUN_X = 1.48, GUN_LEN = 12.6;
 const SAM_AXIS = V(0, 1.1, 0.7);
@@ -94,6 +104,9 @@ export function layGun(y: Yard, bones: Bones, part: number, at: Vector3): Mount 
     barrels(k, 1);
     shards(k, r, 16, 4.4, 0.6, 1.5);
   }));
+  halo(y, part, at, 5.25, -2.4);
+  for (const s of [-1, 1]) y.lamp(V(s * 4.75, 0.1, -1).add(at), V(s * 4.75, 0.1, 1.2).add(at), 0.16, 2, AMBER, 1, { part, bone: yaw });
+  y.lamp(V(0, 1.25, -3.1).add(at), V(0, 1.25, -3.1).add(at), 0.35, 4.5, AMBER, 1.1, { part, bone: yaw });
   const tip = (s: number) => V(at.x + s * GUN_X, at.y + GUN_AXIS.y, at.z + GUN_AXIS.z - GUN_LEN);
   return { yaw, pitch, muzzles: [tip(-1), tip(1)] };
 }
@@ -135,6 +148,9 @@ export function laySam(y: Yard, bones: Bones, part: number, at: Vector3): Mount 
     for (const [cx, cy] of CELLS) if (r() < 0.75) k.cyl(0.6, 0.6, 2 + r() * 3, C.black, cx + r() - 0.5, SAM_AXIS.y + cy - 0.9 + r() * 0.6, front + r() * 1.5, Math.PI / 2 + (r() - 0.5) * 0.7, (r() - 0.5) * 0.7, 8);
     shards(k, r, 20, 4.6, 0.8, 1.7);
   }));
+  halo(y, part, at, 5.55, -3.1);
+  for (const s of [-1, 1]) y.lamp(V(s * 3.78, SAM_AXIS.y + 0.7, -2.8).add(at), V(s * 3.78, SAM_AXIS.y + 0.7, 2.4).add(at), 0.18, 2.4, AMBER, 1, { part, bone: pitch });
+  y.lamp(V(0, SAM_AXIS.y, front - 0.6).add(at), V(0, SAM_AXIS.y, front - 0.6).add(at), 0.1, 6.5, RED, 0.8, { part, bone: pitch });
   return { yaw, pitch, muzzles: CELLS.map(([x, v]) => V(at.x + x, at.y + SAM_AXIS.y + v, at.z + front - 0.6)) };
 }
 
@@ -171,6 +187,9 @@ export function layTower(y: Yard, bones: Bones, part: number, at: Vector3): Towe
     // 内側の肋。開くと炉心に照らされる
     y.lay({ part, bone }, (k) => { for (const v of [2, 7, 12, 17]) plate(k, [[-at2(v) + 0.5, v], [at2(v) - 0.5, v], [at2(v) - 0.5, v + 0.7], [-at2(v) + 0.5, v + 0.7]], 0.5, 0.1, m(-0.5), C.dark); });
     y.lay({ part, bone, finish: CORE }, (k) => plate(k, [[-w0 + 0.6, 0.6], [w0 - 0.6, 0.6], [w1 - 0.6, L - 1], [-w1 + 0.6, L - 1]], 0.1, 0.02, m(-0.12), 0x6a2408));
+    // 板の合わせ目からもれる、かすかな赤い光。開くと消える
+    const edge = (v: number, w: number) => hinge.clone().addScaledVector(side, w).addScaledVector(up, v).addScaledVector(face, 0.9);
+    y.lamp(edge(1, w0 + 0.05), edge(L - 1, w1 + 0.05), 0.12, 1.5, RED, 0.8, { part, mode: SEAM });
     return { bone, axis: side.clone().negate(), main };
   });
 
@@ -197,6 +216,11 @@ export function layTower(y: Yard, bones: Bones, part: number, at: Vector3): Towe
     k.rod([X, 64.6, Z], [X, 78, Z + 3], 0.3, C.dark, 6);
   });
   y.lay({ part, bone: crown, finish: VENT }, (k) => k.prism(oct(8.05), 57.7, 58.5, C.ember));
+  const eye = oct(8.3).map(([x, z]) => V(x, 58.1, z));
+  eye.forEach((a, i) => { const b = eye[(i + 1) % 8]; y.lamp(a.clone().lerp(b, 0.08), a.clone().lerp(b, 0.92), 0.36, 3.4, RED, 1.1, { part, bone: crown }); });
+  // 開いた炉心の輝き。遠くからでも、ここを撃てばよいと分かるようにする
+  y.lamp(V(X, 36, Z), V(X, 51, Z), 0.5, 21, AMBER, 0.85, { part, mode: HEART });
+  for (const s of [-1, 1]) { const p = V(X + s * 9.9, 84.4, Z + 13.6); y.lamp(p, p, 0.35, 5, RED, 1, { part, bone: crown, mode: BLINK }); }
   y.lay({ part, bone: radar, finish: PLAIN }, (k) => {
     k.cyl(1, 1.2, 1.2, C.dark, X, 65.4, Z, 0, 0, 10);
     k.box(10.4, 1.9, 0.5, C.light, X, 67, Z, 0, 0.14);

@@ -1,8 +1,8 @@
 import { BufferGeometry, Float32BufferAttribute, type Vector3 } from 'three';
-import { clamp, lerp, rng, smoothstep } from '../sim/noise';
+import { clamp, lerp, smoothstep } from '../sim/noise';
 import type { Kit, P2 } from './carrier-kit';
 import { V } from './geo';
-import { bar, C, lid, mirrored, PLAIN, solid, VENT, wall, type Yard } from './enemy-ship-kit';
+import { BLINK, C, lid, mirrored, solid, VENT, wall, type Yard } from './enemy-ship-kit';
 
 /** 敵艦の船体、飛行甲板、舷側の装甲。艦首は三つ又で、中央の衝角と、左右の牙のあいだから艦載機を出す */
 
@@ -115,8 +115,15 @@ function sponson(k: Kit, s: number, z0: number, z1: number, x1: number) {
   k.prism(f([[x1 - 1.2, zc - h * 0.52], [x1 + 0.7, zc - h * 0.52], [x1 + 0.7, zc + h * 0.52], [x1 - 1.2, zc + h * 0.52]]), 11, 19.2, C.steel, f([[x1 - 1.6, zc - h * 0.62], [x1 + 0.5, zc - h * 0.62], [x1 + 0.5, zc + h * 0.62], [x1 - 1.6, zc + h * 0.62]]));
 }
 
-/** 舷側の分厚い装甲板。あいだに隙間を空けて並べる */
-const SLAB: P2[] = [[31, 20.9], [34.9, 20.9], [37.6, 14.4], [35.4, 8.4], [29, 6], [27, 12]];
+/** 舷側の分厚い装甲板の断面。あいだに隙間を空けて並べる */
+const SLAB: P2[] = [[30.5, 20.8], [35.3, 20.8], [37.4, 18.6], [37.8, 12.4], [34.4, 7.2], [28, 5.4]];
+function slab(k: Kit, s: number, z0: number, z1: number) {
+  // 上ほど前へ出した斜めの切り口で、勢いを付ける
+  const ring = (z: number, f: number) => SLAB.map(([x, y]) => V(s * (33 + (x - 33) * f), 13 + (y - 13) * f, z + (13 - y) * 0.26));
+  solid(k, [ring(z0, 0.9), ring(z0 + 0.9, 1), ring(z1 - 0.9, 1), ring(z1, 0.9)], C.steel, (i, j) => (i !== 1 ? C.rim : j === 0 ? C.light : j >= 3 ? C.dark : undefined));
+  // 灯りの帯を通す溝
+  k.box(0.3, 1.5, z1 - z0 - 2.4, C.pit, s * 37.72, 14.4, (z0 + z1) / 2);
+}
 /** [舷, 艦首側の端, 艦尾側の端] */
 export const SLABS: [number, number, number][] = [
   [1, -29, -7.6], [1, -6.4, 15], [1, 16.2, 37.6], [1, 38.8, 60.6],
@@ -131,54 +138,67 @@ export const LIFT = { side: -1, z0: -10, z1: 18 };
 /** 砲台の張り出しの位置 [舷, z0, z1, 外側の端] */
 const SPONSONS: [number, number, number, number][] = [[1, -99, -82, 37], [-1, -82, -62, 35.8], [1, 81, 97, 37], [-1, 61, 79, 36.8]];
 
+/** 発艦路の下の開口。衝角と牙のあいだに、暗い口が開く */
 function mouth(k: Kit, s: number) {
-  // 発艦路の下の開口。衝角と牙のあいだに、暗い口が開く
   const f = (p: P2[]) => (s < 0 ? mirrored(p) : p);
-  k.prism(f([[9.6, -120], [25.4, -122], [27, -98], [15, -98]]), 7.4, 9.4, C.dark, f([[9.6, -124], [25.4, -125], [27, -98], [15, -98]]));
+  k.prism(f([[9.6, -119], [25.4, -121], [27, -98], [15, -98]]), 7, 9.4, C.dark, f([[9.6, -124], [25.4, -125], [27, -98], [15, -98]]));
   k.prism(f([[10, -113], [26, -113], [26, -98], [15, -98]]), 9.4, RIM, C.pit);
   for (const x of [13.2, 17.6, 22]) k.box(0.9, 7.6, 9, C.dark, s * x, 13, -118.4);
-  k.box(14.6, 1.1, 1.2, C.steel, s * 17.7, 9.6, -124.4, 0, 0);
+  // 甲板の先端を受ける、斜めの厚い縁
+  solid(k, [11.6, 25.2].map((x) => [[-122, 15.6], [-125.6, 16.9], [-126.9, 19.6], [-126.4, 23.2], [-124.6, 23.2], [-122, 18]].map(([z, y]) => V(s * x, y, z))), C.steel, (i, j) => (i === 0 && j === 1 ? C.blood : undefined));
+  solid(k, [9.9, 25.2].map((x) => [[-123.4, 7.4], [-125.6, 8.6], [-125.4, 10.2], [-122.6, 10.4]].map(([z, y]) => V(s * x, y, z))), C.steel);
+}
+
+/** 左舷の昇降口。船体の奥に、格納庫の灯りが見える */
+function bay(k: Kit) {
+  const { side: s, z0, z1 } = LIFT;
+  for (const z of [z0 - 1, z1 + 1]) solid(k, [z - 0.8, z + 0.8].map((q) => [V(s * 26, 6.4, q), V(s * 30.5, 7.6, q), V(s * 36.6, 14.8, q), V(s * 36.6, RIM + 0.2, q), V(s * 27, RIM + 0.2, q)]), C.steel, (i) => (i < 0 || i > 0 ? C.dark : undefined));
+  k.box(5.4, 0.9, z1 - z0, C.steel, s * 29.4, 7.2, (z0 + z1) / 2);
+  for (let i = 1; i < 5; i++) k.box(1, 9, 0.8, C.dark, s * 29.1, 12, lerp(z0, z1, i / 5));
+  k.box(1.1, 0.7, z1 - z0, C.dark, s * 29, 13.6, (z0 + z1) / 2);
 }
 
 function stern(k: Kit) {
   for (const s of [1, -1]) {
     const ring = (z: number, x0: number, x1: number, y0: number, y1: number) => [[x0, y0], [x0, y1 - 0.8], [x0 + 1.2, y1], [x1 - 1.6, y1 - 1.6], [x1, (y0 + y1) / 2], [x1 - 2.4, y0]].map(([x, y]) => V(s * x, y, z));
     // 艦尾の左右に立つ、短い角
-    solid(k, [ring(128, 25.6, 33.4, 9, 20.9), ring(142, 24.8, 32.6, 9.4, 23.4), ring(156, 24.2, 29.4, 11.6, 26.4), ring(163, 24.6, 26.6, 17, 25.6)], C.steel, (_, j) => (j === 1 || j === 2 ? C.light : j === 4 ? C.dark : undefined));
+    solid(k, [ring(128, 25.6, 33.4, 9, 20.9), ring(142, 24.8, 32.6, 9.4, 23.4), ring(155, 24.2, 29.6, 11.6, 26.2), ring(169, 24.9, 25.5, 23.4, 26.4)], C.steel, (_, j) => (j === 1 || j === 2 ? C.light : j === 4 ? C.dark : undefined));
   }
-  k.box(43, 1.1, 1.6, C.steel, -1, 15.6, 155.6);
-  k.box(38, 1.2, 1.4, C.dark, -1, 5.6, 154.4);
-  for (const x of [-17.4, -6.4, 4.4, 15.4]) k.box(1.5, 10, 1.6, C.steel, x, 10.5, 155.2);
+  // 噴気口の枠と羽板
+  k.box(43, 1.3, 2.2, C.steel, -1, 15.8, 155.8);
+  k.box(38, 1.3, 2.4, C.dark, -1, 5.2, 154.6);
+  for (const x of [-17.4, -6.4, 4.4, 15.4]) k.box(1.7, 10.4, 2.2, C.steel, x, 10.5, 155.4);
+  for (const y of [7.2, 9, 10.8, 12.6, 14.2]) k.box(32, 0.55, 1.1, C.pit, -1, y, 155.7, 0, 0.5);
 }
 
 /* ---------- 上部構造 ---------- */
-/** 塔の中心 */
-export const TOWER = V(22, 0, 14);
+/** 塔を載せる土台の、すその輪郭 */
+export const KEEP: P2[] = [[13.5, -21], [30, -22], [35.4, -15], [35.4, 60], [31, 66], [17, 66], [11.6, 59], [11.6, -14]];
+const ROOF: P2[] = [[15.2, -11.5], [29.6, -11.5], [33.2, -8.5], [33.2, 57.5], [30, 61.5], [18, 61.5], [13.8, 56.5], [13.8, -8.5]];
+const grow = (p: P2[], k: number) => p.map(([x, z]) => [lerp(23.4, x, 1 + k), lerp(22, z, 1 + k * 0.3)] as P2);
 
 function tiers(k: Kit) {
   // 1段目: 傾いた装甲の壁
-  const a: P2[] = [[13.5, -21], [30, -22], [35.4, -15], [35.4, 57], [31, 63], [17, 63], [11.6, 56], [11.6, -14]];
-  const b: P2[] = [[15.2, -11.5], [29.6, -11.5], [33.2, -8.5], [33.2, 54.5], [30, 58.5], [18, 58.5], [13.8, 53.5], [13.8, -8.5]];
-  k.prism(a, DECK - 0.4, 21.6, C.dark);
-  k.prism(a.map(([x, z]) => [lerp(x, 23, 0.03), lerp(z, 20, 0.012)] as P2), 21.6, 26.4, C.steel, b);
-  k.prism(b.map(([x, z]) => [lerp(x, 23, -0.05), lerp(z, 22, -0.014)] as P2), 26.4, 27.1, C.light);
-  // 塔の前後を固める2段目
-  k.prism([[16.4, -7], [27.6, -7], [30.4, -4], [30.4, 32], [27.6, 35.6], [16.4, 35.6], [13.6, 32], [13.6, -4]], 27.1, 31.2, C.steel, [[17.6, -3.6], [26.4, -3.6], [28.6, -1.4], [28.6, 29.4], [26.4, 32.2], [17.6, 32.2], [15.4, 29.4], [15.4, -1.4]]);
+  k.prism(KEEP, DECK - 0.4, 21.6, C.dark);
+  k.prism(grow(KEEP, -0.03), 21.6, 26.4, C.steel, ROOF);
+  k.prism(grow(ROOF, 0.05), 26.4, 27.1, C.light);
+  // 塔の前後を固める2段目。前の面は、窓を並べるために立てる
+  k.prism([[16.4, -8], [27.6, -8], [30.4, -5], [30.4, 33], [27.6, 36.6], [16.4, 36.6], [13.6, 33], [13.6, -5]], 27.1, 28.4, C.dark);
+  k.prism([[16.8, -7.2], [27.2, -7.2], [29.8, -4.6], [29.8, 32.4], [27.2, 35.8], [16.8, 35.8], [14.2, 32.4], [14.2, -4.6]], 28.4, 31.4, C.steel, [[17.6, -4.6], [26.4, -4.6], [28.6, -2.4], [28.6, 30.4], [26.4, 33.2], [17.6, 33.2], [15.4, 30.4], [15.4, -2.4]]);
   // 斜面に張った厚い板
-  for (const s of [-1, 1]) for (const z of [-2, 13, 28, 43]) {
-    const x0 = s < 0 ? 11.4 : 35.6, x1 = s < 0 ? 13.3 : 33.7;
-    solid(k, [z - 6, z + 6].map((q) => [V(x0, 21.7, q), V(x1, 26.1, q), V(x1 + s * 0.9, 26.3, q), V(x0 + s * 0.9, 21.5, q)]), C.steel, (i) => (i < 0 || i > 0 ? C.edge : undefined));
+  for (const s of [-1, 1]) for (const z of [-1, 14.5, 30, 45.5]) {
+    const x0 = s < 0 ? 11.6 : 35.4, x1 = s < 0 ? 13.4 : 33.6;
+    solid(k, [z - 6.4, z + 6.4].map((q) => [V(x0, 21.7, q), V(x1, 26.1, q), V(x1 + s * 0.9, 26.3, q), V(x0 + s * 0.9, 21.5, q)]), C.steel, (i) => (i < 0 || i > 0 ? C.rim : undefined));
   }
-}
-
-/** 煙突。後ろへ傾いた2本 */
-function stacks(k: Kit) {
-  for (const [z, h] of [[41.5, 40.5], [50.5, 43.5]] as P2[]) {
+  // 煙突。後ろへ傾いた2本
+  for (const [z, h] of STACKS) {
     const ring = (y: number, w: number, d: number, dz: number) => [[-w, -d * 0.6], [-w * 0.6, -d], [w * 0.6, -d], [w, -d * 0.6], [w, d * 0.6], [w * 0.6, d], [-w * 0.6, d], [-w, d * 0.6]].map(([x, q]) => V(23.4 + x, y, z + dz + q));
-    solid(k, [ring(26.6, 6.4, 4, 0), ring(h - 4, 5, 3.3, 3.2)], C.steel);
-    solid(k, [ring(h - 4, 5.3, 3.6, 3.2), ring(h, 5, 3.4, 4.6)], C.black);
+    solid(k, [ring(26.6, 6.6, 3.9, 0), ring(29, 6.2, 3.7, 0.7), ring(h - 4, 5, 3.3, 4)], C.steel, (i) => (i === 0 ? C.dark : undefined));
+    solid(k, [ring(h - 4, 5.4, 3.7, 4), ring(h - 3.4, 5.4, 3.7, 4.2), ring(h, 4.9, 3.4, 5.4)], C.black);
   }
 }
+/** [前後の位置, 高さ] */
+const STACKS: P2[] = [[48.6, 40.5], [56.8, 43.5]];
 
 /** 船の本体(動かない部分)を置く */
 export function layHull(y: Yard) {
@@ -187,39 +207,53 @@ export function layHull(y: Yard) {
     deckRim(k);
     for (const s of [1, -1]) { tusk(k, s); mouth(k, s); }
     for (const p of SPONSONS) sponson(k, ...p);
-    for (const [s, z0, z1] of SLABS) bar(k, SLAB, s, z0, z1, 1.6, C.steel, (i, j) => (i !== 1 ? C.edge : j === 0 ? C.light : j === 2 ? C.dark : undefined));
+    for (const [s, z0, z1] of SLABS) slab(k, s, z0, z1);
+    bay(k);
     stern(k);
     tiers(k);
-    stacks(k);
   });
   y.lay({ finish: VENT }, (k) => {
-    for (const s of [1, -1]) for (const x of [15.4, 19.8, 24]) k.box(3.4, 6, 0.4, C.ember, s * x, 13.2, -113.2);
-    for (const x of [-11.9, -1, 9.9]) k.box(9.2, 8.4, 0.5, C.ember, x, 10.6, 155.1);
-    for (const [z, h] of [[41.5, 40.5], [50.5, 43.5]]) k.box(7.6, 0.3, 4.8, C.ember, 23.4, h - 0.4, z + 4.5);
+    for (const s of [1, -1]) for (const x of [15.4, 19.8, 24]) k.box(3.4, 6, 0.4, C.furnace, s * x, 13.2, -113.2);
+    k.box(32, 9.4, 0.5, C.furnace, -1, 10.6, 155.1);
+    k.box(0.4, 8.4, LIFT.z1 - LIFT.z0, C.furnace, LIFT.side * 28.2, 12, (LIFT.z0 + LIFT.z1) / 2, 0, 0, -LIFT.side * 0.18);
+    for (const [z, h] of STACKS) k.box(7.4, 0.3, 4.6, C.furnace, 23.4, h - 0.3, z + 5.3);
   });
+  hullLamps(y);
 }
 
-/* ---------- 細かい部品(遠くでは描かない) ---------- */
-export function layDetails(y: Yard) {
-  const r = rng(71);
-  y.lay({ finish: PLAIN }, (k) => {
-    for (const [s, z0, z1] of GALLERIES) {
-      // 張り出しを支える肋骨
-      for (let z = z0 + 2; z < z1; z += 5.8) {
-        const w = hullHalf(z, 9), w1 = hullHalf(z, RIM);
-        solid(k, [z - 0.35, z + 0.35].map((q) => [V(s * (w - 1), 8.6, q), V(s * (w + 0.8), 8.6, q), V(s * 32.3, 15.4, q), V(s * 32.3, RIM + 0.1, q), V(s * (w1 - 1), RIM + 0.1, q)]), C.steel);
-      }
-      // 配管と通路
-      for (const [yy, d, c] of [[10.6, 0.3, C.dark], [14.9, 0.5, C.light], [15.6, 0.5, C.dark]] as [number, number, number][]) k.rod([s * (hullHalf(z0, yy) + d), yy, z0], [s * (hullHalf(z1, yy) + d), yy, z1], 0.16, c, 6);
+/** 舷側、牙、発艦路に沿って走る灯り */
+function hullLamps(y: Yard) {
+  const RED = 0xff2a10, AMBER = 0xff6a1c;
+  for (const [s, z0, z1] of SLABS) y.lamp(V(s * 37.95, 14.4, z0 + 1.7), V(s * 37.95, 14.4, z1 - 1.7), 0.26, 2.4, RED);
+  // 装甲板の隙間からもれる光
+  for (const [s, z] of [[1, -7], [1, 15.6], [1, 38.2], [-1, -34.8], [-1, 40], [-1, 108.6]]) y.lamp(V(s * 34.6, 8.4, z + 1.2), V(s * 34.6, 19, z - 1.5), 0.3, 3, AMBER, 0.9);
+  for (const s of [1, -1]) {
+    // 牙の稜線と、衝角の両脇
+    const t: [number, number, number][] = [[37.6, 15.1, -100], [35.1, 15.8, -113.6], [30.9, 16, -130.6], [27.3, 15.6, -141]];
+    t.slice(1).forEach((q, i) => y.lamp(V(s * t[i][0], t[i][1], t[i][2]), V(s * q[0], q[1], q[2]), 0.24, 2.4, RED));
+    y.lamp(V(s * 1.5, 9.4, -153.8), V(s * 5.9, 9.3, -143), 0.24, 2.4, RED);
+    y.lamp(V(s * 5.9, 9.3, -143), V(s * 10.9, 9.3, -127), 0.24, 2.4, RED);
+    y.lamp(V(s * 13, 23.3, TIP - 0.6), V(s * 24.4, 23.3, TIP - 0.6), 0.24, 2.6, AMBER);
+    y.lamp(V(s * 17.6, 13, -116), V(s * 17.6, 13, -116), 0.1, 9, AMBER, 0.55);
+    y.lamp(V(s * 25.2, 25.6, 169), V(s * 25.2, 25.6, 169), 0.3, 5, RED, 1, { mode: BLINK });
+    y.lamp(V(s * 24.6, 15, -150.6), V(s * 24.6, 15, -150.6), 0.3, 5, RED, 1, { mode: BLINK });
+  }
+  // 発艦路の両脇に並ぶ灯り
+  for (const [[x0, z0], [x1, z1]] of LANES) {
+    const L = Math.hypot(x1 - x0, z1 - z0), ux = (x1 - x0) / L, uz = (z1 - z0) / L;
+    for (const s of [-1, 1]) for (let d = 4; d < L - 6; d += 12) {
+      const at = (q: number) => { const x = x0 + ux * q - uz * s * 6.1, z = z0 + uz * q + ux * s * 6.1; return V(x, deckY(x, z) + 0.12, z); };
+      y.lamp(at(d), at(d + 6.5), 0.16, 1.5, AMBER, 0.8);
     }
-    for (let i = 0; i < 4; i++) k.box(0.4, 0.4, 0.4, C.dark, r(), 0, 0);
-  });
+  }
+  y.lamp(V(-15, 10.6, 156.6), V(13, 10.6, 156.6), 0.2, 6, AMBER, 0.6);
+  for (const [z, h] of STACKS) y.lamp(V(23.4, h, z + 5.4), V(23.4, h, z + 5.4), 0.2, 7, AMBER, 0.6);
 }
 
 /* ---------- 奥まった所の暗さ ---------- */
 /** 甲板の上で、まわりを暗くする塊 [x, z, 半径x, 半径z, 高さ] */
 const BLOCKS: [number, number, number, number, number][] = [
-  [23.5, 20, 12, 42, 27], [22, 14, 10, 10, 60], [23.4, 47, 6, 9, 42], [29, -92, 5, 5, 28], [-28, -72, 5, 5, 28], [30, 88, 5, 5, 28], [-30, 70, 5, 5, 28], [2, -122, 5, 5, 29], [-8, 128, 5, 5, 29],
+  [23.5, 22, 12, 43, 27], [22, 14, 10, 10, 60], [23.4, 55, 6, 9, 42], [29, -92, 5, 5, 28], [-28, -72, 5, 5, 28], [30, 88, 5, 5, 28], [-30, 70, 5, 5, 28], [2, -122, 5, 5, 29], [-8, 128, 5, 5, 29],
 ];
 const outerX = (z: number, s: number) => {
   let w = 0;
