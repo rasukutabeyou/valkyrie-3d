@@ -18,6 +18,9 @@ export function ultView(d: Duel): UltView {
   if (u.phase === 'charge') return { state: 'busy', k: u.t / u.spec.charge, left: 0, note: '溜め' };
   // 麻痺網は、広がる輪が敵に届いてから、効いている時間を数える
   if (u.wave && !u.hit) return { state: 'busy', k: u.wave.r / u.wave.max, left: 0, note: '発動' };
+  // 結界は残りの回数、血の昂りは威力の倍率のほうが、秒数より大事なので、名前の代わりに出す。秒数は輪で分かる
+  const mark = u.spec.kind === 'shield' ? `あと${u.uses}回` : u.spec.size > 1 && u.spec.kind === 'leech' ? `威力×${d.player.power.toFixed(1)}` : '';
+  if (u.phase && mark) return { state: 'busy', k: u.remain, left: 0, note: mark };
   if (u.phase) return { state: u.ready ? 'ready' : 'busy', k: u.remain, left: Math.ceil(u.left), note: 'もう一度' };
   if (!u.ready || !d.active || d.outcome) return { state: 'wait', k: u.gauge, left: 0, note: 'ULT' };
   // 母艦戦では、次の敵が来るまで、使う相手がいないことがある

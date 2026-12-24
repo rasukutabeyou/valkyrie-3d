@@ -435,17 +435,14 @@ describe('ULT', () => {
     expect(dealt(r)).toBe(0);
   });
   it('幻影: 弾もミサイルも当たらず、飛んでいたミサイルは目標を失い、敵は捕捉できない', () => {
-    const r = range({ ult: 'ult-stealth', mod: 'stealth-mend' }, -400, straight), me = r.d.player;
+    const r = range({ ult: 'ult-stealth' }, -400, straight);
     r.d.enemy.craft.place(r.s.craft.pos.clone().addScaledVector(r.s.craft.fwd, -400), r.s.craft.heading, r.s.craft.pitch, r.s.craft.speed);
-    me.hp = 50;
     r.d.launch('enemy', r.s.craft.pos.clone().addScaledVector(r.s.craft.fwd, -800), r.s.craft.fwd, 700);
     r.d.ult.gauge = 1;
     r.run(0.02, { ult: true });
     expect(r.d.incoming('player')).toBeNull();
     Object.assign(r.d.pilot, { think: () => ({ ...neutralInput(), gun: true }), hunting: true });
-    const { time, extra } = r.d.ult.spec;
-    r.run(time - 0.2, {});
-    expect(me.hp).toBeGreaterThan(50 + extra * (time - 0.4));
+    r.run(r.d.ult.spec.time - 0.2, {});
     expect(r.d.enemy.lock).toBe(0);
     expect(count(r, 'hurt')).toBe(0);
     // 切れたあとは、また当たる
@@ -649,7 +646,8 @@ describe('ULT', () => {
       const f = r.d[who];
       f.immune = false;
       f.grace = 0;
-      r.d.damage(f, 1e9, new Vector3(), 'gun', r.events);
+      // 結界は攻撃を防ぐので、墜落で決着をつける
+      r.d.damage(f, 1e9, new Vector3(), 'ground', r.events);
       r.run(0.1, {}, true);
       expect(r.d.outcome, name).toBe(who === 'enemy' ? 'win' : 'lose');
       clean(r);

@@ -35,6 +35,9 @@ function wrong(s: FlightSession): string | null {
   }
   if (!(u.gauge >= 0 && u.gauge <= 1)) return `ゲージ ${u.gauge}`;
   if (u.phase === null && (u.beam || u.wave || u.flying || d.player.hidden || d.player.immune || d.foes.some((x) => x.fighter.pace !== 1) || u.bits.some((b) => b.alive))) return 'ULT の効果が残っている';
+  const me = d.player;
+  if (u.phase === null && (me.gun !== s.build.gun || me.missile !== s.build.missile || me.sight !== me.gun || me.sheltered || d.foes.some((x) => x.fighter.weak !== 1))) return 'ULT で替えた武器か、呪いが残っている';
+  if (u.phase === null && [me.power, me.rapid, me.agile, me.thrust, me.keen, me.frail].some((k) => k !== 1)) return 'ULT の倍率が残っている';
   if (u.phase === 'charge' && u.t > u.spec.charge + 0.05) return 'ULT の溜めが終わらない';
   if (u.phase === 'active' && u.t > 20) return 'ULT が終わらない';
   for (const b of u.bits) if (!fin(b.pos, b.vel, b.dir, b.view)) return '子機の位置が数でない';

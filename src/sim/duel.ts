@@ -25,6 +25,8 @@ export interface Bullet {
   owner: Fighter;
   /** 飛んだ距離(m)。撃った直後の1歩は、ほかと時刻をそろえるため動かさない(負の値で表す) */
   flown: number;
+  /** 突き抜ける弾が、いま貫いた相手。続けて2回は当たらない */
+  past: Fighter | null;
 }
 
 export interface Missile {
@@ -64,6 +66,8 @@ export interface Flare {
 
 /** とどめを刺したもの。ship は、母艦の近接防御 */
 export type DownBy = 'gun' | 'missile' | 'ult' | 'ground' | 'crash' | 'ship';
+/** そのうち、結界で防げるもの。地面や海への衝突と、空域の熱は防げない */
+export type Warded = 'gun' | 'missile' | 'ult' | 'crash';
 
 export type DuelEvent =
   /** 敵が1機現れた */
@@ -97,6 +101,14 @@ export type DuelEvent =
   | { type: 'blink'; side: Side; foe: Foe; from: Vector3; to: Vector3 }
   /** 麻痺網が敵に届いた */
   | { type: 'shock'; foe: Foe }
+  /** 結界が攻撃を防いだ。pos は攻撃が来たところ、left は残りの回数 */
+  | { type: 'ward'; pos: Vector3; by: Warded; left: number }
+  /** 祝福の鐘が鳴った。healed は戻った耐久、gift はミサイルとフレアも戻ったか */
+  | { type: 'bell'; healed: number; gift: boolean }
+  /** 呪いが敵に届いた */
+  | { type: 'curse'; foe: Foe }
+  /** 魂喰いが、敵に与えた損害を吸い取った */
+  | { type: 'drain'; foe: Foe; amount: number }
   /** 神鳥が相手を貫いた */
   | { type: 'ram'; side: Side; foe: Foe; pos: Vector3 }
   /** ボスの ULT。cut は、途中で止めた */
@@ -250,7 +262,7 @@ export class Duel {
     this.ult = new Ult(build.ult, build.stats.charge);
     this.aim.release();
     this.aim.over = null;
-    this.slowFoes(1);
+    this.releaseFoes();
     for (const m of this.missiles) if (m.prey === old) m.chase = null;
     for (const x of this.foes) {
       if (x.prey === old) x.prey = this.player;
@@ -434,6 +446,14 @@ export class Duel {
     this.tempo = k;
     for (const x of this.foes) x.fighter.pace = k;
   }
+  /** すべての敵を、ULT で遅くなったり、しびれたり、呪われたりした状態から戻す */
+  releaseFoes() {
+    this.slowFoes(1);
+    for (const x of this.foes) {
+      x.fighter.shocked = 0;
+      x.fighter.weak = 1;
+    }
+  }
   /** side の撃ったものの、時間の進み方 */
   paceOf(side: Side) {
     return side === 'enemy' ? this.tempo : this.player.pace;
@@ -478,9 +498,9 @@ export class Duel {
       if (this.seat !== 'turret') this.lockOn(me, mark.fighter, dt, out);
       this.arm(me, mark.fighter, input, dt, out);
       this.restock(me, me.missile.reload * me.kit.reload, dt * (this.def.target ? DRILL.fast : 1));
-      const { phase, spec } = this.ult, special = phase === 'active' && (spec.kind === 'laser' || spec.kind === 'frenzy');
-      me.craft.turnMul = (special ? spec.extra : 1) * (1 + (me.kit.gripTurn - 1) * this.aim.grip);
-      me.craft.abFree = me.hp <= me.maxHp * me.kit.lastStand;
+      me.craft.turnMul = me.agile * (1 + (me.kit.gripTurn - 1) * this.aim.grip);
+      me.craft.thrustMul = me.thrust;
+      me.craft.abFree = me.thrust > 1 || me.hp <= me.maxHp * me.kit.lastStand;
       if (me.firing && me.gun.flak) this.flak(me, dt, out);
     } else me.firing = false;
 
@@ -495,7 +515,7 @@ export class Duel {
       if (!foe.alive || !me.alive || me.immune || me.grace > 0 || x.bump > 0 || !hullTouch(foe.craft, foe.hull, me.craft, me.hull)) continue;
       x.bump = 1.5;
       out.push({ type: 'boom', pos: this.v.lerpVectors(foe.craft.pos, me.craft.pos, 0.5).clone(), hit: true });
-      this.damage(me, 45, foe.craft.pos, 'crash', out);
+      this.damage(me, 45, foe.craft.pos, 'crash', out, foe);
       this.damage(foe, 45, me.craft.pos, 'crash', out);
     }
   }
@@ -647,8 +667,8 @@ export class Duel {
     if (def.target && (x.rested += dt) > DRILL.healWait) foe.hp = Math.min(foe.maxHp, foe.hp + DRILL.heal * dt);
     foe.jam = Math.max(0, foe.jam - (JAM.max / JAM.fade) * dt);
     const shocked = foe.shocked > 0, helpless = shocked || foe.dazed > 0;
-    c.turnMul = (1 - foe.jam) * (shocked ? this.ult.spec.extra : 1) * (special?.heavy ?? 1);
-    c.thrustMul = (1 - foe.jam * 0.7) * (shocked ? 0.6 : 1);
+    c.turnMul = (1 - foe.jam) * (shocked ? this.ult.spec.extra : 1) * (special?.heavy ?? 1) * foe.weak;
+    c.thrustMul = (1 - foe.jam * 0.7) * (shocked ? 0.6 : 1) * foe.weak;
     // 離脱のあいだは加速を強め、追われていても仕切り直せるだけの間合いを作る
     const dash = pilot.mode === 'breakaway' && !helpless;
     c.spec.abThrust = x.thrust * (dash ? DASH : 1);
@@ -729,7 +749,7 @@ export class Duel {
     else if (b.alive && !b.hidden && dist < m.range && miss < m.cone) {
       const front = m.guide === 'rear' ? 0 : clamp(-to.dot(b.craft.fwd), 0, 1);
       // 正面に捉えているほど早い
-      a.lock = Math.min(1, a.lock + dt / ((0.9 + front * 0.5) * (miss < 0.14 ? 0.55 : 1) * m.lock * a.kit.lock));
+      a.lock = Math.min(1, a.lock + (dt * a.keen) / ((0.9 + front * 0.5) * (miss < 0.14 ? 0.55 : 1) * m.lock * a.kit.lock));
       if (before < 1 && a.lock >= 1) out.push({ type: 'locked' });
     } else a.lock = Math.max(0, a.lock - dt * 2.4);
   }
@@ -757,7 +777,7 @@ export class Duel {
       if (a.missiles > 0 && a.missileCd <= 0 && a.lock >= 1 && b.alive) {
         const n = Math.min(m.salvo, a.missiles), rear = m.guide === 'rear';
         a.missiles -= n;
-        a.missileCd = 1.6;
+        a.missileCd = m.pause ?? 1.6;
         for (let i = 0; i < n; i++) {
           const pos = c.pos.clone().addScaledVector(c.up, -1.6).addScaledVector(c.right, (i - (n - 1) / 2) * 7);
           // 残り火は後ろへ落とし、そこから敵へ向かう
@@ -789,7 +809,7 @@ export class Duel {
   /** 弾を1発、空中に出す。flown を -1 にすると、次の1歩は動かさない(撃った瞬間) */
   shoot(who: Side | Fighter, pos: Vector3, vel: Vector3, damage = this.of(who).gun.damage, flown = -1) {
     const owner = this.of(who), { gun, side } = owner;
-    this.bullets.push({ side, owner, gun, damage, pos, vel, life: (gun.range * owner.stretch * 1.2) / gun.speed, flown });
+    this.bullets.push({ side, owner, gun, damage, pos, vel, life: (gun.range * owner.stretch * 1.2) / gun.speed, flown, past: null });
   }
 
   /** prey を省くと、自機のものは狙っている敵を、敵のものは自機を追う */
@@ -838,7 +858,7 @@ export class Duel {
 
   /** 弾が、この1歩で target に当たるか。当たれば損害を与える */
   private strike(b: Bullet, target: Fighter, foe: Foe | null, dt: number, out: DuelEvent[]) {
-    if (!target.alive || target.immune) return false;
+    if (!target.alive || target.immune || b.past === target) return false;
     // 相手の移動を差し引いた線分で調べるので、速い弾でもすり抜けない
     const move = this.v.copy(b.vel).multiplyScalar(dt).sub(this.w.subVectors(target.craft.pos, target.prevPos));
     const from = this.w.subVectors(b.pos, target.prevPos);
@@ -857,8 +877,9 @@ export class Duel {
       // 攻勢タンク: 与えた損害に応じて戻す(弾の数が多い銃だけが得をしないように)
       if (me.kit.abOnHit) me.craft.ab = Math.min(1, me.craft.ab + (me.kit.abOnHit * b.damage) / 2.6);
     }
-    this.damage(target, b.damage, b.owner.craft.pos, 'gun', out);
-    return true;
+    this.damage(target, b.damage, b.owner.craft.pos, 'gun', out, b.owner);
+    b.past = target;
+    return !b.gun.pierce;
   }
 
   private moveFlares(step: number) {
@@ -936,9 +957,10 @@ export class Duel {
       return false;
     };
     const burst = () => {
-      out.push({ type: 'boom', pos: m.pos.clone(), hit: true });
+      // 照り返しの結界に当たったものは、爆発せずに向きを変える
+      if (target !== me || !this.ult.mirror || me.grace > 0) out.push({ type: 'boom', pos: m.pos.clone(), hit: true });
       // 全弾斉射の小型ミサイルは、ULT の損害として数える(とどめの記録、報酬、ゲージのたまり方)
-      this.damage(target, s.damage, m.pos, s === this.ult.swarm ? 'ult' : 'missile', out);
+      this.damage(target, s.damage, m.pos, s === this.ult.swarm ? 'ult' : 'missile', out, m.owner);
       if (s.shake && target.alive && target.side === 'enemy') this.foeOf(target).pilot.tire(s.shake);
       return false;
     };
@@ -1015,21 +1037,25 @@ export class Duel {
     out.push({ type: 'split', pos: m.pos.clone() });
   }
 
-  damage(f: Fighter, amount: number, from: Vector3, by: DownBy, out: DuelEvent[]) {
+  /** owner は、撃った相手。結界が攻撃を返す先と、呪われた敵の弱まり方を決めるのに使う */
+  damage(f: Fighter, amount: number, from: Vector3, by: DownBy, out: DuelEvent[], owner: Fighter | null = null) {
     // 勝ったあとに残り弾が届いても、結果は変えない
     if (!f.alive || f.immune || f.sealed || f.grace > 0 || (f.side === 'player' && this.outcome === 'win')) return;
+    if (owner) amount *= owner.weak;
     if (f === this.ship) {
       f.hp = Math.max(0, f.hp - amount);
       out.push({ type: 'shipHit', pos: from.clone(), amount });
       return;
     }
-    amount *= f.kit.armor;
-    const foe = f.side === 'enemy' ? this.foeOf(f) : null;
+    if (f === this.player && this.ult.ward(this, amount, from, by, owner, out)) return;
+    amount *= (f.kit.armor * f.frail) / f.weak;
+    const foe = f.side === 'enemy' ? this.foeOf(f) : null, before = f.hp;
     if (foe) {
       foe.rested = 0;
       if (by === 'gun' || by === 'missile') amount *= this.player.power * this.player.might[by];
     }
     f.hp = Math.max(0, f.hp - amount);
+    if (foe && by !== 'ground' && by !== 'ship') this.ult.feed(this, before - f.hp, foe, out);
     // 決着がついた一撃では、ULT はたまらない
     if (f.alive && f.side === 'player') this.ult.gain(amount * GAIN.hurt, this, out);
     else if (f.alive && by !== 'ult' && by !== 'ground' && by !== 'ship') this.ult.gain(amount * GAIN.dealt, this, out);

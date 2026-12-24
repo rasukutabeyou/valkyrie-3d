@@ -47,7 +47,7 @@ export class Torpedo implements Gear {
       this.eta = 0;
       x.lose(c.pos.y < 2 ? 'ground' : 'crash');
       out.push({ type: 'impact', foe: x, pos: c.pos.clone(), big: spec.big });
-      d.damage(ship, spec.damage, c.pos, 'missile', out);
+      d.damage(ship, spec.damage, c.pos, 'missile', out, x.fighter);
       return;
     }
     if (flat > CRUISE.dive) {
@@ -61,7 +61,7 @@ export class Torpedo implements Gear {
     to.normalize();
     const angle = c.fwd.angleTo(to), turn = Math.min(angle, (this.age < 0.5 ? 0.15 : 0.7) * dt), fwd = b.copy(c.fwd);
     if (angle > 1e-4) fwd.applyAxisAngle(c3.crossVectors(fwd, to).normalize().lengthSq() > 0.5 ? c3 : UP, turn).normalize();
-    c.speed += (spec.speed - c.speed) * Math.min(1, dt * 1.2);
+    c.speed += (spec.speed * x.fighter.weak - c.speed) * Math.min(1, dt * 1.2);
     c.steerTo(fwd, 0, dt);
     if (c.pos.y < 1) c.pos.y = 1;
   }
@@ -112,7 +112,7 @@ export class AntiAir extends Mount {
     if (d.read > 0 && w > 0.02) aim.addScaledVector(c.vel, (Math.sin(w * t) / w - t) * d.read).addScaledVector(accel, ((1 - Math.cos(w * t)) / (w * w)) * d.read);
     aim.normalize();
     // 休んでいる間も、自機を目で追うように砲身を向けておく
-    const off = on || (!d.away && d.player.alive && !d.player.hidden) ? slew(x, aim, 1.5 * (1 - f.jam), dt) : 9;
+    const off = on || (!d.away && d.player.alive && !d.player.hidden) ? slew(x, aim, 1.5 * (1 - f.jam) * f.weak, dt) : 9;
     if (on && this.free && this.burst <= 0 && this.pause <= 0 && off < 0.12) {
       this.burst = D.burst;
       this.pause = D.burst + D.pause * (0.7 + d.random() * 0.6);

@@ -1,6 +1,7 @@
 import type { App } from '../app/app';
 import { TAP, type Action } from '../app/input';
 import type { Screen } from '../app/screen';
+import { ULT_CUES } from '../audio/ult-sounds';
 import { DRILL } from '../data/opponents';
 import { partById } from '../data/parts';
 import { duelKey, fleetKey, save } from '../data/save';
@@ -21,8 +22,8 @@ import { touchControls } from '../ui/touch';
 import { BattleFlow } from './flight-battle';
 import { foeOf, newSession } from './launch';
 
-/** 初めてたまったときに教える、ULT の使いどころ。[押す前にすること, 押すとどうなるか] */
-const USAGE: Record<UltKind, [string, string]> = {
+/** 初めてたまったときに教える、ULT の使いどころ。[押す前にすること, 押すとどうなるか]。使い方が大きく違う改造は、改造の id でも書く */
+const USAGE: Record<UltKind, [string, string]> & Record<string, [string, string]> = {
   laser: ['機首を敵に向けて', '光線を放つ'],
   stealth: ['追われたときに', '姿を消す'],
   bird: ['敵を前に見て', '体当たりする'],
@@ -32,9 +33,19 @@ const USAGE: Record<UltKind, [string, string]> = {
   barrage: ['', '捕捉しなくても撃てる'],
   frenzy: ['狙いながら', '過熱せずに撃てる'],
   chrono: ['', 'まわりが遅くなる'],
+  shield: ['狙われる前に', '攻撃を決まった回数だけ防ぐ'],
+  bless: ['傷ついたら', '鐘の音に合わせて治る'],
+  'bless-curse': ['敵に近づいて', '敵が弱り、傷つきやすくなる'],
+  leech: ['狙いながら', '与えた損害のぶん治る'],
+  'leech-rage': ['狙いながら', '当てるほど強くなる'],
+  over: ['狙いながら', '機体の力がすべて上がる'],
+  'over-ray': ['狙いながら', '敵を突き抜ける光弾を撃てる'],
+  'over-meteor': ['', '捕捉しなくても、ミサイルを次々に撃てる'],
 };
+/** 結界が防いだものの呼び名 */
+const BLOCKED = { gun: '機銃', missile: 'ミサイル', ult: '大技', crash: '体当たり' };
 /** 効果がなかったときに伝えるもの。ほかの ULT は、使えば必ず効くか、当たり方が見て分かる */
-const MISS: Partial<Record<UltKind, string>> = { laser: 'は外れた', bird: 'は外れた。速さが落ちている', emp: 'は敵に届かなかった' };
+const MISS: Partial<Record<UltKind, string>> = { laser: 'は外れた', bird: 'は外れた。速さが落ちている', emp: 'は敵に届かなかった', bless: 'の呪いは、敵に届かなかった' };
 /** もう教えた使い方。出撃し直しても繰り返さない */
 const told = new Set<string>();
 
@@ -63,6 +74,8 @@ export class FlightScreen implements Screen {
   private threatT = 0;
   /** 音を鳴らし終えた射撃の数 */
   private shots = 0;
+  /** 魂喰いで吸い取った損害のうち、まだ音にしていないぶん */
+  private drained = 0;
   private openings = 0;
   /** 連戦の強化を選んでいる間の板と、出すまでの間(秒) */
   private board: ReturnType<typeof perkBoard> | null = null;
@@ -222,8 +235,8 @@ export class FlightScreen implements Screen {
   }
 
   /** 満タンになった ULT の使い方 */
-  private howTo({ kind, name }: UltSpec) {
-    const [when, then] = USAGE[kind];
+  private howTo({ kind, mod, name }: UltSpec) {
+    const [when, then] = USAGE[mod] ?? USAGE[kind];
     return this.touch ? `${name}のボタンが光った。${when}押すと、${then}` : `${name}が使える。${when && `${when} `}X を押すと、${then}`;
   }
 
@@ -367,7 +380,7 @@ export class FlightScreen implements Screen {
         break;
       case 'ready':
         a.ultReady();
-        this.teach(d.ult.spec.kind, this.howTo(d.ult.spec), 5);
+        this.teach(d.ult.spec.mod in USAGE ? d.ult.spec.mod : d.ult.spec.kind, this.howTo(d.ult.spec), 5);
         break;
       case 'ult':
         a.ult(d.ult.spec, e.phase);
@@ -383,6 +396,23 @@ export class FlightScreen implements Screen {
         break;
       case 'shock':
         a.shock();
+        break;
+      case 'ward': {
+        const back = d.ult.spec.power > 0;
+        ULT_CUES.ward(a, e.left, back);
+        this.say(e.left ? `${BLOCKED[e.by]}を${back ? '返した' : '防いだ'}。あと${e.left}回` : '結界が割れた', 1.8);
+        break;
+      }
+      case 'bell':
+        ULT_CUES.bell(a, e.gift);
+        if (e.gift) this.say('ミサイルとフレアが戻った', 1.4);
+        break;
+      case 'curse':
+        ULT_CUES.curse(a);
+        this.teach('cursed', '敵に呪いがかかった。動きが鈍り、傷つきやすい', 3);
+        break;
+      case 'drain':
+        this.drained += e.amount;
         break;
       case 'ram':
         a.ram();
@@ -638,6 +668,11 @@ export class FlightScreen implements Screen {
     if (fired && this.touch) this.teach('slide', '機銃を押したまま、加速へ指を滑らせると、両方効く', 4);
     const { battle } = this.s, over = this.ended > 0 || (battle ? !!battle.outcome || !this.flow!.flying : d.down);
     a.ultHum(u.spec, over ? null : u.phase, u.t / (u.spec.charge || 1), dt);
+    // 魂喰い: 吸い込む音。当てるたびに鳴らすと細切れになるので、まとまった量ごとに鳴らす
+    if (this.drained > 9) {
+      ULT_CUES.drain(a, this.drained);
+      this.drained = 0;
+    }
     if (over) return;
     // 手綱は捕捉がいらないので、捕捉音を鳴らし続けない
     if (me.missiles > 0 && me.missile.guide !== 'nose') a.seeker(me.lock, dt);

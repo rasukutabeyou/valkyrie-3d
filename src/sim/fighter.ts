@@ -61,6 +61,13 @@ export class Fighter {
   power = 1;
   rapid = 1;
   cold = false;
+  /** 旋回、推力、捕捉の速さ、受ける損害の倍率 */
+  agile = 1;
+  thrust = 1;
+  keen = 1;
+  frail = 1;
+  /** 呪われている間の、動きと攻撃の強さの倍率。受ける損害は、その逆数だけ増える。1 なら呪われていない */
+  weak = 1;
   /** 連戦の強化で変わる、機銃とミサイルの威力の倍率 */
   readonly might = { gun: 1, missile: 1 };
   /** 時間の進み方。1 がふつう */

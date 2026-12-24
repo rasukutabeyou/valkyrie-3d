@@ -329,6 +329,8 @@ export class Human {
     const good = {
       laser: off < 14, bird: off < 40 && now.dist > 250, emp: true, bits: true, barrage: off < 60, frenzy: off < 16 && now.dist < d.player.gun.range * 0.9, chrono: off < 60 && now.dist < 1100,
       stealth: chased || d.player.hp < 60, blink: chased || off > 70 || now.dist > 900,
+      shield: chased || !!d.incoming('player') || !!d.foeUlt?.phase, bless: u.spec.reach > 0 || d.player.hp < d.player.maxHp - u.spec.power * u.spec.count * 0.8,
+      leech: off < 16 && now.dist < d.player.gun.range * 0.9 && (!u.spec.power || d.player.hp < d.player.maxHp * 0.85), over: off < (u.spec.size ? 40 : 16) && now.dist < 1500,
     }[u.spec.kind];
     return (good && u.reaches(now.dist)) || (this.readyFor > 9 && this.rand() > k.craft);
   }
