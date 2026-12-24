@@ -1,3 +1,5 @@
+import type { ClimateId } from './climate';
+
 /** ステージ定義。ここに1件足すと、出撃画面に自動で並ぶ。 */
 export type IslandKind = 'green' | 'stack' | 'ridge';
 
@@ -18,6 +20,10 @@ export interface StageDef {
   time: string;
   desc: string;
   level: 1 | 2 | 3;
+  /** 機体に及ぶ環境の影響 */
+  climate: ClimateId;
+  /** 船が浮かんでいるもの。省くと海 */
+  surface?: 'lava';
   seed: number;
   /** azimuth: 0=北(-Z), 90=東(+X) */
   sun: { azimuth: number; elevation: number; color: number; intensity: number };
@@ -41,6 +47,7 @@ export const STAGES: StageDef[] = [
     time: '06:10',
     desc: '島のあいだを低く縫う慣熟コース。ゲートが広く、最初の一本に向いています。',
     level: 1,
+    climate: 'calm',
     seed: 11,
     sun: { azimuth: 38, elevation: 13, color: 0xffd3a0, intensity: 4.2 },
     sky: { zenith: 0x2a62ae, horizon: 0xbcd3e2, glow: 0xffb878, ambient: 0x9fbbd8, haze: 1.0 },
@@ -73,6 +80,7 @@ export const STAGES: StageDef[] = [
     time: '12:30',
     desc: '雲の峰を縦に抜ける高低差のコース。上昇で速度を失うので、降下で取り返します。',
     level: 2,
+    climate: 'cloud',
     seed: 27,
     sun: { azimuth: 125, elevation: 52, color: 0xfff3df, intensity: 5.0 },
     sky: { zenith: 0x1b57b4, horizon: 0xa9cdea, glow: 0xfff0d4, ambient: 0xa8c8ec, haze: 0.7 },
@@ -100,6 +108,7 @@ export const STAGES: StageDef[] = [
     time: '18:05',
     desc: '高さ300mの岩柱が並ぶ狭い水路。減速とロールで切り返す上級コースです。',
     level: 3,
+    climate: 'glare',
     seed: 43,
     sun: { azimuth: -28, elevation: 6.5, color: 0xff9c57, intensity: 4.4 },
     sky: { zenith: 0x2b3f7e, horizon: 0xe0a88c, glow: 0xff7a3a, ambient: 0x9a93b6, haze: 1.25 },

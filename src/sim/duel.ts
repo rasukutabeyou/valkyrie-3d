@@ -394,9 +394,9 @@ export class Duel {
   /** 弾や光線を撃ち出す向き。照準が敵に近ければ、補助が機首の向きからほんの少し寄せる */
   aimed(out: Vector3) {
     const a = this.player, b = this.enemy, bend = this.aim.kind.bend * a.sight.bend;
-    out.copy(a.craft.fwd);
+    out.copy(a.nose.fwd);
     if (bend && b.alive && !b.hidden) {
-      const dist = leadPoint(a, b, this.aimAt).sub(a.craft.pos).length();
+      const dist = leadPoint(a, b, this.aimAt).sub(a.nose.pos).length();
       const err = this.aimAt.divideScalar(dist || 1).angleTo(out);
       if (err > 1e-4 && err < this.tolerance(dist)) out.lerp(this.aimAt, Math.min(1, bend / err)).normalize();
     }
@@ -491,7 +491,8 @@ export class Duel {
 
   /** 照準が、敵からどれだけずれているか(rad)。弾の先読みも含める */
   private off(x: Foe) {
-    return leadPoint(this.player, x.fighter, this.aimAt).sub(this.player.craft.pos).angleTo(this.player.craft.fwd);
+    const { nose } = this.player;
+    return leadPoint(this.player, x.fighter, this.aimAt).sub(nose.pos).angleTo(nose.fwd);
   }
 
   /** 自機の真後ろに付いて、撃てる向きにいる敵 */
@@ -509,7 +510,7 @@ export class Duel {
 
   private toMark() {
     if (this.player.missile.guide !== 'rear' || this.foes.length < 2) return this.focus;
-    const c = this.player.craft, { range, cone } = this.player.missile;
+    const c = this.player.nose, { range, cone } = this.player.missile;
     let best = this.focus, miss = cone;
     for (const x of this.live) {
       const to = this.v.subVectors(x.fighter.craft.pos, c.pos), k = Math.PI - c.fwd.angleTo(to);
@@ -558,15 +559,15 @@ export class Duel {
     }
     const D = this.drawn, me = this.player;
     // 自分で選んだ直後は、振り向くまでの間に照準を横切った敵へ移らない
-    const over = this.sinceSwap > 1.5 && this.off(now) > SHIFT.far ? from.find((x) => x !== now && this.off(x) < SHIFT.near && x.fighter.craft.pos.distanceTo(me.craft.pos) < me.sight.range * 1.2) : undefined;
+    const over = this.sinceSwap > 1.5 && this.off(now) > SHIFT.far ? from.find((x) => x !== now && this.off(x) < SHIFT.near && x.fighter.craft.pos.distanceTo(me.nose.pos) < me.sight.range * 1.2) : undefined;
     if (!over || D.foe !== over) D.t = 0;
     D.foe = over ?? null;
     if (over && (D.t += dt) > SHIFT.hold) this.aimFor(over, false, out);
   }
   /** 次に狙う敵を選ぶ順番。正面に近く、距離が近いほど先 */
   private rank(x: Foe) {
-    const to = this.v.subVectors(x.fighter.craft.pos, this.player.craft.pos), dist = to.length();
-    return this.player.craft.fwd.angleTo(to) + dist / 2500 - (x.def.heed ?? 0);
+    const { nose } = this.player, to = this.v.subVectors(x.fighter.craft.pos, nose.pos), dist = to.length();
+    return nose.fwd.angleTo(to) + dist / 2500 - (x.def.heed ?? 0);
   }
 
   /** 敵が2機以上のとき、同時に攻めてくる数を絞り、残りは遠巻きに回らせる。ミサイルも、続けざまには撃たせない */
@@ -692,10 +693,10 @@ export class Duel {
 
   /** 捕捉。相手の後ろからは早く、正面からは遅い。機首をぴたりと向けるほど早い */
   private lockOn(a: Fighter, b: Fighter, dt: number, out: DuelEvent[], foe: Foe | null = null) {
-    const to = this.v.subVectors(b.craft.pos, a.craft.pos);
+    const to = this.v.subVectors(b.craft.pos, a.nose.pos);
     const dist = to.length();
     to.divideScalar(dist || 1);
-    const off = a.craft.fwd.angleTo(to), m = a.missile;
+    const off = a.nose.fwd.angleTo(to), m = a.missile;
     const before = a.lock;
     if (foe) {
       // 敵は、撃つ番が来たときだけ狙う。まだ機首が向ききらないうちから捕捉が進む
@@ -715,7 +716,7 @@ export class Duel {
   }
 
   private arm(a: Fighter, b: Fighter, input: ControlInput, dt: number, out: DuelEvent[]) {
-    const c = a.craft, g = a.gun, m = a.missile, mine = a.side === 'player';
+    const { craft, nose: c, gun: g, missile: m } = a, mine = a.side === 'player';
     // 突進の間と、照準が光線に替わっている間は、機銃は止まる(撃っても外れるだけなので)
     if (a.trigger(input.gun && !(mine && (this.ult.flying || a.sight !== g)), dt)) {
       // 補助: 照準が近ければ、弾道をほんの少し寄せる
@@ -752,8 +753,8 @@ export class Duel {
         for (let i = 0; i < 5; i++) {
           this.flares.push({
             side: a.side,
-            pos: c.pos.clone().addScaledVector(c.fwd, -7),
-            vel: c.vel.clone().multiplyScalar(0.55).addScaledVector(c.right, (i - 2) * 16 + (this.rand() - 0.5) * 8).addScaledVector(c.up, -14 - this.rand() * 12),
+            pos: craft.pos.clone().addScaledVector(craft.fwd, -7),
+            vel: craft.vel.clone().multiplyScalar(0.55).addScaledVector(craft.right, (i - 2) * 16 + (this.rand() - 0.5) * 8).addScaledVector(craft.up, -14 - this.rand() * 12),
             life: 2 + this.rand() * 0.6,
             taken: false,
           });
@@ -780,8 +781,8 @@ export class Duel {
   /** 防空砲: 撃っている間、前から来るミサイルを落とす。母艦へ向かう対艦ミサイルにも効く */
   private flak(me: Fighter, dt: number, out: DuelEvent[]) {
     const reached = (p: Vector3) => {
-      const to = this.w.subVectors(p, me.craft.pos);
-      return to.length() < FLAK.range && to.angleTo(me.craft.fwd) < FLAK.cone;
+      const to = this.w.subVectors(p, me.nose.pos);
+      return to.length() < FLAK.range && to.angleTo(me.nose.fwd) < FLAK.cone;
     };
     for (const m of this.missiles) {
       if (m.side !== 'enemy' || m.gone) continue;
@@ -939,8 +940,8 @@ export class Duel {
       const spin = this.w;
       if (reined) {
         // 手綱: 機首の先の線に乗り、その上を飛んでいく。敵のそばまで来たら、自分で食いつく
-        const along = Math.max(0, this.aimAt.subVectors(m.pos, me.craft.pos).dot(me.craft.fwd)) + 240;
-        this.aimAt.copy(me.craft.pos).addScaledVector(me.craft.fwd, along).sub(m.pos).normalize();
+        const { nose } = me, along = Math.max(0, this.aimAt.subVectors(m.pos, nose.pos).dot(nose.fwd)) + 240;
+        this.aimAt.copy(nose.pos).addScaledVector(nose.fwd, along).sub(m.pos).normalize();
         spin.crossVectors(m.dir, this.aimAt).multiplyScalar(6);
       } else {
         // 比例航法: 目標の見える方向が変わる速さに比例して曲がる。舵は遅れて効く

@@ -53,9 +53,9 @@ export const neutralInput = (): ControlInput => ({ pitch: 0, roll: 0, boost: fal
 
 const GRAVITY = 20; // 速度と高度の交換が体感できるよう、実際より強め
 const BARREL_TIME = 0.62;
-/** 瞬発ブースター: 上乗せが続く時間と、次に効くまで AB を休ませる時間(秒) */
 /** 海や地面への引き起こし。clear: 残しておく高さ(m)  effort: 使う旋回性能の割合  lag: 舵が効くまでの遅れ(秒)  gain: 効きの強さ(1/s) */
 const PULL = { clear: 16, effort: 0.7, lag: 0.3, gain: 10 };
+/** 瞬発ブースター: 上乗せが続く時間と、次に効くまで AB を休ませる時間(秒) */
 const DASH = { time: 0.7, rest: 1.2 };
 /** アシスト操縦で全力旋回したときの傾き(rad) */
 export const MAX_BANK = 1.3;

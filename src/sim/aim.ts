@@ -66,7 +66,7 @@ export class AimAssist {
 
   /** at を渡すと、機首ではなくマウスで指した向きを、敵へ寄せる */
   update(me: Fighter, foe: Fighter, input: ControlInput, dt: number, at: Pointer | null = null): AimHelp | null {
-    const k = this.kind, c = me.craft, o = this.help, range = me.sight.range;
+    const k = this.kind, c = me.nose, o = this.help, range = me.sight.range;
     if (!foe.alive) return this.release();
     leadPoint(me, foe, this.dir).sub(c.pos);
     const dist = this.dir.length();

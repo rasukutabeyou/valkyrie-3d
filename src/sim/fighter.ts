@@ -40,6 +40,8 @@ export class Fighter {
   gunCd = 0;
   /** いま狙いを合わせているもの。ふだんは機銃、閃光砲を使う間は光線 */
   sight: Sight;
+  /** 照準と武器が向いている先。ふだんは機体そのもので、砲手の席に着いている間だけ、別の向きと場所になる */
+  nose: Aircraft;
 
   // --- 状態異常と、ULT による強化 ---
   /** 舵の鈍り 0..0.35(撹乱弾) */
@@ -61,6 +63,8 @@ export class Fighter {
   readonly might = { gun: 1, missile: 1 };
   /** 時間の進み方。1 がふつう */
   pace = 1;
+  /** 空域の環境(寒さや熱)の影響を受けない */
+  sheltered = false;
 
   /** 装甲に覆われていて、撃ってもはじかれる(敵艦の艦橋) */
   sealed = false;
@@ -76,11 +80,12 @@ export class Fighter {
   readonly accel = new Vector3();
   private readonly lastVel = new Vector3();
 
-  constructor(readonly side: Side, readonly craft: Aircraft, readonly gun: GunSpec, readonly missile: MissileSpec, readonly kit: CombatSpec, readonly body: BodyId = 'std', readonly hull: Hull = HULLS[body]) {
+  constructor(readonly side: Side, readonly craft: Aircraft, public gun: GunSpec, public missile: MissileSpec, readonly kit: CombatSpec, readonly body: BodyId = 'std', readonly hull: Hull = HULLS[body]) {
     this.hp = this.maxHp = kit.hp;
     this.missiles = this.maxMissiles = missile.count > 0 ? Math.max(1, missile.count + kit.missiles) : 0;
     this.flares = kit.flares;
     this.sight = gun;
+    this.nose = craft;
     this.sync();
   }
 
@@ -139,14 +144,14 @@ export class Fighter {
  * 自機の照準では、相手が曲がっているぶんも読む(読まないと、丸に合わせても旋回する敵には当たらない)
  */
 export function leadPoint(from: Fighter, target: Fighter, out: Vector3) {
-  const speed = from.sight.speed, bend = from.side === 'player' ? 0.5 : 0, k = target.pace / from.pace;
-  rel.subVectors(target.craft.pos, from.craft.pos);
+  const speed = from.sight.speed, bend = from.side === 'player' ? 0.5 : 0, k = target.pace / from.pace, { nose } = from;
+  rel.subVectors(target.craft.pos, nose.pos);
   let t = rel.length() / speed;
   for (let i = 0; i < 2; i++) {
-    out.copy(rel).addScaledVector(target.craft.vel, t * k).addScaledVector(target.accel, bend * t * t * k * k).addScaledVector(from.craft.vel, -t);
+    out.copy(rel).addScaledVector(target.craft.vel, t * k).addScaledVector(target.accel, bend * t * t * k * k).addScaledVector(nose.vel, -t);
     t = out.length() / speed;
   }
-  return out.add(from.craft.pos);
+  return out.add(nose.pos);
 }
 
 /**
@@ -162,7 +167,7 @@ export function reachTime(accel: number, dist: number, speed: number, top: numbe
 
 /** いまミサイルを撃った場合に、届くまでの見込み時間(秒) */
 export function flightTime(from: Fighter, target: Fighter) {
-  rel.subVectors(target.craft.pos, from.craft.pos);
+  rel.subVectors(target.craft.pos, from.nose.pos);
   const dist = rel.length() || 1, m = from.missile, k = target.pace / from.pace;
-  return reachTime(m.accel, dist, m.guide === 'rear' ? 300 : from.craft.speed + LAUNCH_KICK, m.top, 1, (target.craft.vel.dot(rel) / dist) * k);
+  return reachTime(m.accel, dist, m.guide === 'rear' ? 300 : from.nose.speed + LAUNCH_KICK, m.top, 1, (target.craft.vel.dot(rel) / dist) * k);
 }

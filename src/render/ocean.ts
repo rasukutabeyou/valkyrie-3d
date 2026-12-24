@@ -44,6 +44,7 @@ export class Ocean {
     uDeep: { value: new Color() },
     uShallow: { value: new Color() },
     uChop: { value: 1 },
+    /** 母艦の大きさの倍率。いなければ 0 */
     uShip: { value: 1 },
   };
 
@@ -80,7 +81,7 @@ export class Ocean {
         // 反射した視線が空母の箱に当たるか
         float shipHit(vec3 o, vec3 d) {
           vec3 inv = 1.0 / (d + 1e-5);
-          vec3 a = (vec3(-31.0, -1.0, -150.0) - o) * inv, b = (vec3(33.0, 21.0, 158.0) - o) * inv;
+          vec3 a = (vec3(-31.0, -1.0, -150.0) * uShip - o) * inv, b = (vec3(33.0, 21.0, 158.0) * uShip - o) * inv;
           vec3 lo = min(a, b), hi = max(a, b);
           float n = max(max(lo.x, lo.y), lo.z), f = min(min(hi.x, hi.y), hi.z);
           return step(max(n, 0.0), f);
@@ -113,7 +114,7 @@ export class Ocean {
           R = normalize(R);
           vec3 refl = skyColor(R);
           refl *= mix(0.86, 1.0, shade);
-          if (uShip > 0.5 && dot(vP.xz, vP.xz) < 3.6e5) refl = mix(refl, uHorizon * 0.16, shipHit(vP, R) * 0.9);
+          if (uShip > 0.5 && dot(vP.xz, vP.xz) < 3.6e5 * uShip * uShip) refl = mix(refl, uHorizon * 0.16, shipHit(vP, R) * 0.9);
 
           // 太陽のきらめき(傾きの分布から求める)
           vec3 H = normalize(V + uSunDir);
@@ -152,10 +153,10 @@ export class Ocean {
 
           // --- 空母の航跡 ---
           if (uShip > 0.5) {
-            vec2 q = vXZ;
             vec2 flow = vec2(0.0, -uTime * 13.0);
-            float w1 = texture2D(uNoise, (q + flow) / vec2(38.0, 74.0)).g;
-            float w2 = texture2D(uNoise, (q + flow) / 13.0).g;
+            float w1 = texture2D(uNoise, (vXZ + flow) / vec2(38.0, 74.0)).g;
+            float w2 = texture2D(uNoise, (vXZ + flow) / 13.0).g;
+            vec2 q = vXZ / uShip;
             float aft = q.y - 152.0;
             float width = 21.0 + max(aft, 0.0) * 0.035;
             float wake = smoothstep(width, width * 0.55, abs(q.x)) * smoothstep(-6.0, 10.0, aft) * exp(-max(aft, 0.0) / 620.0);
@@ -179,6 +180,11 @@ export class Ocean {
     });
     this.mesh = new Mesh(polarGrid(Math.round(230 * detail), Math.round(288 * detail)), mat);
     this.mesh.frustumCulled = false;
+  }
+
+  /** 母艦の大きさの倍率。航跡と、水面への映り込みを合わせる。0 なら描かない */
+  setShip(k: number) {
+    this.u.uShip.value = k;
   }
 
   setStage(s: StageDef, terrain: Terrain) {

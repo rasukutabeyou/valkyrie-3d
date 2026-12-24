@@ -296,7 +296,7 @@ const POWERS: Record<UltKind, Power> = {
     step(u, d, dt, out) {
       const me = d.player, m = u.beam!;
       d.aimed(m.dir);
-      m.from.copy(me.craft.pos).addScaledVector(me.craft.fwd, 9);
+      m.from.copy(me.nose.pos).addScaledVector(me.nose.fwd, 9);
       // 島に当たったところで止まる。細かく調べると重いので、ときどき測り直す
       const beat = (u.tick -= dt) <= 0;
       if (beat) {
@@ -517,7 +517,7 @@ const POWERS: Record<UltKind, Power> = {
   // 全弾斉射: 外へ開くように撃ち、弧を描いて集まる
   barrage: {
     step(u, d, _dt, out) {
-      const c = d.player.craft, n = u.spec.count;
+      const c = d.player.nose, n = u.spec.count;
       // 届く敵が何機もいれば、狙っている敵から順に振り分ける
       const prey = d.foes.length > 1 ? d.live.filter((x) => x !== d.focus && !x.fighter.hidden && !x.fighter.sealed && x.fighter.craft.pos.distanceTo(c.pos) < u.spec.reach) : [];
       while (u.uses > 0 && u.t >= ((n - u.uses) / n) * u.spec.time) {
