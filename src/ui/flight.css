@@ -36,6 +36,8 @@
 .touch { --s: 1; --alpha: 1; --line: #e6fff0; --glass: rgba(10, 18, 24, .56); position: absolute; inset: 0; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; color: var(--line); }
 /* 墜ちたあとは、操作できるものを残さない */
 .flight.over .touch { visibility: hidden; }
+/* 母艦戦では、次の機体を選ぶ間や発艦の間も、一時停止できるようにしておく */
+.flight.war.over .touch .top { visibility: visible; }
 /* 白い雲の上でも線と文字が沈まないよう、うすい影を付ける */
 .key .icon, .key b, .key strong { filter: drop-shadow(0 0 1.6px rgba(8, 16, 22, .6)); }
 .key.on .face > *, .key[data-state="hot"] .face > * { filter: none; }
@@ -115,6 +117,9 @@
 .touch .top button { width: 44px; height: 44px; display: grid; place-content: center; border-radius: 50%; background: var(--glass); box-shadow: inset 0 0 0 1.4px rgba(230, 255, 240, .55); touch-action: none; }
 .touch .top button:active { background: var(--line); color: var(--ink); }
 .touch .top .icon { width: 23px; height: 23px; }
+.touch .top .swap { font-size: 14px; font-weight: 700; color: var(--line); }
+.touch .top .swap.hot { background: #ffd21f; color: var(--ink); box-shadow: none; }
+.touch .top [hidden] { display: none; }
 @media (prefers-reduced-motion: reduce) { .key.ult[data-state="hot"]::after { animation: none; } }
 
 @media (max-width: 760px) {
@@ -123,6 +128,8 @@
 /* 縦向き: 照準と自機を隠さないよう、右上の空いた所にお知らせを出す */
 @media (orientation: portrait) {
   .touching .flight-msg { left: auto; right: 12px; top: 62px; bottom: auto; transform: none; max-width: min(100vw - 112px, 420px); padding: 7px 14px; }
+  /* 母艦戦は、左上に母艦の耐久の行が増える */
+  .touching.war .flight-msg { top: 74px; }
 }
 /* 横向きのスマホ: 操縦桿とボタンの間に、お知らせを出す */
 @media (max-height: 480px) and (orientation: landscape) {

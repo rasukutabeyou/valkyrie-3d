@@ -157,6 +157,31 @@ export class GameAudio implements Synth {
   kill(boss: boolean) { (boss ? [523, 784, 1047, 1568] : [784, 1175]).forEach((f, i) => this.tone(f, i * 0.08, 0.4, 0.13, 'triangle')); }
   bossIn() { [98, 98, 131].forEach((f, i) => this.tone(f, i * 0.32, i === 2 ? 0.9 : 0.26, 0.3, 'sawtooth')); }
   omen(secs: number) { this.tone(220, 0, secs, 0.12, 'sawtooth', 880); [0, 0.16, 0.32].forEach((t) => this.tone(1320, t, 0.09, 0.12, 'square')); }
+  /** 母艦戦: 敵の接近の知らせ / 対艦ミサイルが放たれた / 母艦への命中 / 装甲にはじかれた */
+  alert() { [0, 0.2].forEach((t) => this.tone(560, t, 0.15, 0.15, 'square', 760)); }
+  torpedoAway() { [0, 0.24, 0.48].forEach((t) => this.tone(1020, t, 0.2, 0.1, 'sawtooth', 560)); }
+  shipHit(dist: number) {
+    const v = 1 / (1 + dist / 1500);
+    this.burst('lowpass', 900, 45, 2.4, 1.1 * v, 0.012);
+    this.tone(52, 0, 1.1, 0.9 * v, 'sine', 26);
+    this.tone(196, 0.03, 0.9, 0.16 * v, 'triangle', 170);
+  }
+  clank() {
+    const now = this.ctx?.currentTime ?? 0;
+    if (now - this.lastClank < 0.07) return;
+    this.lastClank = now;
+    this.tone(1900 + Math.random() * 500, 0, 0.09, 0.07, 'triangle', 1500);
+    this.tone(2900, 0, 0.05, 0.04, 'square', 2500);
+  }
+  private lastClank = -1;
+  /** 敵艦の対空砲。近いものだけ聞こえる */
+  flak(dist: number) {
+    const now = this.ctx?.currentTime ?? 0, v = 1 / (1 + dist / 320);
+    if (now - this.lastFlak < 0.06 || v < 0.13) return;
+    this.lastFlak = now;
+    this.burst('lowpass', 620 + Math.random() * 160, 110, 0.16, 0.5 * v, 0.004);
+  }
+  private lastFlak = -1;
   complete() { [523, 659, 784, 1047].forEach((f, i) => this.tone(f, i * 0.12, 0.6, 0.15, 'triangle')); }
   catapult() { this.burst('lowpass', 900, 90, 2.2, 0.9, 0.03); this.tone(62, 0, 0.5, 0.7, 'sine', 34); }
   release() { this.tone(80, 0, 0.35, 0.6, 'sine', 40); this.burst('highpass', 1800, 600, 0.5, 0.2); }

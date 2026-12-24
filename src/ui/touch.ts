@@ -23,7 +23,10 @@ export function touchControls(input: Input, ult: UltName | null) {
     b.addEventListener('pointerdown', () => input.press(a));
     return b;
   };
-  el.append(h('div', { class: 'top' }, tool('view', '視点を切り替える', 'view'), tool('menu', '一時停止', 'pause')));
+  // 母艦戦で、母艦の近くにいるときだけ出す
+  const swap = h('button', { class: 'swap', text: '交代', attrs: { 'aria-label': '母艦へ戻って乗り換える', hidden: '' } });
+  swap.addEventListener('pointerdown', () => input.press('return'));
+  el.append(h('div', { class: 'top' }, swap, tool('view', '視点を切り替える', 'view'), tool('menu', '一時停止', 'pause')));
 
   /** いまの空中戦。滑らせてミサイルに乗ったとき、撃てるかを見る */
   let duel: Duel | null = null;
@@ -139,6 +142,8 @@ export function touchControls(input: Input, ult: UltName | null) {
       key.refill.state(s.supplies.booster ? '' : 'off');
       return;
     }
+    swap.toggleAttribute('hidden', !s.canReturn);
+    swap.classList.toggle('hot', duel.player.hp < duel.player.maxHp * 0.45);
     const me = duel.player, u = ultView(duel), blocked = me.sight !== me.gun || duel.ult.flying, shot = duel.incoming('player');
     key.gun.level(round(me.glow));
     key.gun.tint(me.overheated ? WARN : me.gun.temper ? (me.glow > 0.6 ? MARK : LINE) : me.heat > 0.75 ? WARN : me.heat > 0.4 ? HEAT : LINE);

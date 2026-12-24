@@ -729,8 +729,27 @@ export class World {
     this.cone.fire();
   }
 
+  /** 機体の外から見る。操縦席の視点だったら、機体の絵と、カメラの手前の限界を戻す */
+  private outside() {
+    this.jet.setCockpitView(false);
+    this.rush = 0;
+    if (this.camera.near === 1) return;
+    this.camera.near = 1;
+    this.camera.updateProjectionMatrix();
+  }
+
+  /** 船を、少し離れた所からゆっくり回って見る(母艦戦の乗り換えと決着)。t: 見始めてからの秒数  low: 画面の下に板が出ている */
+  watchShip(at: Vector3, t: number, low: boolean) {
+    this.outside();
+    const tall = smoothstep(1.2, 0.5, this.camera.aspect), far = 430 + tall * 240, a = 0.95 + t * 0.03;
+    this.v.set(at.x + Math.sin(a) * far, 0, at.z + Math.cos(a) * far);
+    this.v.y = Math.max(115 + tall * 50, (this.terrain?.heightAt(this.v.x, this.v.z) ?? 0) + 30);
+    this.aim(this.v, this.look.set(at.x, low ? -far * 0.16 : 24, at.z), this.v2.set(0, 1, 0), this.baseFov, 0);
+  }
+
   /** 墜落地点から距離を取り、少し上から見下ろす */
   watchCrash(s: FlightSession, dt: number) {
+    this.outside();
     const c = s.craft;
     const flat = this.v2.set(c.fwd.x, 0, c.fwd.z).normalize();
     this.v.copy(c.pos).addScaledVector(flat, -105);
