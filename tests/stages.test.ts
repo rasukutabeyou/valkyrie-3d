@@ -1,6 +1,10 @@
-import { describe, expect, it } from 'vitest';
+import { InstancedMesh, Vector3, type Mesh } from 'three';
+import { afterEach, describe, expect, it } from 'vitest';
 import { CLIMATES } from '../src/data/climate';
 import { stageById, STAGES } from '../src/data/stages';
+import { setAtmosphere } from '../src/render/atmosphere';
+import { splash, surf } from '../src/render/fx/splash';
+import { Islands } from '../src/render/islands';
 import { stageFor } from '../src/sim/battle';
 import { columnAt, Terrain } from '../src/sim/terrain';
 
@@ -80,5 +84,74 @@ describe('灼熱の溶岩湖', () => {
     }
     expect(tops.size).toBeGreaterThan(8);
     expect(Math.max(...tops)).toBeGreaterThan(300);
+  });
+});
+
+describe('出撃画面の札', () => {
+  it('名前は「の」で2行に分かれ、環境の説明は2行に収まる', () => {
+    for (const { name } of STAGES) {
+      const cut = name.indexOf('の') + 1;
+      expect([cut > 0, cut <= 3, name.length - cut <= 3], name).toEqual([true, true, true]);
+    }
+    for (const c of Object.values(CLIMATES)) {
+      expect(c.desc.length, c.name).toBeLessThanOrEqual(42);
+      // 影響のある環境には、注意と有利の両方がある
+      expect(!!c.bad, c.name).toBe(c.id !== 'calm');
+      expect(!!c.good, c.name).toBe(c.id !== 'calm');
+    }
+  });
+  it('差し色の上で、白い文字が読める', () => {
+    for (const { id, tint } of STAGES) {
+      const [r, g, b] = [16, 8, 0].map((k) => ((tint >> k) & 255) / 255).map((v) => (v < 0.04 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+      expect(1.05 / (0.2126 * r + 0.7152 * g + 0.0722 * b + 0.05), id).toBeGreaterThan(4.5);
+    }
+  });
+});
+
+describe('島の絵', () => {
+  const build = (id: string, detail: number) => {
+    const s = stageById(id), t = new Terrain(s.islands, s.seed), islands = new Islands();
+    setAtmosphere(s);
+    islands.setStage(s, t, detail);
+    return { t, meshes: islands.group.children as Mesh[] };
+  };
+  const triangles = (list: Mesh[]) => list.reduce((a, m) => a + ((m.geometry.index?.count ?? m.geometry.attributes.position.count) / 3) * (m instanceof InstancedMesh ? m.count : 1), 0);
+  it.each([0.6, 1])('描く三角形は、石柱群の1.2倍を超えない(細かさ %s)', (detail) => {
+    const most = triangles(build('stacks', detail).meshes) * 1.2;
+    for (const id of ['glacier', 'caldera']) expect(triangles(build(id, detail).meshes), id).toBeLessThan(most);
+  });
+  it.each(['glacier', 'caldera'])('%s: 絵の面と、ぶつかる高さがそろっている', (id) => {
+    const { t, meshes } = build(id, 0.6), a = new Vector3(), b = new Vector3(), c = new Vector3();
+    let high = 0, off = 0, n = 0;
+    for (const { geometry: g } of meshes) {
+      const p = g.attributes.position, at = (i: number, v: Vector3) => v.fromBufferAttribute(p, g.index ? g.index.getX(i) : i);
+      for (let i = 0; i < (g.index?.count ?? p.count); i += 21) {
+        const k = i - (i % 3), up = at(k + 1, b).sub(at(k, a)).cross(at(k + 2, c).sub(a)).normalize().y, mid = at(k, a).add(at(k + 1, b)).add(at(k + 2, c)).divideScalar(3), y = t.land(mid.x, mid.z);
+        // まっすぐ立った柱の側面は、足もとと上の面の、どちらの高さとも比べられない
+        if (y < 5 || mid.y < 5 || Math.abs(up) < 0.05) continue;
+        n++;
+        // 絵のほうが低いと、何もない所でぶつかって見える
+        if (y - mid.y > 25) off++;
+        high = Math.max(high, y);
+      }
+    }
+    expect(n).toBeGreaterThan(1500);
+    expect(high).toBeGreaterThan(200);
+    expect(off / n).toBeLessThan(0.04);
+  });
+});
+
+describe('しぶき', () => {
+  afterEach(() => { surf.lava = false; });
+  const puff = () => splash({ pos: new Vector3(), size: 6, grow: 10, life: 1, alpha: 0.6 });
+  it('海では白く、溶岩では火の粉と黒い煙になる', () => {
+    expect(puff().color.getHex()).toBe(0xffffff);
+    expect(puff().glow ?? 0).toBe(0);
+    surf.lava = true;
+    const list = Array.from({ length: 20 }, puff), fire = list.filter((p) => p.glow), smoke = list.filter((p) => !p.glow);
+    expect(fire).toHaveLength(12);
+    expect(smoke).toHaveLength(8);
+    for (const p of fire) expect(p.color.r).toBeGreaterThan(p.color.b * 4);
+    for (const p of smoke) expect(p.color.r).toBeLessThan(0.2);
   });
 });

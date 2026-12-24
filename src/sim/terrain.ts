@@ -133,7 +133,7 @@ export class Terrain {
     for (const k of ice.cuts) e = Math.min(e, k.r - lx * k.x - lz * k.z);
     e += (noise2(px * 2.1, pz * 2.1, seed) * 0.07 + noise2(px * 6.7, pz * 6.7, seed + 1) * 0.02) * r;
     // 縦に割れ落ちた、壁のでこぼこ
-    e += noise2((px * r) / 58, (pz * r) / 58, seed + 2) * 8;
+    e += noise2((px * r) / 58, (pz * r) / 58, seed + 2) * 5.5;
     // 真ん中を通り抜けられる割れ目。左右の壁は、かみ合う形に曲がる
     if (d.cleft) e = Math.min(e, Math.abs(lx - cleftAt(d, ice.phase, lz)) - d.cleft / 2);
     return e;
@@ -209,7 +209,7 @@ export class Terrain {
   /** 火口のまわりを囲む山なみの、一区切り。隣の区切りと、切れ目なくつながる */
   private rim(d: IslandDef, x: number, z: number) {
     const R = d.rz!, sin = Math.sin(d.rot!), cos = Math.cos(d.rot!), px = x - d.x + sin * R, pz = z - d.z - cos * R, r = Math.hypot(px, pz), sx = px / r, sz = pz / r;
-    if (sx * sin - sz * cos < Math.cos(d.rx / R)) return SEABED;
+    if (sx * sin - sz * cos < Math.cos(d.rx / R) || r < R - RIM.in - RIM.sway || r > R + RIM.out + RIM.sway) return SEABED;
     const seed = this.seed * 101 + 3, w = r - R - noise2(sx * 2.6, sz * 2.6, seed) * RIM.sway * 0.75 - noise2(sx * 8.3, sz * 8.3, seed + 1) * RIM.sway * 0.25;
     const t = 1 + (w < 0 ? w / RIM.in : -w / RIM.out);
     if (t <= 0) return Math.max(SEABED, t * 300);

@@ -167,6 +167,7 @@ export class Ocean {
           foam += smoothstep(0.66, 0.8, cap * 0.55 + n2 * 0.35 + crest * 0.24 * uChop) * 0.75 * uChop * (1.0 - smoothstep(900.0, 4500.0, dist));
 
           // --- 空母の航跡 ---
+          float churn = 0.0;
           if (uShip > 0.5) {
             vec2 flow = vec2(0.0, -uTime * 13.0);
             float w1 = texture2D(uNoise, (vXZ + flow) / vec2(38.0, 74.0)).g;
@@ -183,7 +184,8 @@ export class Ocean {
             float kelvin = step(0.0, bow) * smoothstep(5.0 + bow * 0.03, 0.0, arm) * exp(-bow / 330.0);
             float wf = max(max(wake * 1.25, skirt), kelvin * 0.8);
             body = mix(body, uShallow * light * 0.5, clamp(wake * 1.3, 0.0, 0.75));
-            foam += wf * smoothstep(0.26, 0.62, w1 * 0.55 + w2 * 0.45 + wf * 0.16);
+            churn = wf * smoothstep(0.26, 0.62, w1 * 0.55 + w2 * 0.45 + wf * 0.16);
+            foam += churn;
           }
           foam = clamp(foam, 0.0, 1.0);
 
@@ -191,7 +193,7 @@ export class Ocean {
             vec4 floe = floes(vXZ, V, dist, depth);
             // 板の縁の、水に沈んだところが、青緑に透ける
             body = mix(body, uShallow * light * 0.36, floe.w * (1.0 - farK * 0.7));
-            foam *= 0.35;
+            foam = max(foam * 0.35, min(churn, 1.0));
           #endif
           vec3 col = mix(body, refl, F) + sun;
           vec3 foamCol = (uHorizon * 0.42 + uSunColor * 0.2 * (0.35 + ndl) * shade);
@@ -292,7 +294,7 @@ uniform float uIce;
 
 /** 板があるところ。x: 大きな板 y: 小さなかけら(0 より大きければ氷の上) z: 板ごとの乱数 w: ざらつき */
 vec4 floeField(vec2 p, vec2 open) {
-  vec4 a = texture2D(uPlates, p / 1350.0), b = texture2D(uPlates, p.yx / 310.0 + 0.37);
+  vec4 a = texture2D(uPlates, p / 1600.0), b = texture2D(uPlates, p.yx / 390.0 + 0.37);
   return vec4(a.r - open.x * (0.7 + 0.6 * a.g), b.r - open.y * (0.55 + 0.9 * b.g), a.g, b.a);
 }
 /** x: 上の面 y: 側面 z: 明るさのむら w: 縁の、水に沈んだ棚 */
@@ -309,8 +311,10 @@ vec4 floes(vec2 p, vec3 V, float dist, float depth) {
   vec4 low = floeField(p, open);
   vec2 lean = V.xz / max(V.y, 0.06);
   vec4 top = floeField(p + lean * 1.3, open);
-  float aa = 0.012 + dist * 6e-6, lie = smoothstep(-1.0, 3.0, depth);
-  float big = smoothstep(0.0, aa, top.x), bit = smoothstep(0.0, aa * 2.4, top.y) * 0.92;
+  float aa = 0.012 + dist * 1.5e-5, lie = smoothstep(-1.0, 3.0, depth);
+  float big = smoothstep(-aa * 0.5, aa, top.x), bit = smoothstep(-aa, aa * 2.4, top.y) * 0.92;
+  // 遠くの細かいかけらは、見分けられずにちらつくので、平均の濃さにする
+  bit = mix(bit, 0.5 * smoothstep(0.75, 0.15, open.y), smoothstep(700.0, 2400.0, dist));
   float side = max(smoothstep(0.0, aa, low.x), smoothstep(0.0, aa * 2.4, low.y) * 0.8);
   float up = max(big, bit);
   return vec4(up, side * (1.0 - up), mix(top.w, 0.35 + 0.9 * top.z, big * 0.6) + 0.25 * smoothstep(0.14, 0.0, top.x) * big, max(smoothstep(-0.07, 0.0, low.x), 0.5 * smoothstep(-0.12, 0.0, low.y))) * lie;

@@ -81,11 +81,12 @@ export class SortieScreen implements Screen {
     curtain.classList.add('on');
     setTimeout(() => {
       this.prepare();
-      // 初めて見る空域の材質を、暗いうちに組み立てておく
-      this.app.world.rehearse();
       this.app.renderer.toneMappingExposure = s.exposure;
-      curtain.classList.remove('on');
-      this.loading = false;
+      // 初めて見る空域は、材質の組み立てで1コマ目が止まる。それが終わってから、明るくする
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        curtain.classList.remove('on');
+        this.loading = false;
+      }));
     }, 270);
   }
 
@@ -93,9 +94,9 @@ export class SortieScreen implements Screen {
     const { lastMission } = save.data, course = lastMission === 'course', fleet = lastMission === 'fleet';
     this.list.replaceChildren(...STAGES.map((s) => {
       // 名前は「暁の / 群島」のように、2行にそろえる
-      const [first, rest] = s.name.split(/(?<=の)/);
+      const cut = s.name.indexOf('の') + 1;
       return h('button', { onclick: () => this.pick(s), attrs: { 'aria-pressed': String(s === this.stage) } },
-        stageArt(s), h('span', { class: 'num', text: s.time }), h('b', {}, first, h('br'), rest), course ? h('em', { text: LEVEL[s.level] }) : null);
+        stageArt(s), h('span', { class: 'num', text: s.time }), h('b', {}, s.name.slice(0, cut), h('br'), s.name.slice(cut)), course ? h('em', { text: LEVEL[s.level] }) : null);
     }));
     this.paintClimate();
     this.detail.className = course ? 'stage-detail' : '';

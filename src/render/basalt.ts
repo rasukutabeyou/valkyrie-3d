@@ -66,7 +66,7 @@ export function slagGeometry(t: Terrain, index: number, detail: number) {
 export function coneGeometry(t: Terrain, index: number, detail: number) {
   const d = t.islands[index], nu = Math.round(150 * detail), nv = Math.round(44 * detail);
   const g = sheet(nu, nv, (i, j) => {
-    const a = (i / nu) * Math.PI * 2, r = d.rx * Terrain.extent({ ...d, rx: 1 }) * (j / nv) ** 1.5;
+    const a = (i / nu) * Math.PI * 2, r = Terrain.extent(d) * (j / nv) ** 1.5;
     return [d.x + Math.cos(a) * r, d.z + Math.sin(a) * r];
   }, (x, z) => t.land(x, z), PEAK);
   const p = g.attributes.position, rock = g.attributes.aRock;
@@ -130,12 +130,12 @@ export const rockMaterial = () =>
         rockTex = vec3(cliffTex(p, vec2(19.0, 33.0), wn).g, texture2D(uNoise, p.xz / 24.0).a, texture2D(uNoise, p.xz / 190.0).r);
         // 柱の側面: 柱の境目と、その中の細い縦の割れ目。ところどころ、横に折れた跡
         float u = abs(vRock.x), joint = smoothstep(6.4, 7.5, u) + 0.45 * smoothstep(0.55, 0.1, abs(u - 2.5 - (vRock.y - 0.5) * 1.6));
-        float snapped = smoothstep(0.46, 0.5, fract(p.y / 26.0 + vRock.y * 7.0 + floor(u / 2.6) * 0.37)) * smoothstep(0.54, 0.5, fract(p.y / 26.0 + vRock.y * 7.0 + floor(u / 2.6) * 0.37));
+        float snapped = smoothstep(0.014, 0.002, abs(fract(p.y / 83.0 + vRock.y * 7.0 + floor(vRock.x / 2.6) * 0.37) - 0.5));
         float rough = side * smoothstep(0.42, 0.2, rockTex.x) * (1.0 - pillar);
         rockGap = clamp(pillar * side * (joint + snapped * 0.5) + rough, 0.0, 1.0);
-        // 低い岩: まだ熱い割れ目が、網の目に走る
+        // 低い岩: まだ熱い割れ目が、網の目に走る。遠くでは細かくちらつくので消す
         float slag = step(0.5, vRock.z) * step(vRock.z, 1.5);
-        rockGap = max(rockGap, slag * smoothstep(0.035, 0.006, abs(texture2D(uNoise, p.xz / 420.0 + 0.13).a - 0.5)));
+        rockGap = max(rockGap, slag * smoothstep(0.035, 0.006, abs(texture2D(uNoise, p.xz / 420.0 + 0.13).a - 0.5)) * (1.0 - smoothstep(1000.0, 3600.0, distance(p, cameraPosition))));
         vec3 c = mix(vec3(0.050, 0.050, 0.055), vec3(0.098, 0.096, 0.101), rockTex.x * 0.6 + rockTex.y * 0.4) * (0.72 + 0.5 * vRock.y * pillar + 0.3 * (1.0 - pillar));
         // 上の面には、灰が積もる
         c = mix(c, vec3(0.125, 0.112, 0.108) * (0.7 + 0.6 * rockTex.y), (1.0 - side) * smoothstep(30.0, 120.0, p.y) * 0.7);
