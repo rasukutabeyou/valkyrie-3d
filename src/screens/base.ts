@@ -35,9 +35,11 @@ export abstract class HangarBacked implements Screen {
 
   /** 機体を見せる枠を伝える。板のほかに、機体の下へ重ねた説明の欄と、右端の切り欠き(横向きのスマホ)も除く */
   update(_dt: number) {
-    const { el } = this, { hangar } = this.app;
-    const p = el.querySelector('.panel')!.getBoundingClientRect(), d = el.querySelector('.detail')?.getBoundingClientRect();
-    if (p.width > innerWidth * 0.8) hangar.setRoom(0, 0, innerWidth, p.top);
-    else hangar.setRoom(p.right, 0, innerWidth - p.right - parseFloat(getComputedStyle(el).paddingRight), d && d.left >= p.right - 1 ? d.top : innerHeight);
+    const { el } = this, box = (q: string) => el.querySelector(q)?.getBoundingClientRect();
+    const p = box('.panel')!, d = box('.detail'), tabs = box('.plane-tabs')!, under = p.width > innerWidth * 0.8;
+    const bottom = under ? p.top : d && d.left >= p.right - 1 ? d.top : innerHeight;
+    // 機体を選ぶ札は、枠が低いときだけ機体に重なるので、そのときは札の右から先を使う
+    const left = tabs.bottom > bottom / 2 ? tabs.right : under ? 0 : p.right;
+    this.app.hangar.setRoom(left, 0, innerWidth - left - (under ? 0 : parseFloat(getComputedStyle(el).paddingRight)), bottom);
   }
 }

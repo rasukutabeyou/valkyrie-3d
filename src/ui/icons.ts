@@ -1,3 +1,4 @@
+import type { BodyId } from '../data/parts';
 import type { UltKind } from '../sim/arms';
 
 const p = (d: string) => `<path d="${d}"/>`;
@@ -49,3 +50,57 @@ export function svg(body: string, box: string, cls: string) {
 }
 
 export const icon = (id: IconId) => svg(ICONS[id], '0 0 24 24', 'icon');
+
+/** 真上から見た機体。機首が上で、右半分の点(x, z の順。単位は m)だけを持ち、左は鏡写しにする */
+interface TopView {
+  /** 輪郭は、3D モデル(render/airframes)を真上から見た形から取った。形を大きく変えたら、ここも直す */
+  edge: number[];
+  /** 胴と胴の間の、向こうが見える所 */
+  hole?: number[];
+  glass: number[];
+  /** 差し色の帯。垂直尾翼と、翼端 */
+  bands: number[][];
+}
+export const BODIES: Record<BodyId, TopView> = {
+  std: {
+    edge: [0, -9.2, 0.45, -7.7, 0.74, -5, 1.09, -4, 1.54, -2.15, 1.9, -1.9, 1.98, -0.9, 5.9, 1.64, 6, 1.8, 5.96, 3.66, 2, 3.6, 2.44, 5.1, 2.44, 5.85, 4.49, 7.46, 4.49, 8.6, 1.74, 7.86, 1.46, 8.04, 0.66, 8.04, 0.4, 6.9, 0, 7.3],
+    glass: [0, -6.3, 0.3, -5.9, 0.55, -4.4, 0.49, -2.6, 0, -2.45],
+    bands: [[1.5, 3.9, 2.35, 6.5], [5.96, 1.7, 5.96, 3.6]],
+  },
+  swallow: {
+    edge: [0, -7.6, 0.29, -6.3, 0.51, -4.66, 0.61, -3.1, 1.06, -2, 1.24, 1.1, 1.5, 1.12, 4.74, -1.24, 5.02, -1.5, 4.96, -0.16, 1.2, 4.5, 2.14, 5.89, 2.86, 7.34, 0.91, 6.06, 0.6, 6.3, 0.36, 6.56, 0, 6.56],
+    glass: [0, -5.55, 0.29, -5.04, 0.46, -3.8, 0.41, -1.8, 0, -1.7],
+    bands: [[0, 2.2, 0, 5.7], [4.96, -1.35, 4.92, -0.2]],
+  },
+  eagle: {
+    edge: [0, -10.5, 0.45, -8.7, 0.89, -5.9, 1, -3, 1.75, -2.6, 1.84, -3.6, 3.2, -3.75, 3.4, -1.95, 5.1, -1.16, 8.14, 0.19, 8.09, 3.44, 3.55, 3.5, 3.36, 8.16, 3.09, 9.56, 2.21, 9.56, 2.05, 8.94, 0, 8.94],
+    hole: [0, 4.8, 0.5, 3.5, 1.78, 3.55, 1.85, 7.4, 0, 7.4],
+    glass: [0, -7.45, 0.41, -6.86, 0.59, -5.6, 0.59, -3.6, 0.49, -2.2, 0, -2.1],
+    bands: [[2.65, 5.9, 2.65, 8.7], [8.05, 0.35, 8.02, 3.35]],
+  },
+};
+
+/** 機体の絵の塗り方。second は模様の2色目 */
+export interface Skin {
+  top: string;
+  accent: string;
+  second: string;
+  pattern?: string;
+}
+/** 模様は、塗装の色見本と同じ見え方にそろえる(id は、画面の中で重ならないものを渡す) */
+const WEAVES: Record<string, (s: Skin, id: string) => string> = {
+  fade: (s, id) => `<linearGradient id="${id}" gradientUnits="userSpaceOnUse" x1="0" y1="-4" x2="0" y2="7"><stop stop-color="${s.top}"/><stop offset="1" stop-color="${s.second}"/></linearGradient>`,
+  camo: (s, id) => `<pattern id="${id}" patternUnits="userSpaceOnUse" width="4.6" height="4.6" patternTransform="rotate(-32)"><path fill="${s.top}" d="M0 0h4.6v4.6H0z"/><path fill="${s.second}" d="M0 0h4.6v2H0z"/></pattern>`,
+  petal: (s, id) => `<pattern id="${id}" patternUnits="userSpaceOnUse" width="2.6" height="2.6" patternTransform="rotate(30)"><path fill="${s.top}" d="M0 0h2.6v2.6H0z"/><circle fill="${s.second}" cx="1.3" cy="1.3" r=".6"/></pattern>`,
+};
+let made = 0;
+
+/** 真上から見た機体の絵。3つの形を同じ縮尺で描くので、大きさの違いも見える */
+export function bodyArt(body: BodyId, skin: Skin) {
+  const { edge, hole, glass, bands } = BODIES[body], id = `skin-${made++}`, weave = skin.pattern && WEAVES[skin.pattern]?.(skin, id);
+  const pts = (a: number[], side: number) => Array.from({ length: a.length / 2 }, (_, i) => `${a[i * 2] * side} ${a[i * 2 + 1]}`);
+  const shape = (a: number[]) => `M${[...pts(a, 1), ...pts(a, -1).reverse()].join('L')}z`;
+  const band = (a: number[]) => [1, -1].map((s) => `M${pts(a, s).join('L')}`).join('');
+  return svg(`${weave ? `<defs>${weave}</defs>` : ''}<path class="skin" fill-rule="evenodd" fill="${weave ? `url(#${id})` : skin.top}" d="${shape(edge)}${hole ? shape(hole) : ''}"/>`
+    + `<path class="bands" stroke="${skin.accent}" d="${bands.map(band).join('')}"/><path class="glass" d="${shape(glass)}"/>`, '-8.7 -11 17.4 21.2', 'plane-art');
+}
