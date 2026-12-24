@@ -17,6 +17,7 @@ import { FrenzyFx } from './fx/frenzy';
 import type { FoeView, Fx, Stage } from './fx/fx';
 import { RING, type Kit } from './fx/ink';
 import { LaserFx } from './fx/laser';
+import { ShieldFx } from './fx/shield';
 import { StealthFx } from './fx/stealth';
 import { AIRFRAMES, type JetModel } from './jet';
 
@@ -32,7 +33,7 @@ const MAKE: Record<UltKind, () => Fx> = {
   barrage: () => new BarrageFx(),
   frenzy: () => new FrenzyFx(),
   chrono: () => new ChronoFx(),
-  shield: () => PLAIN,
+  shield: () => new ShieldFx(),
   bless: () => PLAIN,
   leech: () => PLAIN,
   over: () => PLAIN,
