@@ -74,7 +74,7 @@ export const iceMaterial = () =>
         snow = mix(snow, vec3(0.13, 0.38, 0.55), smoothstep(0.011, 0.004, vein) * smoothstep(0.35, 0.6, n1) * 0.8);
         diffuseColor.rgb = mix(snow, wall, iceWall) * mix(0.62, 1.0, vBake.y);
       }`,
-    roughness: 'roughnessFactor = mix(0.86, mix(0.55, 0.32, iceDeep), iceWall);',
+    roughness: 'roughnessFactor = mix(0.86, mix(0.58, 0.45, iceDeep), iceWall);',
     normal: /* glsl */ `
       {
         vec3 wn = normalize(vONormal), side = normalize(vec3(-wn.z, 0.0, wn.x) + 1e-5);
@@ -83,8 +83,8 @@ export const iceMaterial = () =>
         vec2 sc = vec2(64.0, 150.0);
         float c0 = cliffTex(vWPos, sc, wn).g;
         vec3 cd = vec3(cliffTex(vWPos + vec3(e, 0.0, 0.0), sc, wn).g, cliffTex(vWPos + vec3(0.0, e, 0.0), sc, wn).g, cliffTex(vWPos + vec3(0.0, 0.0, e), sc, wn).g);
-        // 割れ落ちた面ごとに、壁の向きを少しずつ変える
-        vec3 tilt = side * (iceFace.g - 0.5) * 0.6 + vec3(0.0, fract(iceFace.g * 7.3) - 0.42, 0.0) * 0.4;
+        // 割れ落ちた面ごとに、壁の向きを少しずつ変える。境目では戻す(隣の面の値と混ざって、点々と光るため)
+        vec3 tilt = (side * (iceFace.g - 0.5) * 0.6 + vec3(0.0, fract(iceFace.g * 7.3) - 0.42, 0.0) * 0.4) * smoothstep(0.01, 0.07, iceFace.r);
         vec3 bump = mix(vec3(g0 - gx, 0.0, g0 - gz) * 1.9 * fade, tilt + (c0 - cd) * 1.8 * fade, iceWall);
         normal = normalize(normal + (viewMatrix * vec4(bump, 0.0)).xyz);
       }`,

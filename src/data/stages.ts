@@ -173,7 +173,7 @@ export const STAGES: StageDef[] = [
     view: { turn: 0.3, eye: 330, look: 430, far: 2600 },
     climate: 'frost',
     seed: 71,
-    sun: { azimuth: 232, elevation: 3, color: 0xffc6aa, intensity: 2.7 },
+    sun: { azimuth: 232, elevation: 3, color: 0xffd6c0, intensity: 2.6 },
     sky: { zenith: 0x101d4a, horizon: 0x6f7fae, glow: 0xff9a86, ambient: 0x7f9bd8, haze: 1.0, aurora: 0x2f9f78 },
     sea: { deep: 0x04202e, shallow: 0x2b9fb0, chop: 0.35, ice: 0.5 },
     cloud: { coverage: 0.02, base: 1500, top: 2100, density: 0.8 },
