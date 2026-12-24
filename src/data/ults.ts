@@ -154,7 +154,7 @@ export const ULTS: UltDef[] = [
     base: { fill: 1.1, charge: 0.2, time: 10, power: 0.5, size: 1, reach: 0, count: 1, extra: 0, color: 0xff4452 },
     mods: [
       std('leech-std', '10秒の間、与えた損害の半分が耐久に戻る。'),
-      { id: 'leech-rage', name: '血の昂り', desc: '治らないかわりに、与えた損害のぶんだけ、威力・連射・旋回が上がり続ける。', price: 1800, set: { power: 0, size: 1.8, reach: 70, color: 0xf0143c } },
+      { id: 'leech-rage', name: '血の昂り', desc: '治らないかわりに、与えた損害のぶんだけ、威力・連射・旋回が上がり続ける。威力は2倍まで。', price: 1800, set: { power: 0, size: 2, reach: 50, color: 0xf0143c } },
       { id: 'leech-feast', name: '貪り', desc: '治りは3割。当てるたびに砲身が冷え、加速のタンクも戻るので、休まず攻め続けられる。', price: 1700, set: { power: 0.3, extra: 0.016, color: 0xff8a3a } },
     ],
   },

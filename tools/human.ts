@@ -192,9 +192,9 @@ export class Human {
       this.sixFor = 0;
     }
 
-    // ミサイルが来たら: 一度だけ、どうするかを決める
+    // ミサイルが来たら: 一度だけ、どうするかを決める。結界を張っている間は、避けずに攻め続ける
     if (!d.incoming('player')) this.plan = null;
-    else if (now.dodge && this.plan === null) {
+    else if (now.dodge && this.plan === null && !(d.ult.uses && d.ult.spec.kind === 'shield')) {
       this.plan = this.rand() < k.dodge ? 'dodge' : this.rand() < k.flare ? 'flare' : 'none';
       if (this.plan === 'flare' && !d.player.flares) this.plan = 'dodge';
       this.dodgeKey = now.dodge;

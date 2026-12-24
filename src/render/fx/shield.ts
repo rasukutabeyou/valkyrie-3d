@@ -66,7 +66,7 @@ export class ShieldFx implements Fx {
   private readonly u = {
     ...atmo, uColor: { value: new Color() }, uSize: { value: V(1, 1, 1) }, uAim: { value: V(0, 0, -1) }, uHit: { value: Array.from({ length: HITS }, () => new Vector4(0, 0, 1, 9)) },
     uGrow: { value: 0 }, uBreak: { value: 0 }, uMirror: { value: 0 }, uWarm: { value: 0 }, uInside: { value: 0 },
-    /** 光の強さ。張ったときと防いだときに 1 になり、ふだんは機体が見やすいように抑える */
+    /** 光の強さ。張ったときと防いだときに強まり、ふだんは機体が見やすいように抑える */
     uLevel: { value: 1 },
     /** 板ごとの、機体から見た位置(右、上)、砕け具合(0: 無傷 → 1: 消えた)、あるかどうか */
     uPlate: { value: Array.from({ length: PLATES }, () => new Vector4()) },
@@ -76,6 +76,8 @@ export class ShieldFx implements Fx {
   private next = 0;
   private broken = false;
   private time = 0;
+  /** uLevel が追いかける強さ。画面が急に明るくならないよう、0.1秒かけて追いつく */
+  private lit = 1;
   /** 撃った相手へ返る光の筋 */
   private rays: { from: Vector3; to: Object3D; t: number }[] = [];
   private readonly p = V(0, 0, 0);
@@ -90,7 +92,7 @@ export class ShieldFx implements Fx {
         varying float vE, vGlow, vK; varying vec3 vN, vP, vCell;
         ${SPIN}
         void main() {
-          float r = aInfo.y, glow = 0.0, fly = uBreak, back = 1.0;
+          float r = aInfo.y, glow = 0.0, chip = 0.0, back = 1.0;
           for (int i = 0; i < ${HITS}; i++) {
             float t = uHit[i].w, ang = acos(clamp(dot(aCell, uHit[i].xyz), -1.0, 1.0));
             // 当たった所から反対側へ、波紋が走る
@@ -98,21 +100,21 @@ export class ShieldFx implements Fx {
             glow += exp(-q * q) * max(0.0, 1.0 - t / 1.05) * 1.25 + smoothstep(0.9, 0.0, ang) * max(0.0, 1.0 - t / 0.3);
             // 当たった所の面は砕けて飛び、しばらくすると、また張られる
             if (ang + r * 0.16 < 0.5) {
-              fly = max(fly, t < 0.95 ? clamp(t / 0.6, 0.0, 1.0) : 0.0);
+              chip = max(chip, t < 0.95 ? clamp(t / 0.6, 0.0, 1.0) : 0.0);
               if (t < 1.35) back = min(back, max(step(t, 0.6), smoothstep(0.95, 1.35, t)));
             }
           }
           // 張られるときは、機首から尾へ、1枚ずつはまっていく
           float on = smoothstep(0.0, 0.32, uGrow * 1.6 - (aCell.z * 0.5 + 0.5) * 0.95 - r * 0.3) * back;
           vec3 c = aCell * uSize, n = normalize(aCell / uSize), ax = normalize(vec3(r - 0.5, fract(r * 7.3) - 0.5, fract(r * 3.7) - 0.5) + 1e-3);
-          float far = 1.0 - (1.0 - fly) * (1.0 - fly);
+          float fly = max(chip, uBreak), far = 1.0 - (1.0 - fly) * (1.0 - fly);
           vec3 p = c + spin((position * uSize - c) * 0.955 * (0.35 + 0.65 * on) * (1.0 - 0.6 * far), ax, fly * (2.0 + 4.0 * r));
           p += n * (far * (2.5 + 5.0 * r) + 0.45 * min(glow, 1.0) + (1.0 - on) * 1.6);
           vec4 w = modelMatrix * vec4(p, 1.0);
           vE = aInfo.x; vCell = aCell; vP = w.xyz;
           vN = mat3(modelMatrix) * n;
           // すべての面が一度に砕けるときは、画面が光って見えないように、弱く光らせる
-          vGlow = mix(glow + 0.9 * step(0.001, fly), 0.35, smoothstep(0.0, 0.1, uBreak));
+          vGlow = mix(glow + 0.9 * step(0.001, chip), 0.35, smoothstep(0.0, 0.1, uBreak));
           vK = on * (1.0 - fly * fly);
           gl_Position = projectionMatrix * viewMatrix * w;
         }`,
@@ -205,7 +207,7 @@ export class ShieldFx implements Fx {
       if (e.phase === 'start') {
         this.clear();
         U.uPlate.value.forEach((v, i) => v.set(0, 0, 0, i < g.spec.count ? 1 : 0));
-        U.uLevel.value = 1.2;
+        this.lit = 1.2;
       }
     } else if (e.type === 'ward') {
       // 攻撃が来た側。機体から見た向きで覚える
@@ -216,7 +218,7 @@ export class ShieldFx implements Fx {
       const vel = g.me.craft.vel;
       kit.flashes.add(this.p, o, 1.2, 5.5, color, 0.26, g.cockpit ? 0.3 : 0.7);
       kit.flashes.add(this.p, o, 2, 8, color, 0.45, g.cockpit ? 0.3 : 0.75, RING);
-      U.uLevel.value = 1.2;
+      this.lit = 1.2;
       kit.sparks.burst(this.p, vel, 22, 48, color, { life: 0.7, width: 1.5, dir: this.v.copy(dir).applyQuaternion(o.quaternion), cone: 1.2 });
       // 攻撃が来た側に近い板から砕く
       const near = (v: Vector4) => v.x * dir.x + v.y * dir.y, [hit] = U.uPlate.value.filter((v) => v.w > 0 && !v.z).sort((a, b) => near(b) - near(a));
@@ -250,7 +252,8 @@ export class ShieldFx implements Fx {
     U.uColor.value.copy(color);
     U.uAim.value.copy(g.me.nose.fwd);
     U.uMirror.value += ((spec.power > 0 ? 1 : 0) - U.uMirror.value) * (dt ? damp(20, dt) : 1);
-    U.uLevel.value = toward(U.uLevel.value, 0.62, 0.75, dt);
+    this.lit = toward(this.lit, 0.62, 0.75, dt);
+    U.uLevel.value = Math.min(this.lit, U.uLevel.value + dt * 6);
     U.uWarm.value = spec.extra;
     U.uInside.value = g.cockpit ? 1 : 0;
     this.group.position.copy(o.position);
