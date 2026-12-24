@@ -154,9 +154,13 @@ export class BattleFlow {
       }
       if (this.endT > (stay ? END.fly : END.sink)) this.deck.finish();
     } else if (view === 'crash' && this.t > FALL) this.open('次の機体を選ぶ');
-    else if (this.flying && this.s.canReturn) {
+    else if (this.flying && !this.s.seat && this.s.offer) {
+      const key = (name: string) => (this.deck.touch ? `「${name}」` : 'G ');
+      if (this.s.offer === 'turret') this.deck.teach('offer-turret', `${key('迎撃砲座')}で母艦の砲に着いて、撃ち落とせる`, 4.5, true);
+      else this.deck.teach('offer-orbit', `${key('旋回射撃')}で操縦を任せて、砲台を狙い撃てる`, 4.5);
+    } else if (this.flying && this.s.canReturn) {
       const me = this.s.duel!.player;
-      if (me.hp < me.maxHp * 0.45 && !this.s.offer) this.deck.teach('swap', `${this.deck.touch ? '「交代」' : 'Enter '}で母艦へ戻り、別の機体に乗り換えられる`, 4);
+      if (me.hp < me.maxHp * 0.45) this.deck.teach('swap', `${this.deck.touch ? '「交代」' : 'Enter '}で母艦へ戻り、別の機体に乗り換えられる`, 4);
     }
     board?.update(b.planes.map((p, i) => ({ repair: p.repair, note: p.repair > 0 ? this.notes[i] : '' })));
   }
@@ -197,7 +201,7 @@ export class BattleFlow {
         break;
       case 'torpedo':
         a.torpedoAway();
-        if (!deck.teach('torpedo', `${e.big ? '敵艦が、母艦へ大型ミサイルを撃った' : '対艦ミサイルが放たれた'}。近づいたら、${deck.touch ? '「迎撃砲座」のボタン' : 'G '}で母艦の砲に着き、撃ち落とす`, 5.5)) deck.say(e.big ? '敵艦が大型ミサイルを撃った' : '対艦ミサイルが放たれた', 2);
+        deck.say(e.big ? '敵艦が大型ミサイルを撃った' : '対艦ミサイルが放たれた', 2);
         break;
       case 'repaired':
         // 選んでいる間は、札が光って分かる
