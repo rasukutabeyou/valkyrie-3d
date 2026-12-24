@@ -42,6 +42,8 @@ export class Fighter {
   sight: Sight;
   /** 照準と武器が向いている先。ふだんは機体そのもので、砲手の席に着いている間だけ、別の向きと場所になる */
   nose: Aircraft;
+  /** 機銃の射程の倍率。大きくて遅い的を撃つときと、砲手の席に着いている間に伸びる */
+  stretch = 1;
 
   // --- 状態異常と、ULT による強化 ---
   /** 舵の鈍り 0..0.35(撹乱弾) */
@@ -91,6 +93,10 @@ export class Fighter {
 
   get alive() {
     return this.hp > 0;
+  }
+  /** いま狙って当てられる距離(m) */
+  get reach() {
+    return this.sight.range * (this.sight === this.gun ? this.stretch : 1);
   }
 
   /** 計器に出す砲身の熱さ 0..1。狂い咲きの間は過熱しないが、熱いほど強い焼入れ弾だけは、いちばん熱いままになる */

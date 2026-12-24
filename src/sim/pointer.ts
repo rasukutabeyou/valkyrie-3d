@@ -13,6 +13,8 @@ const SNAP = 42;
 /** これだけ動いたら、マウスで操縦を始める(rad) */
 const WAKE = 0.005;
 
+const STILL = { x: 0, y: 0 };
+
 const wrap = (a: number) => a - Math.round(a / (Math.PI * 2)) * Math.PI * 2;
 
 /** 上下か左右、片方の軸 */
@@ -87,13 +89,13 @@ export class Pointer {
     this.active = false;
   }
 
-  /** 指した向きを動かし、機首を動かす速さ(rad/s。x: 上 y: 右)を返す */
-  update(c: Aircraft, help: AimHelp | null, x: number, y: number, dt: number) {
+  /** 指した向きを動かし、機首を動かす速さ(rad/s。x: 上 y: 右)を返す。base は、載っているものの動きを打ち消すぶん(砲手の席) */
+  update(c: Aircraft, help: AimHelp | null, x: number, y: number, dt: number, base = STILL) {
     const grip = help?.grip ?? 0, speed = Math.hypot(x, y) / dt;
     // 敵の近くでは細かく動かせるようにする。素早く振ったときは、離れたいということなので弱めない
     const k = help ? lerp(1, lerp(help.sens, 1, smoothstep(1.5, 3.5, speed)), grip) : 1;
     // 照準の補助は、指した向きのほうにかける
-    const ax = help ? (help.follow.y + help.pull.y) * grip : 0, ay = help ? (help.follow.x + help.pull.x) * grip : 0;
+    const ax = base.y + (help ? (help.follow.y + help.pull.y) * grip : 0), ay = base.x + (help ? (help.follow.x + help.pull.x) * grip : 0);
     const h = c.heading, p = c.pitch, max = c.turnRate;
     this.az = h + clamp(wrap(this.az + x * k + ax * dt - h), -LEAD.yaw, LEAD.yaw);
     this.el = clamp(clamp(this.el + y * k + ay * dt, p - LEAD.pitch, p + LEAD.pitch), -MAX_EL, MAX_EL);

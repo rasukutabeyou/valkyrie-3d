@@ -36,7 +36,7 @@ export class AimAssist {
   over: AimLevel | null = null;
   /** 敵を狙っているときの操作の強さ 0..1 */
   sens = 0.4;
-  private readonly help: AimHelp = { grip: 0, follow: { x: 0, y: 0 }, pull: { x: 0, y: 0 }, sens: 1 };
+  private readonly help: AimHelp = { grip: 0, follow: { x: 0, y: 0 }, pull: { x: 0, y: 0 }, sens: 1, share: 0 };
   private readonly dir = new Vector3();
   private readonly last = new Vector3();
   /** 照準の先が見える方向の、回る速さ(世界座標、rad/s) */
@@ -66,7 +66,7 @@ export class AimAssist {
 
   /** at を渡すと、機首ではなくマウスで指した向きを、敵へ寄せる */
   update(me: Fighter, foe: Fighter, input: ControlInput, dt: number, at: Pointer | null = null): AimHelp | null {
-    const k = this.kind, c = me.nose, o = this.help, range = me.sight.range;
+    const k = this.kind, c = me.nose, o = this.help, range = me.reach;
     if (!foe.alive) return this.release();
     leadPoint(me, foe, this.dir).sub(c.pos);
     const dist = this.dir.length();
@@ -108,7 +108,7 @@ export class AimAssist {
       rx = this.spin.dot(c.right);
       ry = -this.spin.dot(c.up);
     }
-    const share = lerp(k.follow[0], k.follow[1], this.fire);
+    const share = (o.share = lerp(k.follow[0], k.follow[1], this.fire));
     o.follow.x = clamp(rx, -1.4, 1.4) * share;
     o.follow.y = clamp(ry, -1.4, 1.4) * share;
 

@@ -1,6 +1,6 @@
 import { Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
-import { ENEMY_SHIP, LEVELS, type LevelId, type OpId } from '../src/data/fleet';
+import { ENEMY_SHIP, LEVELS, SCALE, type LevelId, type OpId } from '../src/data/fleet';
 import { castOf, GRADES, strikerOf } from '../src/data/fleet-foes';
 import { computeBuild, DEFAULT_LOADOUT, PARTS, type Loadout } from '../src/data/parts';
 import { STAGES } from '../src/data/stages';
@@ -341,7 +341,7 @@ describe('敵艦強襲', () => {
   it('部位は、絵と同じ位置と向きに置かれる', () => {
     const { b } = start('raid'), t = b.target!;
     ENEMY_SHIP.parts.forEach((p, i) => {
-      const at = V(...p.at).applyAxisAngle(V(0, 1, 0), -t.heading).add(t.pos);
+      const at = V(...p.at).multiplyScalar(SCALE.foe).applyAxisAngle(V(0, 1, 0), -t.heading).add(t.pos);
       expect(t.parts[i].fighter.craft.pos.distanceTo(at), p.id).toBeLessThan(0.01);
     });
   });
@@ -506,8 +506,8 @@ describe('敵艦強襲', () => {
       const r = stageFor(s, 'raid'), { pos } = start('raid').b.target!, t = new Terrain(r.islands, r.seed);
       expect(stageFor(s, 'raid')).toBe(r);
       expect(r.id).toBe(s.id);
-      expect(r.islands.length).toBeGreaterThan(s.islands.length * 0.5);
-      for (let a = 0; a < 40; a++) for (const d of [0, 200, 400, 600]) expect(t.land(pos.x + Math.sin(a) * d, pos.z + Math.cos(a) * d), `${s.id} ${d}m`).toBeLessThan(0);
+      expect(r.islands.length).toBeGreaterThanOrEqual(s.islands.length * 0.5);
+      for (let a = 0; a < 40; a++) for (const d of [0, 200, 400, 600, 900, 1200]) expect(t.land(pos.x + Math.sin(a) * d, pos.z + Math.cos(a) * d), `${s.id} ${d}m`).toBeLessThan(0);
     }
   });
 });

@@ -1,7 +1,7 @@
 import { Quaternion, Vector3 } from 'three';
 import type { Build } from '../data/parts';
 import { HOME, stageFor, type Battle, type BattleEvent } from './battle';
-import type { LevelId, OpId } from '../data/fleet';
+import { SCALE, type LevelId, type OpId } from '../data/fleet';
 import type { OpponentDef } from '../data/opponents';
 import type { StageDef } from '../data/stages';
 import type { SupplyId } from '../data/supplies';
@@ -12,11 +12,12 @@ import { Duel, type DuelEvent } from './duel';
 import { RUN_MEET, type Gauntlet, type RunEvent, type RunResult } from './gauntlet';
 import { clamp, smoothstep } from './noise';
 import { Pointer } from './pointer';
+import { Gunner, type SeatId } from './seat';
 import { Terrain } from './terrain';
 
 export const DECK_Y = 20;
 export const GEAR_H = 2.35;
-/** カタパルトの始点と終点。空母は原点で北(-Z)を向く */
+/** カタパルトの始点と終点。空母は原点で北(-Z)を向く。母艦戦では、どれも size 倍になる */
 export const CAT_X = 9;
 export const CAT_START = -48;
 export const CAT_END = -150;
@@ -40,6 +41,8 @@ export type SessionEvent =
   | { type: 'run'; e: RunEvent }
   | { type: 'war'; e: BattleEvent }
   | { type: 'supply'; id: SupplyId }
+  /** 砲手の席に着いた。null は、操縦に戻った */
+  | { type: 'seat'; id: SeatId | null }
   | { type: 'mach' };
 
 /** 母艦戦の結果 */
@@ -101,6 +104,10 @@ export class FlightSession {
   /** 空中戦ではゲートのない空のコースになる */
   readonly course: Course;
   readonly duel: Duel | null = null;
+  /** 砲手の席(母艦戦だけ) */
+  readonly gunner: Gunner | null = null;
+  /** 母艦の大きさの倍率。母艦戦では大きくする。発艦の間は、機体の絵とカメラも同じ倍率にする */
+  readonly size: number;
   /** マウスで指した向き */
   readonly pointer = new Pointer();
   phase: Phase = 'ready';
@@ -126,14 +133,24 @@ export class FlightSession {
 
   constructor(stage: StageDef, build: Build, private opts: Handling, public supplies: Record<SupplyId, number>, opponent: OpponentDef | OpponentDef[] | null = null, seed?: number, readonly run: Gauntlet | null = null, readonly battle: Battle | null = null) {
     this.stage = stage = battle ? stageFor(stage, battle.op) : stage;
+    this.size = battle ? SCALE.own : 1;
     this.build = build = battle?.plane.build ?? build;
     this.craft = new Aircraft(build.stats);
     this.terrain = new Terrain(stage.islands, stage.seed);
     this.course = new Course(opponent || battle ? [] : stage.gates, stage.gateRadius);
-    if (battle) battle.attach((this.duel = new Duel([], this.craft, build, this.terrain, opts.aimAssist ?? 0, seed, undefined, true)));
+    if (battle) {
+      battle.attach((this.duel = new Duel([], this.craft, build, this.terrain, opts.aimAssist ?? 0, seed, undefined, true)));
+      this.gunner = new Gunner(this.duel, battle);
+    }
     else if (opponent) this.duel = new Duel(opponent, this.craft, build, this.terrain, opts.aimAssist ?? 0, seed, run ? RUN_MEET : undefined);
     this.tune(opts);
-    this.craft.place(new Vector3(CAT_X, DECK_Y + GEAR_H, CAT_START), 0, 0, 0);
+    this.park();
+  }
+
+  /** カタパルトに置く */
+  private park() {
+    const k = this.size;
+    this.craft.place(new Vector3(CAT_X * k, (DECK_Y + GEAR_H) * k, CAT_START * k), 0, 0, 0);
     this.settle();
   }
 
@@ -167,10 +184,40 @@ export class FlightSession {
     return [{ type: 'launch' }];
   }
 
+  /** 着いている砲手の席。操縦していれば null */
+  get seat() {
+    return this.gunner?.id ?? null;
+  }
+  /** 照準の出どころと向き(表示用)。ふだんは機体、砲手の席に着いている間は砲 */
+  get aimPos() {
+    return this.seat ? this.gunner!.viewPos : this.viewPos;
+  }
+  get aimQuat() {
+    return this.seat ? this.gunner!.viewQuat : this.viewQuat;
+  }
+  /** いま着ける席 */
+  get offer(): SeatId | null {
+    return this.gunner && this.phase === 'flight' && this.phaseTime > 1.2 ? this.gunner.offer : null;
+  }
+  /** 砲手の席に着く。もう着いていて、ほかに着ける席がなければ、操縦に戻る */
+  takeSeat(): SessionEvent[] {
+    const g = this.gunner;
+    if (!g || (!this.offer && !g.id)) return [];
+    if (!g.sit()) g.leave();
+    return this.seated();
+  }
+  /** 席が替わった。照準の動かし方は、いちど手放す */
+  private seated(): SessionEvent[] {
+    this.pointer.release();
+    this.settle();
+    this.gunner!.interpolate(1);
+    return [{ type: 'seat', id: this.seat }];
+  }
+
   /** 母艦へ戻って乗り換えられるか */
   get canReturn() {
     const b = this.battle, p = this.craft.pos;
-    return !!b && !b.outcome && this.phase === 'flight' && this.phaseTime > 3 && !this.duel!.ult.phase && Math.hypot(p.x, p.z) < HOME;
+    return !!b && !b.outcome && !this.seat && this.phase === 'flight' && this.phaseTime > 3 && !this.duel!.ult.phase && Math.hypot(p.x, p.z) < HOME;
   }
   /** 母艦へ戻る。機体は修理に入る */
   goHome() {
@@ -190,10 +237,9 @@ export class FlightSession {
     this.craft = new Aircraft(p.build.stats);
     this.duel!.board(this.craft, p.build);
     this.tune(this.opts);
-    this.craft.place(new Vector3(CAT_X, DECK_Y + GEAR_H, CAT_START), 0, 0, 0);
+    this.park();
     this.craft.ab = 1;
     this.pointer.release();
-    this.settle();
     this.supersonic = this.handoff = false;
     this.setPhase('stroke');
     return [{ type: 'launch' }];
@@ -244,6 +290,7 @@ export class FlightSession {
     this.viewPos.lerpVectors(this.prevPos, this.craft.pos, k);
     this.viewQuat.slerpQuaternions(this.prevQuat, this.craft.quat, k);
     this.duel?.interpolate(k);
+    if (this.seat) this.gunner!.interpolate(k);
     return out;
   }
 
@@ -261,13 +308,12 @@ export class FlightSession {
 
     switch (this.phase) {
       case 'stroke': {
-        const len = CAT_START - CAT_END;
-        const a = (CAT_SPEED * CAT_SPEED) / (2 * len);
-        c.speed = Math.min(CAT_SPEED, a * this.phaseTime);
+        const k = this.size, top = CAT_SPEED * k, a = (top * top) / (2 * (CAT_START - CAT_END) * k);
+        c.speed = Math.min(top, a * this.phaseTime);
         c.boosting = true;
         c.vel.set(0, 0, -c.speed);
         c.pos.z -= c.speed * STEP;
-        if (c.pos.z <= CAT_END) {
+        if (c.pos.z <= CAT_END * k) {
           this.setPhase('climb');
           out.push({ type: 'airborne' });
         }
@@ -306,6 +352,15 @@ export class FlightSession {
           this.duel.ult.fly(this.duel, STEP);
           break;
         }
+        // 体当たりと跳躍は、席を立ってから使う
+        if (this.seat === 'orbit' && input.ult && this.duel!.ult.ready && ['bird', 'blink'].includes(this.duel!.ult.spec.kind)) {
+          this.gunner!.leave();
+          out.push(...this.seated());
+        }
+        if (this.seat) {
+          this.man(input, out);
+          break;
+        }
         this.look.copy(c.pos).addScaledVector(c.vel, 0.7);
         const near = this.terrain.heightAt(c.pos.x + c.vel.x * 0.3, c.pos.z + c.vel.z * 0.3);
         const { x, y } = input.look ?? NONE, mouse = this.pointer.engage(c, input, x, y, STEP) ? this.pointer : null;
@@ -327,14 +382,18 @@ export class FlightSession {
     // 音速を超えた瞬間。境目で何度も鳴らないよう、解除には余裕を持たせる
     if (!this.supersonic && c.speed > MACH * 1.02) {
       this.supersonic = true;
-      out.push({ type: 'mach' });
+      if (!this.seat) out.push({ type: 'mach' });
     } else if (this.supersonic && c.speed < MACH * 0.93) this.supersonic = false;
 
     if (this.phase === 'flight') this.runDuel(input, out);
     else if (this.battle) this.runDuel(neutralInput(), out);
-    const what = this.duel && !this.duel.player.alive ? 'shot' : bird ? null : this.hitTest();
+    const what = this.duel && !this.duel.player.alive ? 'shot' : bird || this.seat === 'turret' ? null : this.hitTest();
     if (what) {
       this.cause = what;
+      if (this.seat) {
+        this.gunner!.leave(true);
+        out.push(...this.seated());
+      }
       this.duel?.lostPlayer();
       if (!this.battle?.outcome) this.battle?.downed();
       this.setPhase('crashed');
@@ -352,6 +411,15 @@ export class FlightSession {
     }
   }
 
+  /** 砲手の席に着いている間の1歩。操作は砲を動かし、機体は自動で飛ぶ */
+  private man(input: ControlInput, out: SessionEvent[]) {
+    const g = this.gunner!, d = this.duel!, { x, y } = input.look ?? NONE, mouse = this.pointer.engage(g.mount, input, x, y, STEP) ? this.pointer : null;
+    if (g.step(input, STEP, d.assist(input, STEP, mouse), mouse) || this.battle!.outcome) {
+      g.leave(!!this.battle!.outcome);
+      out.push(...this.seated());
+    }
+  }
+
   private runDuel(input: ControlInput, out: SessionEvent[]) {
     const d = this.duel;
     if (!d) return;
@@ -362,8 +430,11 @@ export class FlightSession {
     }
     if (this.battle) {
       // 発艦した直後に撃たれないよう、操縦に慣れるまでは狙われず、傷つかない
-      d.away = this.phase !== 'flight' || this.phaseTime < 1.2;
+      const turret = this.seat === 'turret';
+      d.away = this.phase !== 'flight' || this.phaseTime < 1.2 || turret;
       if (d.away) d.player.grace = 0.3;
+      // 母艦の砲座では、自機の武器は使えない
+      if (turret) input = { ...input, missile: false, flare: false, ult: false };
     }
     d.step(input, this.prevPos, STEP, this.duelOut);
     const run = this.run?.step(d, STEP, this.duelOut), war = this.battle?.step(d, STEP, this.duelOut);
@@ -380,14 +451,14 @@ export class FlightSession {
   }
 
   private hitTest(): 'sea' | 'land' | 'ship' | null {
-    const p = this.craft.pos;
+    const p = this.craft.pos, k = this.size, x = p.x / k, y = p.y / k, z = p.z / k;
     if (p.y < 1.5) return 'sea';
     if (this.terrain.land(p.x, p.z) > p.y - 1.5) return 'land';
     // 神鳥で敵艦を貫いた直後は、船の中を通り抜けている
     if (this.battle && this.phase === 'flight' && this.duel!.player.grace > 0) return null;
     if (this.terrain.decks.length && this.phase === 'flight' && this.terrain.heightAt(p.x, p.z) > p.y - 1.5) return 'ship';
-    if (Math.abs(p.x) < 36 && Math.abs(p.z) < 160 && p.y < DECK_Y + 1 && this.phase === 'flight') return 'ship';
-    if (p.x > 22 && p.x < 36 && p.z > 5 && p.z < 62 && p.y < DECK_Y + 34) return 'ship';
+    if (Math.abs(x) < 36 && Math.abs(z) < 160 && y < DECK_Y + 1 && this.phase === 'flight') return 'ship';
+    if (x > 22 && x < 36 && z > 5 && z < 62 && y < DECK_Y + 34) return 'ship';
     return null;
   }
 

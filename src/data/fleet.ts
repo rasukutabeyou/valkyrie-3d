@@ -25,6 +25,9 @@ export const LEVELS: { id: LevelId; name: string }[] = [{ id: 1, name: '標準' 
 /** 出撃できる機体の数と、呼び名 */
 export const PLANES = ['1番機', '2番機', '3番機'];
 
+/** 母艦戦での、船の大きさの倍率(絵の寸法に対して)。遠くからでも見つけやすく、低く飛ばなくても部位を狙えるようにする */
+export const SCALE = { own: 1.6, foe: 2.2 };
+
 export type PartKind = 'gun' | 'sam' | 'bridge';
 export interface ShipPart {
   id: string;
@@ -37,7 +40,7 @@ export interface ShipPart {
   half: number;
 }
 
-/** 敵の母艦。砲台(gun と sam)をすべて壊すと、艦橋の装甲が開く。絵は、この位置と大きさに合わせる */
+/** 敵の母艦。砲台(gun と sam)をすべて壊すと、艦橋の装甲が開く。絵は、この位置と大きさに合わせる(戦いでは SCALE.foe 倍になる) */
 export const ENEMY_SHIP = {
   /** 船体の半分の長さと幅、甲板の高さ(m) */
   length: 156,

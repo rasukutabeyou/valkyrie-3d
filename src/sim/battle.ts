@@ -1,5 +1,5 @@
 import { Vector3 } from 'three';
-import { ENEMY_SHIP, type LevelId, type OpId } from '../data/fleet';
+import { ENEMY_SHIP, SCALE, type LevelId, type OpId } from '../data/fleet';
 import { GRADES, partDef, strikerOf, torpedoOf, type Grade, type Wave } from '../data/fleet-foes';
 import { STD_GUN } from '../data/guns';
 import { STD_MISSILE } from '../data/missiles';
@@ -11,40 +11,33 @@ import type { Duel, DuelEvent } from './duel';
 import { Fighter } from './fighter';
 import type { Foe } from './foe';
 import { AntiAir, Torpedo } from './gear';
-import type { Hull } from './hull';
 import { clamp } from './noise';
+import { CLEAR, FOE_DECK, OWN_DECK, OWN_HULL, SEAT } from './ships';
 import { Striker } from './striker';
-import { Terrain, type Deck } from './terrain';
+import { Terrain } from './terrain';
+
+const V = (x: number, y: number, z: number) => new Vector3(x, y, z);
 
 /** 母艦防衛で、守りきる時間(秒) */
 export const GUARD_TIME = 180;
 /** 墜とされた機体が直るまで(秒)。母艦へ戻った機体は、base に、傷のぶん(最大 hurt)を足す */
 export const REPAIR = { lost: 60, base: 8, hurt: 42 };
 /** 母艦へ戻って乗り換えられる距離(m) */
-export const HOME = 1600;
+export const HOME = 1800;
 const SHIP_HP = 1000;
 /** 母艦の近接防御。届く距離(m)、1秒の威力、撃ち続ける長さと、次に撃てるまで(秒) */
-const FLAK = { range: 1000, power: 24, on: 1.6, off: 13 };
+const FLAK = { range: 1000, power: 34, on: 1.6, off: 13 };
 /** 同時に飛ぶ敵機の上限。スマホでも滑らかに動き、追いきれる数 */
 const MAX_JETS = 4;
 /** 敵が現れる距離(m)。母艦から見た攻撃機と、自機から見た戦闘機 */
-const FAR = { strike: 7000, hunt: 4300 };
+const FAR = { strike: 7600, hunt: 4300 };
 /** 敵艦の大型ミサイル */
-const BIG = { damage: 125, speed: 255, hp: 130, big: true };
-/** 敵艦の置き場所。島は、このまわりだけ取り除く(stageFor) */
-const SEAT = { x: 300, z: -5700, heading: 1.2 };
-
-const V = (x: number, y: number, z: number) => new Vector3(x, y, z);
-/** 味方の母艦。艦首が -Z を向いて、原点に停泊している */
-const OWN_HULL: Hull = { bars: [{ a: V(0, -4, -138), b: V(0, -4, 138), r: 19 }, { a: V(29, 16, 12), b: V(29, 16, 44), r: 8 }], reach: 160 };
-const OWN_DECK: Deck = { x: 0, z: 0, heading: 0, w: 36, l: 158, h: 19.5, tower: [21, 37, 5, 61], towerH: 52 };
-const FOE_DECK: Deck = { ...SEAT, w: ENEMY_SHIP.width, l: ENEMY_SHIP.length, h: ENEMY_SHIP.deck, tower: [12, 33, -4, 32], towerH: 56 };
-
+const BIG = { damage: 140, speed: 270, hp: 115, big: true };
 /** 作戦に合わせた空域。敵艦強襲では、敵艦のまわりの島を除く。同じ空域なら同じものを返す */
 export function stageFor(s: StageDef, op: OpId): StageDef {
   if (op === 'guard') return s;
   let r = opened.get(s);
-  if (!r) opened.set(s, (r = { ...s, islands: s.islands.filter((i) => Math.hypot(i.x - SEAT.x, i.z - SEAT.z) > Terrain.extent(i) + 650) }));
+  if (!r) opened.set(s, (r = { ...s, islands: s.islands.filter((i) => Math.hypot(i.x - SEAT.x, i.z - SEAT.z) > Terrain.extent(i) + CLEAR) }));
   return r;
 }
 const opened = new Map<StageDef, StageDef>();
@@ -122,7 +115,7 @@ export class Battle {
     this.grade = GRADES[level];
     this.planes = loadouts.map((loadout) => ({ loadout: { ...loadout }, build: computeBuild(loadout), repair: 0, lost: 0 }));
     const craft = new Aircraft({ ...BASE_STATS });
-    craft.place(V(0, 14, 0), 0, 0, 0);
+    craft.place(V(0, 14 * SCALE.own, 0), 0, 0, 0);
     this.ship = new Fighter('player', craft, STD_GUN, STD_MISSILE, { ...BASE_STATS, hp: SHIP_HP, flares: 0 }, 'std', OWN_HULL);
   }
 
@@ -160,7 +153,7 @@ export class Battle {
     d.terrain.decks.push(FOE_DECK);
     const { x, z, heading } = SEAT, c = Math.cos(heading), s = Math.sin(heading), { hull, gun } = this.grade;
     const parts = ENEMY_SHIP.parts.map((p) => {
-      const [u, y, v] = p.at, x1 = d.join(partDef(p, hull, gun), V(x + u * c - v * s, y, z + u * s + v * c), heading, 0, []);
+      const [u, y, v] = p.at.map((n) => n * SCALE.foe), x1 = d.join(partDef(p, hull, gun), V(x + u * c - v * s, y, z + u * s + v * c), heading, 0, []);
       x1.fighter.sealed = p.kind === 'bridge';
       return x1;
     });
@@ -260,7 +253,8 @@ export class Battle {
       if (dist < near) [near, foe] = [dist, x];
     }
     F.off -= dt;
-    if (foe && F.on <= 0 && F.off <= 0) {
+    // 砲座に人が着いている間は、任せて休む
+    if (foe && F.on <= 0 && F.off <= 0 && d.seat !== 'turret') {
       F.on = FLAK.on;
       F.t = 0;
     }
@@ -381,7 +375,7 @@ export class Battle {
       this.big = g.every;
       const s = Math.sin(T.heading), c = Math.cos(T.heading), damage = Math.round(BIG.damage * g.torpedo);
       // 船首から斜め上へ打ち出す
-      d.join(torpedoOf({ ...BIG, damage }), V(T.pos.x + s * 60, 40, T.pos.z - c * 60), Math.atan2(-T.pos.x, T.pos.z), 90, events, 0.7);
+      d.join(torpedoOf({ ...BIG, damage, weave: g.weave * 0.5 }), V(T.pos.x + s * 60 * SCALE.foe, 40 * SCALE.foe, T.pos.z - c * 60 * SCALE.foe), Math.atan2(-T.pos.x, T.pos.z), 90, events, 0.7);
       out.push({ type: 'torpedo', big: true });
     }
 
@@ -389,7 +383,7 @@ export class Battle {
       this.wait.hunt = g.rest * (0.85 + d.random() * 0.3);
       const to = this.v.subVectors(me.pos, T.pos);
       // 敵艦の甲板から飛び立ってくる
-      const x = d.join(this.hunter(d), V(T.pos.x, 130, T.pos.z), Math.atan2(to.x, -to.z), 230, events, 0.25);
+      const x = d.join(this.hunter(d), V(T.pos.x, 130 * SCALE.foe, T.pos.z), Math.atan2(to.x, -to.z), 230, events, 0.25);
       out.push({ type: 'wave', what: 'hunt', foe: x });
     }
   }

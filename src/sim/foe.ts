@@ -53,7 +53,7 @@ export class Foe {
     this.ult = def.ults ? new FoeUlt(def.ults, this) : null;
     const { role } = def;
     this.pilot = new (role === 'strike' ? Striker : Pilot)({ ...def, react: def.react * quiet, lockTime: def.lockTime * quiet }, rand, seed);
-    this.gear = role === 'torpedo' ? new Torpedo() : role === 'gun' ? new AntiAir(seed) : role === 'sam' ? new Launcher(4 + rand() * 6) : role === 'bridge' ? new Bridge() : null;
+    this.gear = role === 'torpedo' ? new Torpedo(rand) : role === 'gun' ? new AntiAir(seed) : role === 'sam' ? new Launcher(4 + rand() * 6) : role === 'bridge' ? new Bridge() : null;
     // 砲台の砲身は過熱しない
     if (role === 'gun') this.fighter.cold = true;
     if (this.gear && role !== 'torpedo') this.fighter.girth = def.hull!.bars[0].r;

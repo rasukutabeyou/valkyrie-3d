@@ -11,6 +11,7 @@ import { Foe } from './foe';
 import type { Incoming } from './pilot';
 import type { Pointer } from './pointer';
 import type { Terrain } from './terrain';
+import { ORBIT, type SeatId } from './seat';
 import { GAIN, Ult } from './ult';
 
 export interface Bullet {
@@ -132,6 +133,10 @@ const SQUAD = { turn: 13, gap: 2, hush: 5 };
 const ATTACKERS = [0, 1, 1, 2, 2];
 /** 別の敵に照準を合わせると、狙いがそちらへ移る。near: 照準からの角度(rad)  far: 今の敵がこれより離れていること  hold: 続ける秒数 */
 const SHIFT = { near: 0.12, far: 0.2, hold: 0.22 };
+/** 砲手の席では、砲台どうしが近くに並んで見えるので、狙いを早く移す */
+const SHIFT_SEAT = { near: 0.07, far: 0.05, hold: 0.1 };
+/** 大きくて遅い的(砲台、対艦ミサイル)を撃つときの、機銃の射程の倍率 */
+const FAR_AIM = 1.5;
 /** 続けて切り替えたと見なす間隔(秒)。その間は、まだ選んでいない敵を順に回る */
 const CYCLE = 2.5;
 
@@ -150,6 +155,10 @@ export class Duel {
   ship: Fighter | null = null;
   /** 自機が戦場にいない(墜とされた、乗り換えの途中、発艦したばかり)。敵は自機を追わない */
   away = false;
+  /** 着いている砲手の席(seat.ts)。操縦しているときは null */
+  seat: SeatId | null = null;
+  /** 旋回射撃の動きを、対空砲に読まれた度合い 0..1 */
+  read = 0;
   /** 同時に攻めてくる数の上限。母艦戦では、難しさで変える */
   cap = 9;
   /** この戦いの敵すべて。墜ちたものも、次の戦いまでは残る */
@@ -448,6 +457,7 @@ export class Duel {
     /** 敵にとっての1歩。刻止めの間は短くなる */
     const slow = dt * this.tempo;
     this.command(slow);
+    if (this.open) me.sense(dt);
     for (const x of this.foes) {
       const foe = x.fighter;
       x.ult?.step(this, slow, out);
@@ -464,7 +474,8 @@ export class Duel {
       const mark = this.toMark();
       if (mark !== this.mark) me.lock = 0;
       this.mark = mark;
-      this.lockOn(me, mark.fighter, dt, out);
+      me.stretch = this.seat === 'orbit' ? ORBIT.reach : this.focus.gear && !this.seat ? FAR_AIM : 1;
+      if (this.seat !== 'turret') this.lockOn(me, mark.fighter, dt, out);
       this.arm(me, mark.fighter, input, dt, out);
       this.restock(me, me.missile.reload * me.kit.reload, dt * (this.def.target ? DRILL.fast : 1));
       const { phase, spec } = this.ult, special = phase === 'active' && (spec.kind === 'laser' || spec.kind === 'frenzy');
@@ -523,19 +534,27 @@ export class Duel {
   }
 
   private aimFor(x: Foe, manual: boolean, out: DuelEvent[]) {
-    this.drawn.foe = null;
     if (x === this.focus) return;
+    this.select(x);
+    out.push({ type: 'target', foe: x, manual });
+  }
+  /** 狙う敵を、知らせずに替える */
+  select(x: Foe) {
+    this.drawn.foe = null;
     this.focus = x;
     this.player.lock = 0;
     this.aim.release();
-    out.push({ type: 'target', foe: x, manual });
+  }
+  /** いまの席から狙う相手か。操縦しているときは、どの敵も狙える */
+  fits({ gear, def }: Foe) {
+    return !this.seat || (!!gear && (def.role === 'torpedo') === (this.seat === 'turret'));
   }
 
   /** 狙う敵を決める。墜ちたら次へ移り、ほかの敵に照準を合わせ続けたら、そちらへ替える */
   private pick(swap: boolean, dt: number, out: DuelEvent[]) {
     if (this.foes.length < 2 && !this.open) return;
     this.sinceSwap += dt;
-    const all = this.live, seen = all.filter((x) => !x.fighter.hidden && !x.fighter.sealed), from = seen.length ? seen : all, now = this.focus;
+    const all = this.live, seen = all.filter((x) => !x.fighter.hidden && !x.fighter.sealed && this.fits(x)), from = seen.length || this.seat ? seen : all, now = this.focus;
     const first = (list: Foe[]) => list.reduce((a, b) => (this.rank(b) < this.rank(a) ? b : a));
     if (!from.length) return;
     if (!from.includes(now)) return this.aimFor(first(from), false, out);
@@ -557,12 +576,12 @@ export class Duel {
       const urgent = rest.filter((x) => x.gear && x.prey === this.ship);
       return this.aimFor(six && rest.includes(six) ? six : first(urgent.length ? urgent : rest), true, out);
     }
-    const D = this.drawn, me = this.player;
+    const D = this.drawn, me = this.player, S = this.seat ? SHIFT_SEAT : SHIFT;
     // 自分で選んだ直後は、振り向くまでの間に照準を横切った敵へ移らない
-    const over = this.sinceSwap > 1.5 && this.off(now) > SHIFT.far ? from.find((x) => x !== now && this.off(x) < SHIFT.near && x.fighter.craft.pos.distanceTo(me.nose.pos) < me.sight.range * 1.2) : undefined;
+    const over = (this.sinceSwap > 1.5 || this.seat) && this.off(now) > S.far ? from.find((x) => x !== now && this.off(x) < S.near && x.fighter.craft.pos.distanceTo(me.nose.pos) < me.reach * 1.2) : undefined;
     if (!over || D.foe !== over) D.t = 0;
     D.foe = over ?? null;
-    if (over && (D.t += dt) > SHIFT.hold) this.aimFor(over, false, out);
+    if (over && (D.t += dt) > S.hold) this.aimFor(over, false, out);
   }
   /** 次に狙う敵を選ぶ順番。正面に近く、距離が近いほど先 */
   private rank(x: Foe) {
@@ -767,7 +786,7 @@ export class Duel {
   /** 弾を1発、空中に出す。flown を -1 にすると、次の1歩は動かさない(撃った瞬間) */
   shoot(who: Side | Fighter, pos: Vector3, vel: Vector3, damage = this.of(who).gun.damage, flown = -1) {
     const owner = this.of(who), { gun, side } = owner;
-    this.bullets.push({ side, owner, gun, damage, pos, vel, life: (gun.range * 1.2) / gun.speed, flown });
+    this.bullets.push({ side, owner, gun, damage, pos, vel, life: (gun.range * owner.stretch * 1.2) / gun.speed, flown });
   }
 
   /** prey を省くと、自機のものは狙っている敵を、敵のものは自機を追う */
@@ -967,7 +986,7 @@ export class Duel {
     m.pos.addScaledVector(m.dir, m.speed * dt);
     if (m.pos.y < 0 || this.terrain.heightAt(m.pos.x, m.pos.z) > m.pos.y) {
       // 敵艦の部位は、船体や艦橋と重なっている。1歩ぶん進んだところで船に触れても、信管の届く近さなら当たり
-      if (m.chase === 'jet' && target.girth && target.alive && m.pos.distanceTo(target.craft.pos) < s.fuse + target.girth) return burst();
+      if (m.chase === 'jet' && target.girth && target.alive && m.pos.distanceTo(target.craft.pos) < s.fuse + target.girth * 1.7) return burst();
       out.push({ type: 'boom', pos: m.pos.clone(), hit: false });
       return lost();
     }

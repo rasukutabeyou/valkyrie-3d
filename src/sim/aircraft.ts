@@ -35,6 +35,8 @@ export interface AimHelp {
   pull: { x: number; y: number };
   /** 敵を狙っているあいだの、操作の強さ 0..1 */
   sens: number;
+  /** 照準の先の動きのうち、補助が追う割合 0..1 */
+  share: number;
 }
 
 /**
@@ -105,7 +107,7 @@ export class Aircraft {
   /** 補助で曲がるときの、見た目の傾き -1..1 */
   private lean = 0;
   private readonly tmp = new Vector3();
-  private readonly dq = new Quaternion();
+  protected readonly dq = new Quaternion();
 
   constructor(public spec: FlightSpec) {}
 

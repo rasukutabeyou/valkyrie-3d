@@ -3,6 +3,7 @@ import type { Duel, DuelEvent } from './duel';
 import { leadPoint } from './fighter';
 import type { Foe } from './foe';
 import { clamp, noise2 } from './noise';
+import { OWN_DECK as OWN } from './ships';
 
 /** 飛行機ではない敵の動き。対艦ミサイル、対空砲、発射機、艦橋 */
 export interface Gear {
@@ -15,29 +16,48 @@ const b = new Vector3();
 const c3 = new Vector3();
 const q = new Quaternion();
 
-/** 対艦ミサイル。海面近くまで下りてから、母艦の横腹へ向かう。撃てば落とせる */
+/**
+ * 対艦ミサイルの飛び方。追いかけて撃つ間、海面を気にせずに済む高さで近づき、母艦の手前から斜めに突っ込む。
+ * height / big: 進む高さ(m)  dive: 突っ込み始める距離(m)  weave: 左右に振れる角度(rad)
+ */
+const CRUISE = { height: 330, big: 420, dive: 950, weave: 0.3 };
+
+/** 対艦ミサイル。撃てば落とせる */
 export class Torpedo implements Gear {
   /** 母艦に届くまでの見込み(秒) */
   eta = 99;
   private age = 0;
+  /** 当たりに行く所(船から見た位置)。1発ごとに、船体の別の所を狙う */
+  private readonly goal: Vector3;
+  private readonly seed: number;
+
+  constructor(rand: () => number) {
+    this.goal = new Vector3(0, OWN.h * (0.5 + rand() * 0.4), (rand() * 2 - 1) * OWN.l * 0.62);
+    this.seed = rand() * 6;
+  }
 
   step(d: Duel, x: Foe, dt: number, out: DuelEvent[]) {
     const c = x.fighter.craft, ship = d.ship!, spec = x.def.torpedo!;
     this.age += dt;
-    const to = a.subVectors(ship.craft.pos, c.pos), flat = Math.hypot(to.x, to.z), far = to.length();
-    this.eta = Math.max(0, far - 30) / Math.max(60, c.speed);
-    if (far < 34 || flat < 24) {
+    const to = a.copy(this.goal).setY(this.goal.y - ship.craft.pos.y).add(ship.craft.pos).sub(c.pos), flat = Math.hypot(to.x, to.z), far = to.length();
+    this.eta = Math.max(0, far - OWN.w * 0.6) / Math.max(60, c.speed);
+    const side = Math.abs(c.pos.x - ship.craft.pos.x), along = Math.abs(c.pos.z - ship.craft.pos.z);
+    // 船体は、甲板より細い
+    if (far < 26 || (along < OWN.l && c.pos.y < OWN.h + 4 && side < OWN.w * (c.pos.y > OWN.h * 0.8 ? 1 : 0.62))) {
       this.eta = 0;
       x.lose(c.pos.y < 2 ? 'ground' : 'crash');
       out.push({ type: 'impact', foe: x, pos: c.pos.clone(), big: spec.big });
       d.damage(ship, spec.damage, c.pos, 'missile', out);
       return;
     }
-    // 島を越えるときは高く、海の上では低く飛ぶ。最後は、船体の高さへ合わせる
-    const land = (s: number) => d.terrain.land(c.pos.x + c.vel.x * s, c.pos.z + c.vel.z * s);
-    const floor = Math.max(0, land(0.4), land(1.2), land(2.2)), height = floor > 0 ? floor + 70 : Math.max(18, Math.min(45, flat * 0.05));
-    to.setY(0).normalize();
-    to.y = clamp((height - c.pos.y) / 260, -0.5, 0.7);
+    if (flat > CRUISE.dive) {
+      // 島を越えるときは、さらに高く飛ぶ。難しいほど、左右に振れて狙いを外す
+      const land = (s: number) => d.terrain.land(c.pos.x + c.vel.x * s, c.pos.z + c.vel.z * s);
+      const height = Math.max(spec.big ? CRUISE.big : CRUISE.height, Math.max(land(0.4), land(1.2), land(2.2)) + 70);
+      to.setY(0).normalize();
+      to.y = clamp((height - c.pos.y) / 260, -0.5, 0.7);
+      if (this.age > 1) to.applyAxisAngle(UP, Math.sin(this.age * 1.5 + this.seed) * CRUISE.weave * (spec.weave ?? 0));
+    }
     to.normalize();
     const angle = c.fwd.angleTo(to), turn = Math.min(angle, (this.age < 0.5 ? 0.15 : 0.7) * dt), fwd = b.copy(c.fwd);
     if (angle > 1e-4) fwd.applyAxisAngle(c3.crossVectors(fwd, to).normalize().lengthSq() > 0.5 ? c3 : UP, turn).normalize();
@@ -86,7 +106,11 @@ export class AntiAir extends Mount {
     this.t += dt;
     this.pause -= dt;
     this.burst -= dt;
-    const on = this.ready(d, x, g.range), aim = leadPoint(f, d.player, c3).sub(f.craft.pos).normalize();
+    const on = this.ready(d, x, g.range), aim = leadPoint(f, d.player, c3).sub(f.craft.pos), t = aim.length() / g.speed;
+    // 同じ輪を回り続けると、曲がった先まで読まれる
+    const { craft: c, accel } = d.player, w = accel.length() / Math.max(60, c.speed);
+    if (d.read > 0 && w > 0.02) aim.addScaledVector(c.vel, (Math.sin(w * t) / w - t) * d.read).addScaledVector(accel, ((1 - Math.cos(w * t)) / (w * w)) * d.read);
+    aim.normalize();
     // 休んでいる間も、自機を目で追うように砲身を向けておく
     const off = on || (!d.away && d.player.alive && !d.player.hidden) ? slew(x, aim, 1.5 * (1 - f.jam), dt) : 9;
     if (on && this.free && this.burst <= 0 && this.pause <= 0 && off < 0.12) {
@@ -94,13 +118,13 @@ export class AntiAir extends Mount {
       this.pause = D.burst + D.pause * (0.7 + d.random() * 0.6);
     }
     if (!f.trigger(on && this.burst > 0 && off < 0.3, dt)) return;
-    const err = (D.aim * Math.PI) / 180, dir = b.copy(f.craft.fwd);
+    const err = ((D.aim * Math.PI) / 180) * (1 - 0.45 * d.read), dir = b.copy(f.craft.fwd);
     dir.addScaledVector(f.craft.right, noise2(this.t * 1.3, this.seed) * err).addScaledVector(f.craft.up, noise2(this.t * 1.3, this.seed + 40) * err);
     dir.x += (d.random() - 0.5) * g.spread;
     dir.y += (d.random() - 0.5) * g.spread;
     dir.z += (d.random() - 0.5) * g.spread;
     const at = f.craft.pos.clone().addScaledVector(f.craft.fwd, 7);
-    d.shoot(f, at, dir.normalize().multiplyScalar(g.speed), g.damage);
+    d.shoot(f, at, dir.normalize().multiplyScalar(g.speed).clone(), g.damage);
     out.push({ type: 'flash', foe: x, pos: at.clone(), dir: f.craft.fwd.clone() });
   }
 }

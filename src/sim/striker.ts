@@ -6,7 +6,7 @@ import { Pilot, type Incoming } from './pilot';
 import type { Terrain } from './terrain';
 
 /** 撃つ間合い(m)、撃つときの高さ(m)、離れてから引き返す距離(m) */
-const RUN = { drop: 1950, height: 380, turn: 3300 };
+const RUN = { drop: 2600, height: 420, turn: 4900 };
 
 /**
  * 母艦を狙う攻撃機の操縦士。まっすぐ母艦へ向かい、間合いに入ると対艦ミサイルを放って離れ、また引き返してくる。
@@ -19,10 +19,8 @@ export class Striker extends Pilot {
   private weave = 0.2;
   private bank = 1;
 
-  /** 母艦へ向かっている最中か(離れている間は、急いで止めなくてよい) */
-  get coming() {
-    return this.phase === 'run';
-  }
+  /** 対艦ミサイルを放つまでの見込み(秒)。離れていく間は Infinity */
+  due = Infinity;
 
   think(me: Fighter, ship: Fighter, incoming: Incoming | null, terrain: Terrain, dt: number, mates: { fighter: Fighter }[] = []): ControlInput {
     const c = me.craft, to = this.to.subVectors(ship.craft.pos, c.pos), want = this.want, input = neutralInput();
@@ -35,6 +33,7 @@ export class Striker extends Pilot {
     } else this.mode = 'attack';
 
     const flat = Math.hypot(to.x, to.z);
+    this.due = this.phase === 'run' ? Math.max(0, flat - RUN.drop) / Math.max(100, c.speed) : Infinity;
     to.setY(0).normalize();
     this.flat.set(c.fwd.x, 0, c.fwd.z).normalize();
     /** 追われているか。近くに自機がいて、こちらを向いているとき */

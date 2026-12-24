@@ -8,6 +8,9 @@ export const STD_GUN: GunSpec = {
 /** 敵の機銃。見てから旋回すれば外せるよう、弾を遅くしてある。判定も見た目どおりに細い */
 export const ENEMY_GUN: GunSpec = { ...STD_GUN, damage: 2.8, speed: 1050, size: 0.6, grow: 0, bend: 0, look: { color: 0xff6a3a, length: 20, width: 1 } };
 
+/** 母艦の迎撃砲座。2門で、遠くの対艦ミサイルを狙い撃つ */
+export const TURRET_GUN: GunSpec = { ...STD_GUN, rate: 20, damage: 2.2, speed: 2400, range: 1500, hold: 3.2, cool: 2.6, spread: 0.005, size: 2, grow: 0.002, look: { color: 0xffd27a, length: 60, width: 1.5 } };
+
 /** 機関銃。1つ足すときは parts.ts にも同じ id で名前と値段を書く */
 export const GUNS: Record<string, GunSpec> = {
   'gun-std': STD_GUN,
