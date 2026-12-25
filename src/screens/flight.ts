@@ -298,8 +298,7 @@ export class FlightScreen implements Screen {
     this.ended = 99;
     const { app, s } = this;
     const r = s.battle ? this.finishWar(s.battle) : s.run ? this.finishRun() : s.duel ? this.finishDuel(s.duel) : this.finishCourse();
-    save.data.credits += Math.max(0, r.total);
-    save.commit();
+    save.earn(r.total);
     app.result = r;
     void app.go('sortie/result');
   }

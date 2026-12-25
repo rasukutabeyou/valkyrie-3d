@@ -192,6 +192,7 @@ export class CustomScreen extends HangarBacked {
       const { body } = save.data.loadout;
       if (!save.raise(body, peek)) return;
       this.bought(`レベル${roman(peek)}になりました`);
+      this.leveled();
       this.show(null);
       this.steps[peek - 1].el.focus({ preventScroll: true });
       return;

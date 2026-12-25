@@ -279,7 +279,7 @@ export class App {
     const dir = { ArrowDown: 1, ArrowUp: -1 }[e.code];
     if (!dir || !this.screen || this.path === 'sortie/flight') return;
     const cur = document.activeElement as HTMLElement | null;
-    if (cur instanceof HTMLInputElement) return;
+    if (cur instanceof HTMLInputElement || cur instanceof HTMLTextAreaElement) return;
     const list = [...this.screen.el.querySelectorAll<HTMLElement>('button:not(:disabled), input')].filter((b) => b.offsetParent !== null);
     if (!list.length) return;
     e.preventDefault();

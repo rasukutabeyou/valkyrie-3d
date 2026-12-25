@@ -1,6 +1,27 @@
 import type { App } from '../app/app';
 import type { HangarFocus } from '../render/hangar';
 import type { Screen } from '../app/screen';
+import { save } from '../data/save';
+import { nudge } from '../ui/backup';
+import { FlybyBackdrop } from './backdrop';
+
+let shared: { app: App; bg: FlybyBackdrop } | null = null;
+
+/** 背景に飛行の映像を使う画面の共通処理。root は一番上の画面(その他、ゲーム設定)で、その中を移る間は、映像を途切れさせない */
+export abstract class FlybyBacked implements Screen {
+  readonly view = 'world' as const;
+  readonly inset = true;
+  abstract readonly el: HTMLElement;
+  readonly prepare?: () => void;
+
+  constructor(protected readonly app: App, root: string) {
+    app.audio.engine(null);
+    if (shared?.app === app && app.path.split('/')[0] === root) return;
+    shared = { app, bg: new FlybyBackdrop(app) };
+    this.prepare = () => shared!.bg.prepare();
+  }
+  update(dt: number) { shared!.bg.update(dt); }
+}
 
 /** 背景に格納庫を使う画面の共通処理。ドラッグで機体を回せる */
 export abstract class HangarBacked implements Screen {
@@ -13,6 +34,13 @@ export abstract class HangarBacked implements Screen {
 
   protected focus(f: HangarFocus) {
     this.app.hangar.setFocus(f);
+  }
+
+  /** 機体のレベルを上げたあとに呼ぶ。セーブの書き出しを勧める帯を、機体の上に出す */
+  protected leveled() {
+    if (!save.due) return;
+    this.el.querySelector('.nudge')?.remove();
+    this.el.querySelector('.panel')!.append(nudge(this.app, 'セーブを\u200b書き出して\u200bおきましょう'));
   }
 
   enter() {

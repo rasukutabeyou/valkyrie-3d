@@ -116,6 +116,7 @@ export class SupplyScreen extends HangarBacked {
           const ok = save.raise(p.id, n + 1);
           this.app.applyLoadout();
           this.done(ok, id);
+          this.leveled();
         }));
     });
   }

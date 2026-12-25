@@ -98,9 +98,15 @@ export interface SaveData {
   lastOp: OpId;
   fleetLevel: LevelId;
   fleets: Record<string, FleetRecord>;
+  /** 最後に書き出した時刻(ミリ秒)。まだなら null */
+  exported: number | null;
+  /** 書き出しを勧め始める時刻。0 なら、すぐに勧める。書き出してから進んでいなければ null */
+  remind: number | null;
 }
 
 const KEY = 'valkyrie-3d-v2';
+/** 書き出しを勧めるまでの間 */
+const WEEK = 7 * 86_400_000;
 
 /** loadout と planes[plane] を、同じ1つのものにする */
 function share(d: SaveData) {
@@ -108,7 +114,9 @@ function share(d: SaveData) {
   return d;
 }
 
-const coarse = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
+/** 指で触る機器か */
+export const TOUCH = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
+const QUALITIES: Quality[] = ['low', 'mid', 'high'];
 
 export const defaultSave = (): SaveData => share({
   version: 2,
@@ -121,7 +129,7 @@ export const defaultSave = (): SaveData => share({
   levels: {},
   kept: null,
   supplies: { smoke: 2, booster: 1 },
-  settings: { assist: true, invertPitch: false, sensitivity: 1, bank: 35, aimAssist: 1, aimSens: 0.4, mouse: true, mouseSens: 1, quality: coarse ? 'low' : 'high', fov: 62, tilt: 0.3, speedFx: 0.8, master: 0.7, engine: 0.7, effects: 0.8, padSize: 1, padAlpha: 0.8, stickFloat: true, lefty: false, unlockAll: false },
+  settings: { assist: true, invertPitch: false, sensitivity: 1, bank: 35, aimAssist: 1, aimSens: 0.4, mouse: true, mouseSens: 1, quality: TOUCH ? 'low' : 'high', fov: 62, tilt: 0.3, speedFx: 0.8, master: 0.7, engine: 0.7, effects: 0.8, padSize: 1, padAlpha: 0.8, stickFloat: true, lefty: false, unlockAll: false },
   records: {},
   lastStage: 'archipelago',
   duels: {},
@@ -132,6 +140,8 @@ export const defaultSave = (): SaveData => share({
   lastOp: 'guard',
   fleetLevel: 1,
   fleets: {},
+  exported: null,
+  remind: null,
 });
 
 const BODIES = PARTS.filter((p) => p.slot === 'body');
@@ -144,6 +154,15 @@ const readLevels = (from: unknown, ok: (id: string) => boolean): Levels => {
   }
   return out;
 };
+
+/** 戦績の表。数が入っているところだけを拾い、足りないところは shape の値で埋める */
+function readTable<T extends object>(from: unknown, shape: T) {
+  const out: Record<string, T> = {};
+  if (from && typeof from === 'object') for (const [id, r] of Object.entries(from)) {
+    if (r && typeof r === 'object') out[id] = { ...shape, ...Object.fromEntries(Object.keys(shape).map((k) => [k, r[k]]).filter(([, v]) => typeof v === 'number')) };
+  }
+  return out;
+}
 
 /** 別の装備に差し替えた、古い id と新しい id。買った人の持ち物と選んだものを、そのまま引き継ぐ */
 const RENAMED: [string, string][] = [['stealth-mend', 'stealth-swift']];
@@ -165,6 +184,7 @@ export function parseSave(raw: string | null): SaveData {
       for (const k of Object.keys(d.settings) as (keyof Settings)[]) {
         if (typeof s.settings[k] === typeof d.settings[k]) (d.settings as unknown as Record<string, unknown>)[k] = s.settings[k];
       }
+      if (!QUALITIES.includes(d.settings.quality)) d.settings.quality = defaultSave().settings.quality;
     }
     // 装備は、持っているもの(または全部使える設定)だけを引き継ぐ
     const read = (from: Partial<Pick<SaveData, 'loadout' | 'mods'>>, all: boolean) => {
@@ -190,20 +210,19 @@ export function parseSave(raw: string | null): SaveData {
       const was = read(s.kept, false);
       d.kept = { ...was, planes: three(s.kept, was.loadout, false), levels: readLevels(s.kept.levels, own) };
     }
-    if (s.records && typeof s.records === 'object') {
-      d.records = s.records;
-      // 版2でコースと機体性能が変わったので、以前のタイムとは比べられない
-      if (s.version !== 2) for (const r of Object.values(d.records)) r.bestTime = null;
-    }
+    d.records = readTable(s.records, { bestTime: null, sorties: 0, topSpeed: 0 });
+    // 版2でコースと機体性能が変わったので、以前のタイムとは比べられない
+    if (s.version !== 2) for (const r of Object.values(d.records)) r.bestTime = null;
     if (typeof s.lastStage === 'string') d.lastStage = s.lastStage;
-    if (s.duels && typeof s.duels === 'object') d.duels = s.duels;
-    if (s.runs && typeof s.runs === 'object') d.runs = s.runs;
+    d.duels = readTable(s.duels, { wins: 0, losses: 0, bestTime: null });
+    d.runs = readTable(s.runs, { best: 0, kills: 0, tries: 0 });
     if (MISSIONS.some((m) => m.id === s.lastMission)) d.lastMission = s.lastMission!;
     if (typeof s.lastOpponent === 'string') d.lastOpponent = s.lastOpponent;
     if ([1, 2, 3].includes(s.foeCount!)) d.foeCount = s.foeCount!;
     if (OPS.some((o) => o.id === s.lastOp)) d.lastOp = s.lastOp!;
     if (LEVELS.some((l) => l.id === s.fleetLevel)) d.fleetLevel = s.fleetLevel!;
-    if (s.fleets && typeof s.fleets === 'object') d.fleets = s.fleets;
+    d.fleets = readTable(s.fleets, { wins: 0, tries: 0, best: null });
+    for (const k of ['exported', 'remind'] as const) if (typeof s[k] === 'number') d[k] = s[k];
   } catch {
     /* 読めないセーブは初期値で始める */
   }
@@ -220,9 +239,40 @@ class SaveStore {
   commit() {
     try { localStorage.setItem(KEY, JSON.stringify(this.data)); } catch { /* 保存できなくても遊べる */ }
   }
+  /** 別のセーブに入れ替える */
+  swap(next: SaveData) {
+    this.data = next;
+    this.commit();
+  }
   reset() {
-    const settings = this.data.settings;
-    this.data = { ...defaultSave(), settings };
+    this.swap({ ...defaultSave(), settings: this.data.settings });
+  }
+  /** 進んだときに呼ぶ。書き出したあと、はじめて進んだ日の7日後から、書き出しを勧める。大きく進んだなら、すぐに勧める */
+  private advance(big = false) {
+    this.data.remind = big ? 0 : (this.data.remind ?? Date.now() + WEEK);
+  }
+  /** 書き出しを勧めるときか */
+  get due() {
+    const { remind } = this.data;
+    return remind !== null && Date.now() >= remind;
+  }
+  /** 書き出した */
+  exported() {
+    this.data.exported = Date.now();
+    this.data.remind = null;
+    this.commit();
+  }
+  /** 書き出しを勧められて、「あとで」を選んだ */
+  later() {
+    this.data.remind = Date.now() + WEEK;
+    this.commit();
+  }
+  /** 出撃の報酬を受け取る */
+  earn(credits: number) {
+    if (credits > 0) {
+      this.data.credits += credits;
+      this.advance();
+    }
     this.commit();
   }
   /** 使えるか。買ったものか、全部使える設定なら true */
@@ -279,6 +329,7 @@ class SaveStore {
     if (this.data.owned.includes(id) || this.data.credits < p.price || (p.of && !this.data.owned.includes(p.of))) return false;
     this.data.credits -= p.price;
     this.data.owned.push(id);
+    this.advance();
     this.commit();
     return true;
   }
@@ -300,6 +351,7 @@ class SaveStore {
     d.credits -= cost;
     if (to > 1) d.levels[body] = to;
     else delete d.levels[body];
+    if (!free) this.advance(true);
     this.commit();
     return true;
   }

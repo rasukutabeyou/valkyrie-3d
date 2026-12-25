@@ -2,6 +2,7 @@ import type { ScreenDef } from './screen';
 import { AboutScreen } from '../screens/about';
 import { ControlsScreen } from '../screens/controls';
 import { CustomScreen } from '../screens/custom';
+import { DataScreen } from '../screens/data';
 import { ExtrasScreen } from '../screens/extras';
 import { FlightScreen } from '../screens/flight';
 import { HangarMenuScreen } from '../screens/hangar';
@@ -29,7 +30,8 @@ export const ROUTES: Record<string, ScreenDef> = {
   'sortie/flight': { title: '飛行', menu: false, create: (a) => new FlightScreen(a) },
   'sortie/result': { title: '結果', menu: false, create: (a) => new ResultScreen(a) },
 
-  settings: { title: 'ゲーム設定', desc: '操縦、画質、音量', create: (a) => new SettingsScreen(a) },
+  settings: { title: 'ゲーム設定', desc: '操縦、画質、音量、セーブ', create: (a) => new SettingsScreen(a) },
+  'settings/data': { title: 'セーブ', desc: '書き出しと読み込み', create: (a) => new DataScreen(a) },
 
   extras: { title: 'その他', desc: '操作ガイド、飛行記録', create: (a) => new ExtrasScreen(a) },
   'extras/controls': { title: '操作ガイド', desc: '操作の一覧と、空中戦のコツ', create: (a) => new ControlsScreen(a) },

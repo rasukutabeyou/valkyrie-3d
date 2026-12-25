@@ -1,10 +1,10 @@
 import { HAS_MOUSE, type App } from '../app/app';
-import type { Screen } from '../app/screen';
 import { save, type Quality } from '../data/save';
 import { aimRows } from '../ui/aim-settings';
+import { lastExport } from '../ui/backup';
 import { h, panelScreen, row, segmented, slider } from '../ui/dom';
 import { touchRows } from '../ui/touch-settings';
-import { FlybyBackdrop } from './backdrop';
+import { FlybyBacked } from './base';
 
 /** 買っていないパーツも全部使えるようにする切り替え。カスタム画面にも出す */
 export function unlockRow(app: App, changed?: () => void) {
@@ -18,15 +18,11 @@ export function unlockRow(app: App, changed?: () => void) {
     }, '全パーツを試す'));
 }
 
-export class SettingsScreen implements Screen {
-  readonly view = 'world' as const;
-  readonly inset = true;
+export class SettingsScreen extends FlybyBacked {
   readonly el: HTMLElement;
-  private readonly bg: FlybyBackdrop;
 
   constructor(app: App) {
-    this.bg = new FlybyBackdrop(app);
-    app.audio.engine(null);
+    super(app, 'settings');
     const s = save.data.settings;
     const changed = () => { save.commit(); app.applySettings(); };
     const onoff = (on: string, off: string, key: 'assist' | 'invertPitch', label: string) =>
@@ -34,24 +30,9 @@ export class SettingsScreen implements Screen {
     const vol = (label: string, key: 'master' | 'engine' | 'effects') =>
       slider(label, s[key], 0, 1, 0.05, (v) => `${Math.round(v * 100)}%`, (v) => { s[key] = v; changed(); if (key !== 'engine') app.audio.move(); });
 
-    const reset = h('button', { class: 'btn danger', text: '記録を消す' });
-    let armed = false;
-    reset.addEventListener('click', () => {
-      if (!armed) {
-        armed = true;
-        reset.textContent = '本当に消す(元に戻せません)';
-        return;
-      }
-      save.reset();
-      app.applyLoadout();
-      app.audio.buy();
-      reset.textContent = '消しました';
-      reset.disabled = true;
-      p.credits.refresh();
-    });
-
-    const p = panelScreen(app, 'settings', {
+    this.el = panelScreen(app, 'settings', {
       body: [
+        row('セーブデータ', lastExport(), h('button', { class: 'btn quiet', text: '書き出し・読み込み', onclick: () => { app.audio.confirm(); void app.go('settings/data'); } })),
         unlockRow(app),
         h('h2', { text: '操縦' }),
         row('操縦の方式', 'アシストは左右入力で旋回し、離すと水平に戻る。手動は宙返りもできる', onoff('アシスト', '手動', 'assist', '操縦の方式')),
@@ -74,12 +55,7 @@ export class SettingsScreen implements Screen {
         row('全体', null, vol('全体の音量', 'master')),
         row('エンジン', null, vol('エンジンの音量', 'engine')),
         row('効果音', null, vol('効果音の音量', 'effects')),
-        h('h2', { text: 'データ' }),
-        row('はじめからやり直す', '所持金、パーツ、記録を初期化する。設定は残る', reset),
       ],
-    });
-    this.el = p.el;
+    }).el;
   }
-  prepare() { this.bg.prepare(); }
-  update(dt: number) { this.bg.update(dt); }
 }

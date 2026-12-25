@@ -5,7 +5,7 @@ import { ultSpec } from '../data/ults';
 import { h, panelScreen } from '../ui/dom';
 import { icon, type IconId } from '../ui/icons';
 import { padMap, type UltName } from '../ui/pads';
-import { ExtrasBase } from './extras';
+import { FlybyBacked } from './base';
 
 const ROWS: [string, string, string][] = [
   ['向きを決める', 'マウス', '左スティック'],
@@ -62,10 +62,10 @@ function touchGuide() {
 
 const tips = (list: string[]) => h('ul', { class: 'tips' }, ...list.map((text) => h('li', { text })));
 
-export class ControlsScreen extends ExtrasBase {
+export class ControlsScreen extends FlybyBacked {
   readonly el: HTMLElement;
   constructor(app: App) {
-    super(app);
+    super(app, 'extras');
     const pc = HAS_MOUSE;
     this.el = panelScreen(app, 'extras/controls', {
       body: [
@@ -155,6 +155,8 @@ export class ControlsScreen extends ExtrasBase {
           'ゲートの中央を通ると、報酬が増えます。',
           '宙返りをしたいときは、ゲーム設定で操縦を「手動」にします。',
         ]),
+        h('h2', { text: 'セーブ' }),
+        tips(['セーブは、ブラウザの中に残ります。しばらく開かないと消えることがあるので、ときどき、ゲーム設定の「セーブデータ」から書き出してください。書き出したものは、別のスマホや PC でも読み込めます。']),
       ],
     }).el;
   }
