@@ -66,6 +66,10 @@ export class Foe {
   get hunter() {
     return !this.def.role;
   }
+  /** 撃ち終えて、引き上げていく攻撃機か */
+  get leaving() {
+    return this.pilot instanceof Striker && this.pilot.home;
+  }
   /** 自分から役目を終えて消える */
   lose(by: DownBy) {
     this.fighter.hp = 0;

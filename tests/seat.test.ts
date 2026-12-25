@@ -120,13 +120,102 @@ describe('迎撃砲座', () => {
     // 操縦に戻ると、攻撃機か、そのミサイルを狙っている
     expect(w.d.focus.pilot instanceof Striker || w.d.focus.def.role === 'torpedo').toBe(true);
   });
-  it('ULT を使っている間は着けない。着弾の直前も着けない', () => {
-    const w = start('guard', { plane: { ult: 'ult-frenzy', mod: 'frenzy-std' } });
+  it('ULT を使っている間も着ける。ULT はそのまま続き、終わっても、砲座の機銃は替わらない', () => {
+    for (const [ult, mod] of [['ult-frenzy', 'frenzy-std'], ['ult-over', 'over-ray'], ['ult-shield', 'shield-std'], ['ult-chrono', 'chrono-std']]) {
+      const w = start('guard', { plane: { ult, mod }, level: 3 }), { gun } = w.d.player;
+      alarm(w);
+      w.d.ult.gauge = 1;
+      w.go(1, { ult: true });
+      expect(w.d.ult.phase, ult).toBe('active');
+      expect(w.s.offer, ult).toBe('turret');
+      w.sit();
+      expect([w.s.seat, w.d.ult.phase, w.d.player.gun], ult).toEqual(['turret', 'active', TURRET_GUN]);
+      w.d.ult.left = 0.2;
+      w.go(0.5);
+      expect([w.s.seat, w.d.ult.phase, w.d.player.gun, w.d.player.sight], ult).toEqual(['turret', null, TURRET_GUN, TURRET_GUN]);
+      expect(w.d.player.overheated, ult).toBe(false);
+      w.sit();
+      expect([w.s.seat, w.d.player.gun, w.d.player.sight], ult).toEqual([null, gun, gun]);
+    }
+  });
+  it('続けて来るときは、先頭が間に合わなくても、次の1発のために着ける', () => {
+    const w = start('guard');
+    w.b.flak.off = 1e9;
+    w.go(60, {}, () => inbound(w.d).length > 0);
+    const [a] = inbound(w.d);
+    w.go(20, {}, () => (a.gear as Torpedo).eta < 0.8);
+    const { pos, heading } = a.fighter.craft, back = pos.clone().setY(0).normalize().multiplyScalar(900);
+    w.d.join(a.def, pos.clone().add(back).setY(330), heading, 240, []);
+    w.go(DT);
+    expect(w.s.offer).toBe('turret');
+    w.sit();
+    expect(w.d.focus).not.toBe(a);
+  });
+  it('操縦桿を倒したまま着いても、照準はすぐには的から外れない', () => {
+    const w = start('guard', { aim: 0 });
     alarm(w);
-    w.d.ult.gauge = 1;
-    w.go(DT, { ult: true });
-    expect(w.d.ult.phase).toBe('active');
-    expect(w.s.offer).toBeNull();
+    w.sit();
+    w.go(0.3, { roll: 1, pitch: 1 });
+    expect(off(w)).toBeLessThan(0.12);
+    w.go(0.5, { roll: 1 });
+    expect(off(w)).toBeGreaterThan(0.3);
+  });
+  it('機体に残してきた機銃は、着いている間に冷える', () => {
+    const w = start('guard');
+    alarm(w);
+    Object.assign(w.d.player, { heat: 1, overheated: true });
+    w.sit();
+    w.go(3);
+    w.sit();
+    expect(w.d.player.heat).toBeLessThan(0.1);
+    expect(w.d.player.overheated).toBe(false);
+  });
+  it('戻ると、次に追う攻撃機が正面にいる。すぐ立っても、遠くへは跳ばない', () => {
+    let seen = 0;
+    for (let seed = 1; seed <= 12; seed++) {
+      const w = start('guard', { level: 2, seed });
+      alarm(w);
+      w.sit();
+      w.go(7, {}, () => !w.s.seat);
+      if (w.s.seat) w.sit();
+      const x = w.d.focus;
+      if (!(x.pilot instanceof Striker)) continue;
+      seen++;
+      const c = w.s.craft, to = x.fighter.craft.pos.clone().sub(c.pos);
+      expect(to.length(), `種 ${seed}`).toBeLessThan(1000);
+      expect(c.fwd.angleTo(to), `種 ${seed}`).toBeLessThan(0.25);
+      expect(x.fighter.craft.fwd.angleTo(to), `種 ${seed}`).toBeLessThan(0.5);
+    }
+    expect(seen).toBeGreaterThan(8);
+    const w = start('guard');
+    alarm(w);
+    const from = w.s.craft.pos.clone();
+    w.sit();
+    w.sit();
+    expect(w.s.craft.pos.distanceTo(from)).toBeLessThan(560);
+  });
+  it('敵艦強襲では、敵艦のそばで待ち、戻ると敵艦が正面にある', () => {
+    for (const dist of [1200, 3500]) {
+      const w = start('raid'), t = w.b.target!.pos;
+      w.go(1.5);
+      w.d.player.hp = w.d.player.maxHp = 1e6;
+      w.s.craft.place(V(t.x + dist, 500, t.z), -Math.PI / 2, 0, 300);
+      w.b.big = 0;
+      w.go(DT);
+      // 着弾が近づくまで待つ間も、同じあたりを飛ばせる
+      w.go(40, () => ({ roll: 1 }), () => w.s.offer === 'turret');
+      expect(w.s.seat).toBeNull();
+      const part = w.d.focus;
+      w.sit();
+      w.go(6);
+      if (w.s.seat) w.sit();
+      const c = w.s.craft, to = t.clone().sub(c.pos).setY(0);
+      expect(to.length()).toBeLessThan(2100);
+      expect(c.fwd.clone().setY(0).angleTo(to)).toBeLessThan(0.2);
+      if (part.gear && part.alive && part.def.role !== 'torpedo') expect(w.d.focus).toBe(part);
+    }
+  });
+  it('着弾の直前は着けない', () => {
     const w2 = start('guard');
     w2.b.flak.off = 1e9;
     w2.go(60, {}, () => inbound(w2.d).length > 0);
@@ -246,6 +335,44 @@ describe('旋回射撃', () => {
     expect(m.chase).toBe('jet');
     w.go(DT, { barrel: 1 });
     expect(m.chase).toBeNull();
+  });
+  it('ロールでかわしたミサイルも、かわしたうちに数え、ULT がたまる', () => {
+    const w = start('raid');
+    near(w);
+    w.go(1);
+    const c = w.s.craft, from = c.pos.clone().addScaledVector(c.right.clone().setY(0).normalize(), 900);
+    w.d.launch(w.b.target!.parts[4].fighter, from, c.pos.clone().sub(from), 600);
+    w.go(4, {}, () => (w.d.incoming('player')?.time ?? 9) < 1);
+    const { gauge } = w.d.ult;
+    w.seen.length = 0;
+    w.go(DT, { barrel: 1 });
+    expect(w.seen.some((e) => e.type === 'duel' && e.e.type === 'dodged')).toBe(true);
+    expect(w.d.ult.gauge).toBeGreaterThan(gauge + 0.05);
+  });
+  it('席の出入りを繰り返しても、無敵にはならない', () => {
+    const w = start('raid');
+    near(w);
+    w.go(1);
+    w.sit();
+    expect(w.s.seat).toBeNull();
+    expect(w.d.player.grace).toBeLessThan(0.1);
+    w.go(1.5);
+    w.sit();
+    expect(w.s.seat).toBe('orbit');
+    w.go(3);
+    w.sit();
+    expect(w.d.player.grace).toBeGreaterThan(0.5);
+  });
+  it('旋回射撃から砲座に着いていても、ボタンを押せば操縦に戻る', () => {
+    const w = start('raid', { level: 3 });
+    near(w);
+    w.b.big = 0;
+    w.go(30, {}, () => w.s.offer === 'turret');
+    w.sit();
+    expect(w.s.seat).toBe('turret');
+    w.go(0.5);
+    w.sit();
+    expect(w.s.seat).toBeNull();
   });
   it('迎撃砲座へ移ると、終わったあと旋回射撃に戻る', () => {
     const w = start('raid');

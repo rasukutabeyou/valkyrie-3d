@@ -204,11 +204,11 @@ export class FlightSession {
   get offer(): SeatId | null {
     return this.gunner && this.phase === 'flight' && this.phaseTime > 1.2 ? this.gunner.offer : null;
   }
-  /** 砲手の席に着く。もう着いていて、ほかに着ける席がなければ、操縦に戻る */
+  /** 砲手の席に着く。もう着いていて、ほかに着ける席がなければ、操縦に戻る(旋回射撃から砲座に着いたときも、押せば操縦まで戻る) */
   takeSeat(): SessionEvent[] {
     const g = this.gunner;
     if (!g || (!this.offer && !g.id)) return [];
-    if (!g.sit()) g.leave();
+    if (!g.sit()) g.leave(true);
     return this.seated();
   }
   /** 席が替わった。照準の動かし方は、いちど手放す */
@@ -422,7 +422,7 @@ export class FlightSession {
   /** 砲手の席に着いている間の1歩。操作は砲を動かし、機体は自動で飛ぶ */
   private man(input: ControlInput, out: SessionEvent[]) {
     const g = this.gunner!, d = this.duel!, { x, y } = input.look ?? NONE, mouse = this.pointer.engage(g.mount, input, x, y, STEP) ? this.pointer : null;
-    if (g.step(input, STEP, d.assist(input, STEP, mouse), mouse) || this.battle!.outcome) {
+    if (g.step(input, STEP, d.assist(input, STEP, mouse), mouse, this.duelOut) || this.battle!.outcome) {
       g.leave(!!this.battle!.outcome);
       out.push(...this.seated());
     }

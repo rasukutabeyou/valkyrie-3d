@@ -10,7 +10,7 @@ import type { Gauntlet } from '../sim/gauntlet';
 import type { FlightSession } from '../sim/session';
 import { BattleHud, meters, toneOf } from './battle-hud';
 import { climateRow, rowOf } from './climate';
-import { DIM, face, HEAT, INK, MAIN, MARK, Paint, PLATE, WARN, type Spot, type View } from './paint';
+import { ASIDE, DIM, face, HEAT, INK, MAIN, MARK, Paint, PLATE, WARN, type Spot, type View } from './paint';
 import { missileCue, ultView } from './status';
 
 /** 飛行中の計器。Canvas 2D で画面に重ねる */
@@ -152,7 +152,7 @@ export class Hud extends Paint {
     const mm = `${Math.floor(co.time / 60)}:${(co.time % 60).toFixed(1).padStart(4, '0')}`;
     this.text(mm, tx, ty + 31 * u, 34 * u, 'left', co.time > s.stage.par && !co.completed ? WARN : MAIN, 700);
     this.text(`目標 ${s.stage.par}秒${info.best ? `   自己ベスト ${info.best.toFixed(1)}秒` : ''}`, tx, ty + 58 * u, 15 * u, 'left', DIM);
-    if (s.climate.id === 'frost') climateRow(this, s.climate, tx, ty + 76 * u, u, Math.floor(info.time * 3) % 2 === 0, wide);
+    if (s.climate.id === 'frost') climateRow(this, s.climate, wide && info.lefty ? tx + ASIDE * u : tx, wide && info.lefty ? ty : ty + 76 * u, u, Math.floor(info.time * 3) % 2 === 0, wide);
     }
 
     // --- 消耗品 ---
@@ -183,9 +183,11 @@ export class Hud extends Paint {
     if (info.warn && Math.floor(info.time * 5) % 2 === 0) this.tag('引き起こせ', w / 2, info.touch && h > w ? mid.y + 90 : h * 0.68, 32 * u, WARN);
   }
 
-  /** 警告を出す高さ。縦向きのスマホでは、照準のすぐ上の、レーダーと高度の間 */
+  /** お知らせの下端(px)。出ていなければ 0 */
+  floor = 0;
+  /** 警告を出す高さ。縦向きのスマホでは、照準のすぐ上の、レーダーと高度の間。小さい画面では、お知らせに重ならないよう下げる */
   private high(o: View) {
-    return o.wide ? 0.13 * this.h : o.small ? this.mid.y - 120 : 0.17 * this.h;
+    return o.wide ? 0.13 * this.h : o.small ? Math.max(this.mid.y - 120, o.touch ? this.floor + 18 * o.u : 0) : 0.17 * this.h;
   }
 
   /** マウスで指した向き。機首がここへ向かって動くので、離れている間は線でつなぐ */
@@ -334,7 +336,7 @@ export class Hud extends Paint {
     // スマホでは、お知らせやレーダーの場所を空けるため、名前と時間を1行に収める
     const tight = small && o.touch, run = s.run, war = s.battle;
     const many = d.foes.length > 1;
-    const env = rowOf(s.climate, u);
+    const env = rowOf(s.climate, u), aside = o.wide && o.lefty;
     if (!war) this.versus(d, run, o, env);
 
     // --- 自機の耐久 ---
@@ -343,7 +345,7 @@ export class Hud extends Paint {
     this.bar(tx + 36 * u, hy, 118 * u, 8 * u, hp, hp < 0.35 ? WARN : MAIN);
     this.text(String(Math.ceil(me.hp)), tx + 162 * u, hy + 4 * u, 17 * u, 'left', hp < 0.35 ? WARN : MAIN);
     // 空域の環境。母艦の砲座では、機体のことなので出さない
-    if (env && s.seat !== 'turret') climateRow(this, s.climate, tx, hy + 17 * u, u, blink, o.wide);
+    if (env && s.seat !== 'turret') climateRow(this, s.climate, aside ? tx + ASIDE * u : tx, aside ? ty + 22 * u : hy + 17 * u, u, blink, o.wide);
 
     // --- 武器 ---
     // スマホでは、残りの数をボタンの上に出す(touch.ts)
@@ -351,7 +353,7 @@ export class Hud extends Paint {
 
     // --- レーダー(機首が上) ---
     const R = (small ? 44 : 64) * u;
-    const cx = o.wide ? tx + 205 * u + R : small ? tx + R : tx + R + 6, cy = o.wide ? ty - 8 + R : o.touch ? hy + 26 * u + env + R : h - R - 30 * u;
+    const cx = aside ? w - Math.max(18, this.right) - R : o.wide ? tx + 205 * u + R : small ? tx + R : tx + R + 6, cy = aside ? ty + 46 + R : o.wide ? ty - 8 + R : o.touch ? hy + 26 * u + env + R : h - R - 30 * u;
     g.fillStyle = 'rgba(8,20,28,.34)';
     g.beginPath();
     g.arc(cx, cy, R, 0, 7);
@@ -606,6 +608,9 @@ export class Hud extends Paint {
       const x = this.w - tx;
       this.text(score, x, ty + 12 * u, 38 * u, 'right', up ? MARK : MAIN, 700);
       this.text(mult, x, ty + 44 * u, 22 * u, 'right', c, 700);
+    } else if (o.wide && o.lefty) {
+      this.text(score, tx + ASIDE * u, ty, 25 * u, 'left', up ? MARK : MAIN, 700);
+      this.text(mult, tx + (ASIDE + 150) * u, ty, 19 * u, 'right', c, 700);
     } else if (o.wide) {
       this.text(score, tx, ty + 50 * u + env, 25 * u, 'left', up ? MARK : MAIN, 700);
       this.text(mult, tx + 184 * u, ty + 50 * u + env, 19 * u, 'right', c, 700);

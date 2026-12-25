@@ -7,7 +7,7 @@ import { inbound } from '../sim/seat';
 import type { FlightSession } from '../sim/session';
 import { Striker } from '../sim/striker';
 import { rowOf } from './climate';
-import { DIM, face, HEAT, INK, MAIN, MARK, WARN, type Paint, type View } from './paint';
+import { ASIDE, DIM, face, HEAT, INK, MAIN, MARK, WARN, type Paint, type View } from './paint';
 
 const OWN = new Vector3(0, 0, 0);
 /** 船の名前を出す高さ(m)。艦橋の上 */
@@ -53,7 +53,7 @@ export class BattleHud {
 
     // --- 3機の状態 ---
     // 空域の環境の帯が入るときは、そのぶん下げる
-    const env = rowOf(s.climate, u), box = (tight ? 21 : 25) * u, gap = 4 * u, cx = tight && !o.wide ? tx + 138 * u : tx + (tight ? 36 * u : 0), cy = tight ? (o.wide ? ty + 67 * u + env : ty) : ty + 113 * u + env;
+    const env = rowOf(s.climate, u), aside = o.wide && o.lefty, box = (tight ? 21 : 25) * u, gap = 4 * u, cx = aside ? tx + ASIDE * u : tight && !o.wide ? tx + 138 * u : tx + (tight ? 36 * u : 0), cy = tight ? (o.wide && !aside ? ty + 67 * u + env : ty) : ty + 113 * u + env;
     b.planes.forEach((x, i) => this.chip(cx + i * (box + gap), cy, box, `${x.repair > 0 ? Math.ceil(x.repair) : i + 1}`, x.repair > 0 ? 'wait' : i === b.at && s.phase !== 'crashed' && s.phase !== 'aboard' ? 'on' : ''));
     // 傷ついているときは、母艦へ戻って乗り換えられることを目立たせる(スマホではボタンが受け持つ)
     if (!o.touch && s.canReturn) {
@@ -180,6 +180,7 @@ const dueOf = (x: Foe) => (x.pilot instanceof Striker ? x.pilot.due : Infinity);
 /** 狙っていない敵の、印の色と添える名前。攻撃機は、戦闘機より先に止めたいので目立たせる。timed は、名前に秒数が入っているか */
 export const toneOf = (x: Foe): { color: string; name: string; timed: boolean } => {
   if (x.def.role !== 'strike') return { color: DIM, name: '', timed: false };
+  if (x.leaving) return { color: DIM, name: '撤退中', timed: false };
   const due = dueOf(x), timed = due < SHOW;
   return { color: due < 6 ? WARN : HEAT, name: timed ? `${x.def.rank} 発射まで${Math.ceil(due)}秒` : x.def.rank, timed };
 };

@@ -49,6 +49,8 @@ const USAGE: Record<UltKind, [string, string]> & Record<string, [string, string]
 const BLOCKED = { gun: '機銃', missile: 'ミサイル', ult: '大技', crash: '体当たり' };
 /** 効果がなかったときに伝えるもの。ほかの ULT は、使えば必ず効くか、当たり方が見て分かる */
 const MISS: Partial<Record<UltKind, string>> = { laser: 'は外れた', bird: 'は外れた。速さが落ちている', emp: 'は敵に届かなかった', bless: 'は、敵に届かなかった' };
+/** 使い方の説明が、順番を待てる長さ(秒) */
+const LATE = 8;
 /** もう教えた使い方。出撃し直しても繰り返さない */
 const told = new Set<string>();
 
@@ -232,15 +234,35 @@ export class FlightScreen implements Screen {
     this.msg.replaceChildren(...text.match(/[^、。]+[、。]?/g)!.map((t) => h('span', { text: t })));
     this.msg.classList.add('on');
     this.msgT = secs;
+    this.hud.floor = this.msg.getBoundingClientRect().bottom;
   }
 
-  /** 使い方を、初めてのときだけ伝える。もう伝えたものなら false */
+  /** 使い方を、初めてのときだけ伝える。もう伝えたものか、いま出せないものなら false */
   private teach(id: string, text: string, secs: number) {
     if (told.has(id)) return false;
+    if (this.lessonT > 0) {
+      // 別の説明を読んでいる間は、順番を待つ。待ちきれなければ、次の機会にまた教える
+      const x = this.waiting.find((v) => v.id === id);
+      if (x) x.t = LATE;
+      else this.waiting.push({ id, text, secs, t: LATE });
+      return false;
+    }
     told.add(id);
+    this.waiting = this.waiting.filter((x) => x.id !== id);
     this.say(text, secs);
     this.lessonT = 3;
     return true;
+  }
+  /** 順番を待っている説明。t: あと何秒、場面に合っているとみなすか */
+  private waiting: { id: string; text: string; secs: number; t: number }[] = [];
+  /** 待っている説明を、前の言葉を読み終えたころに出す */
+  private nextLesson(dt: number) {
+    if (this.ended || this.s.duel?.outcome) this.waiting = [];
+    if (!this.waiting.length) return;
+    for (const x of this.waiting) x.t -= dt;
+    this.waiting = this.waiting.filter((x) => x.t > 0);
+    const [x] = this.waiting;
+    if (x && this.lessonT <= 0 && this.msgT < 0.5) this.teach(x.id, x.text, x.secs);
   }
 
   /** 満タンになった ULT の使い方 */
@@ -669,7 +691,11 @@ export class FlightScreen implements Screen {
     app.pipeline.screen = away ? null : w.screen;
 
     this.lessonT -= dt;
-    if (this.msgT > 0 && (this.msgT -= dt) <= 0) this.msg.classList.remove('on');
+    if (this.msgT > 0 && (this.msgT -= dt) <= 0) {
+      this.msg.classList.remove('on');
+      this.hud.floor = 0;
+    }
+    this.nextLesson(dt);
     const c = s.craft;
     const ahead = Math.max(0, s.terrain.heightAt(c.pos.x + c.vel.x * 1.6, c.pos.z + c.vel.z * 1.6));
     const warn = !this.ended && s.phase === 'flight' && !outside && !s.seat && c.pos.y + Math.min(0, c.vel.y) * 1.6 < ahead + 8;

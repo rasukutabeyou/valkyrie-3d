@@ -107,10 +107,10 @@ export class SortieScreen implements Screen {
 
   /** 選んだ空域の環境。影響のない空域では、控えめに1行だけ */
   private paintClimate() {
-    const c = CLIMATES[this.stage.climate];
+    const def = CLIMATES[this.stage.climate], c = (save.data.lastMission === 'course' && def.course) || def;
     this.climate.style.setProperty('--tint', `#${this.stage.tint.toString(16).padStart(6, '0')}`);
     this.climate.classList.toggle('plain', !c.bad);
-    this.climate.replaceChildren(h('p', {}, h('b', { text: c.name }), c.desc, save.data.lastMission === 'fleet' && this.stage.surface === 'lava' ? AFLOAT : null),
+    this.climate.replaceChildren(h('p', {}, h('b', { text: def.name }), c.desc, save.data.lastMission === 'fleet' && this.stage.surface === 'lava' ? AFLOAT : null),
       ...(c.bad && c.good ? [h('dl', {}, h('div', {}, h('dt', { class: 'lose', text: '注意' }), h('dd', { text: c.bad })), h('div', {}, h('dt', { text: '有利' }), h('dd', { text: c.good })))] : []));
   }
 

@@ -10,6 +10,8 @@ export const face = (weight: number, size: number) => `${weight} ${Math.round(si
 export interface Spot { x: number; y: number; r: number }
 /** 画面の大きさと置き場所。u: 文字と線の大きさの倍率  wide: 横向きのスマホ  tx, ty: 左上の隅  nose: 機首の先が映るところ  lefty: 操作ボタンが左にある */
 export interface View { touch: boolean; lefty: boolean; time: number; u: number; small: boolean; wide: boolean; tx: number; ty: number; nose: { x: number; y: number; behind: boolean } }
+/** 横向きのスマホで、操作ボタンが左にあるとき。左上の3行目から下はボタンに隠れるので、そのぶんを、1行目の右のここから並べる(u 倍する前の px) */
+export const ASIDE = 210;
 /** 3D の点が画面のどこに映るか。vx と vy は、画面の外にあるときの方向 */
 export type Shown = { x: number; y: number; behind: boolean; vx: number; vy: number };
 

@@ -18,6 +18,8 @@ import { clamp, damp, lerp, smoothstep } from './noise';
 export const GAIN = { start: 0.35, idle: 1 / 45, chase: 1 / 32, dealt: 0.0032, hurt: 0.004, dodge: 0.09, opening: 1.5 };
 /** 麻痺網の輪が広がる速さ(m/s) */
 const WAVE_SPEED = 2600;
+/** 麻痺網の輪が、対艦ミサイルに与える損害。ふつうのものは落ち、大型は半分ほど壊れる */
+const FRY = 60;
 /** 神鳥に当たった敵が、操縦できなくなる秒数 */
 const RAM_DAZE = 1.4;
 /** 二段の2回目が押せるようになるまでの秒数。続けて押してしまっても、むだにならない */
@@ -234,8 +236,10 @@ export class Ult implements UltState {
     me.hidden = me.immune = me.cold = me.sheltered = this.flying = false;
     me.power = me.rapid = me.agile = me.thrust = me.keen = me.frail = me.craft.drift = 1;
     if (this.kept) {
-      if (this.kept.missile !== me.missile) me.lock = 0;
-      Object.assign(me, this.kept);
+      const { gun, ...rest } = this.kept;
+      if (rest.missile !== me.missile) me.lock = 0;
+      Object.assign(me, rest);
+      (me.stowed ?? me).gun = gun;
       this.kept = null;
     }
     d.releaseFoes();
@@ -513,6 +517,7 @@ const POWERS: Record<UltKind, Power> = {
           foe.shocked = u.left;
           foe.lock = 0;
           out.push({ type: 'shock', foe: x });
+          if (x.def.role === 'torpedo') d.damage(foe, FRY, d.player.craft.pos, 'ult', out);
         }
         if (w.r >= w.max) u.wave = null;
       }
@@ -588,7 +593,7 @@ const POWERS: Record<UltKind, Power> = {
           return;
         }
         x.dir.lerp(toFoe.divideScalar(dist || 1), damp(12, dt)).normalize();
-        const near = here && (mode === 0 ? dist < 190 : dist < 900 && toFoe.dot(me.craft.fwd) > 0.86);
+        const near = here && (mode === 0 ? dist < 190 : dist < 900 && toFoe.dot(me.nose.fwd) > 0.86);
         // 半分の時間だけ、互い違いに撃つ
         if (near && x.wait <= 0 && (u.t * 1.25 + i / n) % 1 < 0.5) {
           x.fire = true;
@@ -647,7 +652,7 @@ const POWERS: Record<UltKind, Power> = {
       u.hit = true;
     },
     end(_u, d) {
-      d.player.heat = 1;
+      (d.player.stowed ?? d.player).heat = 1;
     },
   },
 

@@ -2,10 +2,9 @@ import { Quaternion, Vector3 } from 'three';
 import { SCALE } from '../data/fleet';
 import { TURRET_GUN } from '../data/guns';
 import { Aircraft, neutralInput, type AimHelp, type ControlInput } from './aircraft';
-import type { GunSpec } from './arms';
 import type { Battle } from './battle';
-import type { Duel, Missile } from './duel';
-import { DODGE } from './fighter';
+import type { Duel, DuelEvent, Missile } from './duel';
+import { DODGE, type Fighter } from './fighter';
 import type { Foe } from './foe';
 import { Torpedo } from './gear';
 import { clamp, damp, lerp, smoothstep } from './noise';
@@ -19,6 +18,15 @@ export type SeatId = 'turret' | 'orbit';
 const TURRET = { lead: 2.6, late: 0.9, linger: 0.8 };
 /** 旋回射撃。from: 席に着ける距離(m)  reach: 射程の倍率  height: 回る高さ(m)  speed: 速さ(m/s) */
 export const ORBIT = { from: 2600, reach: 1.6, height: 370, speed: 250 };
+/**
+ * 砲座から操縦へ戻る所。behind: 次に追う攻撃機の後ろ(m)  off / height: 敵艦強襲では、敵艦からの距離と高さ(m)
+ * near / pace: 機体は、着いていた秒数で飛べるぶん(near + 秒数 × pace)までしか、そこへ寄せない
+ */
+const RETURN = { behind: 700, off: 1900, height: 480, near: 500, pace: 700 };
+/** 席を立ったあとの、攻撃が当たらない秒数と、旋回射撃でそれを受け取るのに要る、着いていた秒数。立ったり着いたりを繰り返しても、無敵にはならない */
+const COVER = { time: 1, after: 2.5 };
+/** 席に着いた直後や、砲を向け直した直後に、倒したままの操縦桿が効き始めるまでと、効ききるまで(秒) */
+const EASE = { from: 0.12, to: 0.5 };
 /** 対空砲に動きを読まれる速さ。wait: 読まれ始めるまで  shed: ロールで外せる割合  rest: 次に外せるまで(秒) */
 const READ = { wait: 1.5, shed: 0.8, rest: 3 };
 /** 砲を回す速さ(rad/s)と、上下に向けられる範囲(rad) */
@@ -59,8 +67,8 @@ export class Mount extends Aircraft {
     this.far = far;
   }
 
-  /** 1歩進める。mouse を渡すと、指した向きへ動かす */
-  turn(input: ControlInput, dt: number, help: AimHelp | null, mouse: Pointer | null) {
+  /** 1歩進める。mouse を渡すと、指した向きへ動かす。ease は、操縦桿の効き 0..1 */
+  turn(input: ControlInput, dt: number, help: AimHelp | null, mouse: Pointer | null, ease = 1) {
     const h = this.heading, p = this.pitch, to = v.subVectors(this.spot, this.pos), d = to.length() || 1, grip = help?.grip ?? 0;
     // 載っているものが動いたぶん。照準の補助が敵を追っている割合だけ、補助に任せる
     const keep = (1 - (help ? help.share * grip : 0)) / dt;
@@ -74,7 +82,7 @@ export class Mount extends Aircraft {
     }
     // 照準が的に近いときは細かく、倒しきったときはそのままの速さで動かす
     const soft = (n: number) => (help ? lerp(1, lerp(help.sens, 1, smoothstep(0.6, 0.95, Math.abs(n))), grip) : 1);
-    const nx = clamp(input.pitch * this.sensitivity, -1, 1), ny = clamp(input.roll * this.sensitivity, -1, 1);
+    const nx = clamp(input.pitch * this.sensitivity, -1, 1) * ease, ny = clamp(input.roll * this.sensitivity, -1, 1) * ease;
     this.rate.x += (nx * soft(nx) * TURN.pitch - this.rate.x) * damp(nx ? 14 : 24, dt);
     this.rate.y += (ny * soft(ny) * TURN.yaw - this.rate.y) * damp(ny ? 14 : 24, dt);
     const follow = (k: 'x' | 'y') => (help ? (help.follow[k] + help.pull[k]) * grip : 0);
@@ -108,11 +116,12 @@ export class Gunner {
   readonly prevQuat = new Quaternion();
   readonly viewPos = new Vector3();
   readonly viewQuat = new Quaternion();
-  /** 迎撃砲座に着く前の席と、機銃 */
+  /** 迎撃砲座に着く前の席と、そのとき狙っていた敵艦の部位 */
   private back: SeatId | null = null;
-  private kept: { gun: GunSpec; heat: number; overheated: boolean } | null = null;
-  /** 的がなくなってからの秒数 */
+  private goal: Foe | null = null;
+  /** 的がなくなってからの秒数と、砲を向け直してからの秒数 */
   private idle = 0;
+  private fresh = 0;
   /** 旋回の向き(1: 時計回り)と、ロールで変えた高さ */
   private way = 1;
   private lift = 0;
@@ -124,11 +133,14 @@ export class Gunner {
 
   /** いま着ける席。なければ null */
   get offer(): SeatId | null {
-    const { d, b } = this;
+    const { d, b, threat: x } = this;
     if (b.outcome || d.ult.flying || d.ult.phase === 'charge') return null;
-    const [x] = inbound(d);
-    if (this.id !== 'turret' && x && etaOf(x) < TURRET.lead + TURRET_GUN.range / x.def.torpedo!.speed && etaOf(x) > TURRET.late) return d.ult.phase ? null : 'turret';
+    if (this.id !== 'turret' && x && etaOf(x) < TURRET.lead + TURRET_GUN.range / x.def.torpedo!.speed) return 'turret';
     return !this.id && b.target && this.gap < ORBIT.from ? 'orbit' : null;
+  }
+  /** いちばん早く着弾する対艦ミサイル。もう間に合わないものは除く */
+  private get threat(): Foe | undefined {
+    return inbound(this.d).find((x) => etaOf(x) > TURRET.late);
   }
   /** 敵艦までの、水平の距離 */
   private get gap() {
@@ -141,9 +153,11 @@ export class Gunner {
     const { d, offer: id } = this, me = d.player, m = this.mount;
     if (!id) return false;
     if (id === 'turret') {
-      const [x] = inbound(d), at = x.fighter.craft.pos;
+      const x = this.threat!, at = x.fighter.craft.pos;
       this.back = this.id;
-      this.kept = { gun: me.gun, heat: me.heat, overheated: me.overheated };
+      this.goal = this.b.target?.parts.includes(d.focus) ? d.focus : null;
+      if (this.b.target && !this.back) this.wind();
+      me.stowed = { gun: me.gun, heat: me.heat, overheated: me.overheated };
       me.gun = me.sight = TURRET_GUN;
       me.heat = 0;
       me.overheated = false;
@@ -155,8 +169,7 @@ export class Gunner {
     } else {
       const c = me.craft, t = this.b.target!.pos;
       this.back = null;
-      // いま進んでいる向きのまま、回り始める
-      this.way = Math.sign((c.pos.x - t.x) * c.vel.z - (c.pos.z - t.z) * c.vel.x) || 1;
+      this.wind();
       this.lift = this.read = this.shedIn = 0;
       m.tilt = TILT.orbit;
       m.ride(c.pos, c.vel, c.pos.distanceTo(t));
@@ -169,10 +182,16 @@ export class Gunner {
     return true;
   }
 
+  /** 敵艦のまわりを回る向きを、いま進んでいる向きに合わせる */
+  private wind() {
+    const { pos, vel } = this.d.player.craft, t = this.b.target!.pos;
+    this.way = Math.sign((pos.x - t.x) * vel.z - (pos.z - t.z) * vel.x) || 1;
+  }
+
   private enter(id: SeatId | null) {
     const { d, mount: m } = this;
     this.id = d.seat = id;
-    this.t = this.idle = 0;
+    this.t = this.idle = this.fresh = 0;
     // 母艦の砲座に着いている間、機体は狙われない
     d.away = id === 'turret';
     d.player.nose = id ? m : d.player.craft;
@@ -191,48 +210,78 @@ export class Gunner {
 
   /** 席を立つ。all なら、前の席にも戻らない */
   leave(all = false) {
-    const { d, back } = this, me = d.player;
-    if (!this.id) return;
-    if (this.kept) {
-      Object.assign(me, this.kept);
+    const { d, back, goal, id, prey } = this, me = d.player;
+    if (!id) return;
+    if (me.stowed) {
+      Object.assign(me, me.stowed);
       me.sight = me.gun;
-      this.kept = null;
+      me.stowed = null;
     }
-    const next = this.id === 'turret' && back === 'orbit' && !all && !d.outcome && me.alive ? back : null;
-    this.back = null;
+    const next = id === 'turret' && back === 'orbit' && !all && !d.outcome && me.alive ? back : null;
+    this.back = this.goal = null;
     this.read = d.read = 0;
     if (next) {
       const m = this.mount, c = me.craft, t = this.b.target!.pos;
       m.tilt = TILT.orbit;
       m.ride(c.pos, c.vel, c.pos.distanceTo(t));
-      m.face(t);
-    } else if (me.alive) me.grace = Math.max(me.grace, 1);
+      m.face(goal?.alive ? goal.fighter.craft.pos : t);
+    } else if (me.alive && !d.outcome) {
+      if (id === 'turret') this.meet(me, prey?.fighter.craft);
+      if (id === 'turret' || this.t > COVER.after) me.grace = Math.max(me.grace, COVER.time);
+    }
     this.enter(next);
-    const see = next ? d.live.find((x) => d.fits(x) && !x.fighter.sealed) : this.prey ?? d.live.find((x) => !x.gear);
+    const see = goal?.alive ? goal : next ? d.live.find((x) => d.fits(x) && !x.fighter.sealed) : prey ?? (this.b.target ? this.part : d.live.find((x) => !x.gear));
     if (see) d.select(see);
   }
 
-  /** 次に追う攻撃機。母艦へ向かっているものを先にする */
+  /** 次に追う攻撃機。母艦へ向かっているものを先にし、引き上げていくものは追わない */
   private get prey(): Foe | undefined {
     const at = this.d.player.craft.pos, due = (x: Foe) => (x.pilot as Striker).due;
-    return this.d.live.filter((x) => x.pilot instanceof Striker).sort((a, b) => Math.min(due(a), 40) - Math.min(due(b), 40) || a.fighter.craft.pos.distanceTo(at) - b.fighter.craft.pos.distanceTo(at))[0];
+    return this.d.live.filter((x) => x.pilot instanceof Striker && !x.leaving).sort((a, b) => Math.min(due(a), 40) - Math.min(due(b), 40) || a.fighter.craft.pos.distanceTo(at) - b.fighter.craft.pos.distanceTo(at))[0];
+  }
+  /** いちばん近い、撃てる敵艦の部位 */
+  private get part(): Foe | undefined {
+    const at = this.d.player.craft.pos;
+    return this.b.target?.parts.filter((x) => x.alive && !x.fighter.sealed).sort((a, b) => a.fighter.craft.pos.distanceTo(at) - b.fighter.craft.pos.distanceTo(at))[0];
+  }
+
+  /**
+   * 砲座から操縦へ戻るとき、機体を、次の相手が正面に見える所へ寄せる。追う攻撃機がいればその後ろ、敵艦強襲なら敵艦の手前。
+   * 画面は切り替わるので、流れては見えない
+   */
+  private meet(me: Fighter, x: Aircraft | undefined) {
+    const { d } = this, c = me.craft, ship = this.b.target?.pos;
+    if (x) v.copy(x.pos).addScaledVector(w.copy(x.fwd).setY(0).normalize(), -RETURN.behind).y += 40;
+    else if (ship) v.subVectors(c.pos, ship).setY(0).normalize().multiplyScalar(RETURN.off).add(ship).setY(RETURN.height);
+    else return;
+    v.sub(c.pos);
+    const at = v.clampLength(0, RETURN.near + this.t * RETURN.pace).add(c.pos), look = x?.pos ?? ship!, h = Math.atan2(look.x - at.x, at.z - look.z);
+    // 行く手の島より高い所へ置く
+    const land = Math.max(...[0, 300, 600, 900].map((s) => d.terrain.heightAt(at.x + Math.sin(h) * s, at.z - Math.cos(h) * s)));
+    at.y = Math.max(at.y, land + 140, 200);
+    c.place(at, h, 0, clamp(x ? x.speed + 50 : 300, 240, 400));
+    me.sync();
   }
 
   /** 1歩進める。席を立つときは true */
-  step(input: ControlInput, dt: number, help: AimHelp | null, mouse: Pointer | null) {
-    const { d, b, mount: m } = this, me = d.player, c = me.craft;
+  step(input: ControlInput, dt: number, help: AimHelp | null, mouse: Pointer | null, out: DuelEvent[]) {
+    const { d, b, mount: m } = this, me = d.player, c = me.craft, ease = smoothstep(EASE.from, EASE.to, (this.fresh += dt));
     this.t += dt;
     this.mark();
     if (this.id === 'turret') {
       this.park(c, dt);
-      m.turn(input, dt, help, mouse);
-      const left = inbound(d);
+      m.turn(input, dt, help, mouse, ease);
+      // 機体に残してきた機銃は、その間に冷える
+      const gun = me.stowed!, left = inbound(d);
+      gun.heat = Math.max(0, gun.heat - dt / gun.gun.cool);
+      if (gun.heat < 0.35) gun.overheated = false;
       // 次の的が視界の外にあるときは、そちらへ向け直す
       if (left.length && !d.focus.alive) {
-        d.select(left[0]);
-        const at = left[0].fighter.craft.pos;
+        const x = this.threat ?? left[0], at = x.fighter.craft.pos;
+        d.select(x);
         if (v.subVectors(at, m.pos).angleTo(m.fwd) > 0.42) {
           m.face(at);
+          this.fresh = 0;
           this.mark();
           mouse?.release();
         }
@@ -243,20 +292,20 @@ export class Gunner {
     const t = b.target!.pos;
     this.circle(input, c, t, dt);
     m.ride(c.pos, c.vel, c.pos.distanceTo(t));
-    m.turn(input, dt, help, mouse);
+    m.turn(input, dt, help, mouse, ease);
     d.read = this.read = this.t > READ.wait ? Math.min(1, this.read + dt / b.grade.read) : 0;
     this.shedIn -= dt;
-    if (input.barrel && this.shedIn <= 0) this.shed();
+    if (input.barrel && this.shedIn <= 0) this.shed(out);
     return false;
   }
 
   /** ロールで、読まれた動きを外す。間合いが合えば、迫るミサイルもかわす */
-  private shed() {
+  private shed(out: DuelEvent[]) {
     const { d } = this, shot = d.incoming('player');
     this.read *= 1 - READ.shed;
     this.shedIn = READ.rest;
     this.lift = this.lift > 0 ? -70 : 90;
-    if (shot && shot.time < DODGE.from && shot.time > DODGE.to * 0.6) (shot.ref as Missile).chase = null;
+    if (shot && shot.time < DODGE.from && shot.time > DODGE.to * 0.6) d.slip(shot.ref as Missile, out);
   }
 
   /** 敵艦のまわりを回る。加速と減速で、速さだけは変えられる */
@@ -268,9 +317,9 @@ export class Gunner {
     this.head(c, w, ORBIT.height + this.lift, input.boost ? 380 : input.brake ? 190 : ORBIT.speed, dt, input.barrel);
   }
 
-  /** 迎撃砲座に着いている間の自機。次の攻撃機の後ろへ回り込んでおく。旋回射撃の途中だったら、回り続ける */
+  /** 迎撃砲座に着いている間の自機。次の攻撃機の後ろへ回り込んでおく。敵艦強襲では、敵艦のまわりを回って待つ */
   private park(c: Aircraft, dt: number) {
-    if (this.back === 'orbit') return this.circle(neutralInput(), c, this.b.target!.pos, dt);
+    if (this.b.target) return this.circle(neutralInput(), c, this.b.target.pos, dt);
     const x = this.prey?.fighter.craft;
     if (x) {
       v.copy(x.pos).addScaledVector(x.fwd, -750).sub(c.pos);

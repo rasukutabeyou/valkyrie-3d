@@ -138,6 +138,8 @@ const JAM = { max: 0.35, fade: 3 };
 const FLAK = { range: 750, cone: 0.4, time: 0.22, ship: 0.4, big: 1.1 };
 /** 雲に隠れた相手を、ミサイルが見失うまで(秒) */
 const FOG = 0.35;
+/** 敵艦の砲台や艦橋に、全弾斉射の小型ミサイルが効く割合。動かない的には全弾が当たるので、そのままだと、これだけで勝ててしまう */
+const PLATED = 0.7;
 /** 花火が分かれる、敵までの残り時間(秒) */
 const SPLIT = 0.55;
 /**
@@ -612,7 +614,7 @@ export class Duel {
   /** 次に狙う敵を選ぶ順番。正面に近く、距離が近いほど先 */
   private rank(x: Foe) {
     const { nose } = this.player, to = this.v.subVectors(x.fighter.craft.pos, nose.pos), dist = to.length();
-    return nose.fwd.angleTo(to) + dist / 2500 - (x.def.heed ?? 0);
+    return nose.fwd.angleTo(to) + dist / 2500 - (x.leaving ? -1 : (x.def.heed ?? 0));
   }
 
   /** 敵が2機以上のとき、同時に攻めてくる数を絞り、残りは遠巻きに回らせる。ミサイルも、続けざまには撃たせない */
@@ -750,13 +752,13 @@ export class Duel {
       a.lock = clamp(a.lock + (seen && clear > 0 ? (dt * clear) / foe.def.lockTime : -dt * 1.6), 0, 1);
       return;
     }
-    // 残り火は、後ろの敵を捕捉する。手綱は、捕捉がいらない
+    // 残り火は、後ろの敵を捕捉する。手綱と流星は、捕捉がいらない(流星は、雲の中からでも撃てる)
     const miss = m.guide === 'rear' ? Math.PI - off : off;
     if (m.guide === 'nose') a.lock = b.alive && !b.hidden && dist < m.range ? 1 : 0;
-    else if (b.alive && !b.hidden && dist < m.range && miss < m.cone && clear > 0) {
+    else if (b.alive && !b.hidden && dist < m.range && miss < m.cone && (clear > 0 || !m.lock)) {
       const front = m.guide === 'rear' ? 0 : clamp(-to.dot(b.craft.fwd), 0, 1);
       // 正面に捉えているほど早い
-      a.lock = Math.min(1, a.lock + (dt * a.keen * clear) / ((0.9 + front * 0.5) * (miss < 0.14 ? 0.55 : 1) * m.lock * a.kit.lock));
+      a.lock = Math.min(1, a.lock + (dt * a.keen * (clear || 1)) / ((0.9 + front * 0.5) * (miss < 0.14 ? 0.55 : 1) * m.lock * a.kit.lock));
       if (before < 1 && a.lock >= 1) out.push({ type: 'locked' });
     } else a.lock = Math.max(0, a.lock - dt * 2.4);
   }
@@ -970,7 +972,8 @@ export class Duel {
       // 照り返しの結界に当たったものは、爆発せずに向きを変える
       if (target !== me || !this.ult.mirror || me.grace > 0) out.push({ type: 'boom', pos: m.pos.clone(), hit: true });
       // 全弾斉射の小型ミサイルは、ULT の損害として数える(とどめの記録、報酬、ゲージのたまり方)
-      this.damage(target, s.damage, m.pos, s === this.ult.swarm ? 'ult' : 'missile', out, m.owner);
+      const swarm = s === this.ult.swarm;
+      this.damage(target, s.damage * (swarm && target.girth ? PLATED : 1), m.pos, swarm ? 'ult' : 'missile', out, m.owner);
       if (s.shake && target.alive && target.side === 'enemy') this.foeOf(target).pilot.tire(s.shake);
       return false;
     };
@@ -1026,6 +1029,13 @@ export class Duel {
       return lost();
     }
     return true;
+  }
+
+  /** 旋回射撃のロールで、迫るミサイルをかわした */
+  slip(m: Missile, out: DuelEvent[]) {
+    m.chase = null;
+    m.close = true;
+    this.dodged(m, out);
   }
 
   /** 自機のすぐ近くまで来たミサイルが、通り過ぎるか消えた */

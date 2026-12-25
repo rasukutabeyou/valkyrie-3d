@@ -62,7 +62,7 @@ export const ULTS: UltDef[] = [
   {
     // power: 1秒あたりの損害  reach: 届く半径  extra: 敵に残る舵の効き
     id: 'ult-emp', kind: 'emp', name: '麻痺網', price: 2800,
-    desc: '電磁波の輪を広げる。届いた敵は舵がほとんど効かず、武器もフレアも使えなくなる。',
+    desc: '電磁波の輪を広げる。届いた敵は舵がほとんど効かず、武器もフレアも使えなくなる。飛んでいるミサイルは落ちる。',
     base: { fill: 0.9, charge: 0.25, time: 4.6, power: 0, size: 0, reach: 1500, count: 1, extra: 0.2, color: 0x7ab8ff },
     mods: [
       std('emp-std', '1500m以内の敵を4.6秒間しびれさせる。'),
@@ -95,7 +95,7 @@ export const ULTS: UltDef[] = [
   {
     // power: 1発の威力  count: 発数  extra: フレアに騙される確率の倍率
     id: 'ult-barrage', kind: 'barrage', name: '全弾斉射', price: 3000,
-    desc: '小型ミサイルを一斉に放つ。煙の尾を引いて四方から敵へ群がる。ミサイルの残りとは関係なく撃てる。',
+    desc: '小型ミサイルを一斉に放つ。四方から敵へ群がる。ミサイルの残りとは関係なく撃てる。敵艦の部位には、効きが7割に落ちる。',
     base: { fill: 1, charge: 0.2, time: 0.9, power: 17, size: 10, reach: 3000, count: 12, extra: 0.8, color: 0xffd9a0 },
     mods: [
       std('barrage-std', '12発を続けざまに撃つ。'),
@@ -166,7 +166,7 @@ export const ULTS: UltDef[] = [
     desc: '機体の力をすべて引き出す。威力、連射、旋回、推力、捕捉の速さ、守りが、少しずつ全部上がる。',
     base: { fill: 1, charge: 0.4, time: 7, power: 1.22, size: 0, reach: 0, count: 0, extra: 1.12, color: 0xffc84a },
     mods: [
-      std('over-std', '7秒の間、すべての力が約2割上がる。'),
+      std('over-std', '7秒の間、力が約2割上がる。旋回だけは約1割。'),
       { id: 'over-ray', name: '光弾', desc: '力の上がり方は1割。機銃が、速くて遠くまで届き、敵を突き抜ける光の弾に替わる。', price: 2000, set: { power: 1.1, extra: 1.06, size: 1, color: 0x8af0ff } },
       { id: 'over-meteor', name: '流星', desc: '力の上がり方は1割。ミサイルが、捕捉しなくても次々に撃てる流星に替わる。14発まで。', price: 2000, set: { power: 1.1, extra: 1.06, size: 2, count: 14, color: 0xff9a3a } },
     ],

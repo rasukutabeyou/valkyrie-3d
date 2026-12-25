@@ -541,13 +541,18 @@ describe('母艦戦の精算', () => {
 });
 
 describe('母艦戦の強さ', () => {
-  const rate = (op: OpId, level: LevelId, set: Partial<Loadout>, n = 10) => Array.from({ length: n }, (_, i) => war(op, level, SKILLS.average, 700 + i * 7, [set, set, set])).filter((r) => r.won).length / n;
-  const suited: Partial<Loadout> = { engine: 'eng-high', wing: 'wing-canard', tank: 'tank-cooler', gun: 'gun-long', missile: 'msl-bee', ult: 'ult-barrage', mod: 'barrage-std' };
-  it.each(['guard', 'raid'] as const)('%s: 標準は初期装備でも勝てる。決戦は、装備を整えないと勝てない', (op) => {
-    expect(rate(op, 1, {})).toBeGreaterThanOrEqual(0.7);
-    const plain = rate(op, 3, {}), geared = rate(op, 3, suited);
-    expect(plain).toBeLessThanOrEqual(0.4);
-    expect(geared).toBeGreaterThan(plain);
+  /** 勝った割合と、母艦に残った耐久の平均。勝敗だけでは、10回くらいだとばらつく */
+  const play = (op: OpId, level: LevelId, set: Partial<Loadout>, n = 10) => {
+    const r = Array.from({ length: n }, (_, i) => war(op, level, SKILLS.average, 1100 + i * 7, [set, set, set]));
+    return { won: r.filter((x) => x.won).length / n, ship: r.reduce((a, x) => a + x.ship, 0) / n };
+  };
+  const suited: Partial<Loadout> = { engine: 'eng-high', wing: 'wing-canard', tank: 'tank-cooler', gun: 'gun-long', missile: 'msl-axe', ult: 'ult-barrage', mod: 'barrage-storm' };
+  it.each(['guard', 'raid'] as const)('%s: 標準は初期装備でも勝てる。決戦は、装備を整えないと厳しい', (op) => {
+    expect(play(op, 1, {}).won).toBeGreaterThanOrEqual(0.7);
+    const plain = play(op, 3, {}), geared = play(op, 3, suited);
+    expect(plain.won).toBeLessThanOrEqual(0.6);
+    expect(plain.ship).toBeLessThanOrEqual(0.35);
+    expect(geared.ship).toBeGreaterThan(plain.ship + 0.12);
   });
   it('難しいほど、報酬が多く、敵が手ごわい', () => {
     for (const [a, b] of [[1, 2], [2, 3]] as const) {

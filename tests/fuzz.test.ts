@@ -39,7 +39,7 @@ function wrong(s: FlightSession): string | null {
   const me = d.player, g = s.gunner;
   if (d.seat !== s.seat || me.nose !== (s.seat ? g!.mount : s.craft)) return `席と照準が食い違う ${d.seat} ${s.seat}`;
   if (s.seat && !(fin(s.aimPos, g!.mount.fwd) && g!.read >= 0 && g!.read <= 1 && s.phase === 'flight')) return `席の状態 ${s.phase} ${g!.read}`;
-  if (s.seat === 'turret' ? u.phase !== null || !d.away : d.read > 0 && !s.seat) return '迎撃砲座で ULT が動いているか、機体が狙われている';
+  if (s.seat === 'turret' ? u.phase === 'charge' || u.flying || !d.away || me.gun !== TURRET_GUN || !me.stowed : (d.read > 0 && !s.seat) || me.stowed) return '迎撃砲座で、機体が狙われているか、機銃が食い違う';
   if (!(s.climate.level >= 0 && s.climate.level <= 1 && s.climate.turn > 0.6 && s.climate.turn <= 1)) return `環境 ${s.climate.level} ${s.climate.turn}`;
   if (u.phase === null && (me.gun !== (s.seat === 'turret' ? TURRET_GUN : s.build.gun) || me.missile !== s.build.missile || me.sight !== me.gun || me.sheltered || d.foes.some((x) => x.fighter.weak !== 1))) return 'ULT で替えた武器か、呪いが残っている';
   if (u.phase === null && [me.power, me.rapid, me.agile, me.thrust, me.keen, me.frail].some((k) => k !== 1)) return 'ULT の倍率が残っている';
@@ -113,8 +113,8 @@ describe('母艦戦も、でたらめな装備と操作で壊れない', () => {
         }
         const bad = wrong(s);
         if (bad) throw new Error(bad + where(t));
-        const jets = d.live.filter((x) => !x.gear).length;
-        if (jets > 4 || d.foes.length > 40) throw new Error(`敵が多すぎる ${jets}/${d.foes.length}${where(t)}`);
+        const jets = d.live.filter((x) => !x.gear && !x.leaving).length;
+        if (jets > 4 || d.live.filter((x) => !x.gear).length > 9 || d.foes.length > 40) throw new Error(`敵が多すぎる ${jets}/${d.foes.length}${where(t)}`);
         if (!(b.hp >= 0 && b.hp <= 1) || b.planes.some((p) => !(p.repair >= 0 && p.repair <= 60))) throw new Error(`母艦 ${b.hp} 修理 ${b.planes.map((p) => p.repair)}${where(t)}`);
         if (d.outcome !== b.outcome) throw new Error(`決着が食い違う ${d.outcome} ${b.outcome}${where(t)}`);
         // でたらめな間を置いて、次の機体で出る。飛んでいるときも、ときどき母艦へ戻ってみる

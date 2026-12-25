@@ -44,6 +44,8 @@ export class Fighter {
   nose: Aircraft;
   /** 機銃の射程の倍率。大きくて遅い的を撃つときと、砲手の席に着いている間に伸びる */
   stretch = 1;
+  /** 母艦の砲座に着いている間、機体に残してきた機銃 */
+  stowed: { gun: GunSpec; heat: number; overheated: boolean } | null = null;
 
   // --- 状態異常と、ULT による強化 ---
   /** 舵の鈍り 0..0.35(撹乱弾) */

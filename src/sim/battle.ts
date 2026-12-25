@@ -27,8 +27,10 @@ export const HOME = 1800;
 const SHIP_HP = 1000;
 /** 母艦の近接防御。届く距離(m)、1秒の威力、撃ち続ける長さと、次に撃てるまで(秒) */
 const FLAK = { range: 1000, power: 34, on: 1.6, off: 13 };
-/** 同時に飛ぶ敵機の上限。スマホでも滑らかに動き、追いきれる数 */
+/** 同時に飛ぶ敵機の上限(引き上げていくものは除く)。スマホでも滑らかに動き、追いきれる数 */
 const MAX_JETS = 4;
+/** 引き上げる攻撃機を消すときの、自機からの距離(m) */
+const SIGHT = 2600;
 /** 敵が現れる距離(m)。母艦から見た攻撃機と、自機から見た戦闘機 */
 const FAR = { strike: 7600, hunt: 4300 };
 /** 敵艦の大型ミサイル */
@@ -227,6 +229,8 @@ export class Battle {
 
   private bomb(d: Duel, x: Foe, p: Striker) {
     p.hunter = d.away ? null : d.player;
+    // 撃ち終えて戦場を離れた。追ってきた自機の目の前では消さない
+    if (p.gone && x.alive && x.fighter.craft.pos.distanceTo(d.player.craft.pos) > SIGHT) x.lose('ground');
     if (p.drop) this.drops.push({ from: x, left: p.drop, t: 0 });
     p.drop = 0;
   }
@@ -328,7 +332,7 @@ export class Battle {
     }
     // 終わりぎわに現れても、何も起きないまま時間切れになる
     if (this.left < 10) return;
-    const jets = d.live.filter((x) => !x.gear), hunt = jets.filter((x) => x.hunter).length, home = this.ship.craft.pos, near = () => this.bearing + (d.random() - 0.5) * 0.7;
+    const jets = d.live.filter((x) => !x.gear && !x.leaving), hunt = jets.filter((x) => x.hunter).length, home = this.ship.craft.pos, near = () => this.bearing + (d.random() - 0.5) * 0.7;
     let room = MAX_JETS - jets.length;
     // 名のある1機は、ほかより先に出す。前の戦闘機が残っていても待たない
     if (due.ace && room > 0 && !d.away) {

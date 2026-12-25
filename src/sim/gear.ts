@@ -142,7 +142,7 @@ export class Launcher extends Mount {
     this.wait -= dt;
     const dir = a.subVectors(d.player.craft.pos, f.craft.pos).normalize().clone();
     if (on) slew(x, dir, 1.1, dt);
-    f.lock = clamp(f.lock + (on && this.wait <= 0 ? dt / x.def.lockTime : -dt * 1.5), 0, 1);
+    f.lock = clamp(f.lock + (on && this.wait <= 0 && !d.climate?.hides(f, d.player) ? dt / x.def.lockTime : -dt * 1.5), 0, 1);
     if (f.lock < 1) return;
     f.lock = 0;
     this.wait = x.def.missileGap * (0.8 + d.random() * 0.4);
