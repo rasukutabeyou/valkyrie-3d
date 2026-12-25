@@ -8,13 +8,15 @@ export const MAIN = '#e6fff0', DIM = 'rgba(236,255,244,.82)', MARK = '#ffd21f', 
 export const face = (weight: number, size: number) => `${weight} ${Math.round(size)}px ${FONT}`;
 
 export interface Spot { x: number; y: number; r: number }
-/** 画面の大きさと置き場所。u: 文字と線の大きさの倍率  wide: 横向きのスマホ  tx, ty: 左上の隅  nose: 機首の先が映るところ */
-export interface View { touch: boolean; time: number; u: number; small: boolean; wide: boolean; tx: number; ty: number; nose: { x: number; y: number; behind: boolean } }
+/** 画面の大きさと置き場所。u: 文字と線の大きさの倍率  wide: 横向きのスマホ  tx, ty: 左上の隅  nose: 機首の先が映るところ  lefty: 操作ボタンが左にある */
+export interface View { touch: boolean; lefty: boolean; time: number; u: number; small: boolean; wide: boolean; tx: number; ty: number; nose: { x: number; y: number; behind: boolean } }
+/** 横向きのスマホで、操作ボタンが左にあるとき。左上の3行目から下はボタンに隠れるので、そのぶんを、1行目の右のここから並べる(u 倍する前の px) */
+export const ASIDE = 210;
 /** 3D の点が画面のどこに映るか。vx と vy は、画面の外にあるときの方向 */
 export type Shown = { x: number; y: number; behind: boolean; vx: number; vy: number };
 
 /** 計器に出る言葉。ここにない文字が出ても困らないが、初めて出る瞬間に少し止まることがある */
-const WORDS = 'ミサイル接近今左右へ急旋回またはフレア引きつけて捕捉されている後ろを取敵が姿消している見えない機首で操る遠い近好麻痺ひるみ鈍り撃冷却中溜め発動もう一度来る別いULT×.0123456789,機体母艦残り砲台を壊す橋守時間へ戻って乗換撃対大型着弾まで秒%:km敵攻次';
+const WORDS = 'ミサイル接近今左右へ急旋回またはフレア引きつけて捕捉されている後ろを取敵が姿消している見えない機首で操る遠い近好麻痺ひるみ鈍り撃冷却中溜め発動もう一度来る別いULT×.0123456789,機体母艦残り砲台を壊す橋守時間へ戻って乗換撃対大型着弾まで秒%:km敵攻次迎座旋射発射動読外氷熱加溶高飛雲太陽背逆光、あかくこせとにのぶらウクゲスブマリロー力呪速遅起';
 let warmed = '';
 /** 計器が日本語を書くときの、太さと大きさ(画面の倍率をかける前) */
 const SIZES: Record<number, number[]> = { 600: [14, 15, 16, 17, 18, 19, 20], 700: [15, 17, 18, 19, 20, 21, 23, 25, 26, 28, 32, 40] };

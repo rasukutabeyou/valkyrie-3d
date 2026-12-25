@@ -12,6 +12,12 @@ export const STD_MISSILE: MissileSpec = {
 /** 敵のミサイル。よい間合いの急旋回で外せる(遅すぎると当たる)値にしてある */
 export const ENEMY_MISSILE: MissileSpec = { ...STD_MISSILE, damage: 32, top: 830, turn: 1.2, gain: 3, lag: 0.45 };
 
+/** 超化の「流星」の間だけ撃つミサイル。どこを向いていても捕捉が済んでいて、続けざまに撃てる。弾数は ULT の count */
+export const METEOR: MissileSpec = {
+  ...STD_MISSILE, salvo: 2, reload: 99, damage: 18, pause: 0.42, burn: 1.5, accel: 760, top: 1050, turn: 3.1, gain: 4.2, lag: 0.08, seeker: 3.2, fuse: 15, life: 5, settle: 0.4, settleLag: 0.2,
+  lock: 0, cone: 3.2, range: 3200, decoy: 0.45, window: [0, 9], look: { color: 0xffb03a, length: 10, width: 1.3, scale: 0.8 },
+};
+
 /** ミサイル。1つ足すときは parts.ts にも同じ id で名前と値段を書く */
 export const MISSILES: Record<string, MissileSpec> = {
   'msl-std': STD_MISSILE,

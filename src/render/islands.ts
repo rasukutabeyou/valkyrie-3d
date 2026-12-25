@@ -4,21 +4,18 @@ import {
 import type { StageDef } from '../data/stages';
 import { clamp, noise2, rng } from '../sim/noise';
 import { Terrain } from '../sim/terrain';
-import { atmo, patchMaterial } from './atmosphere';
+import { patchMaterial } from './atmosphere';
+import { basaltGeometry, coneGeometry, rimGeometry, rockMaterial, slagGeometry } from './basalt';
 import { OCCLUDER_LAYER } from './clouds';
+import { iceGeometry, iceMaterial } from './ice';
+import { bakeLight, CLIFF_GLSL, field, gridTriangles } from './island-mesh';
 
 const groundMaterial = () =>
   patchMaterial(new MeshStandardMaterial({ roughness: 0.95, metalness: 0, vertexColors: false }), {
     key: 'ground',
     vertexHead: 'attribute vec2 aBake; varying vec2 vBake; attribute float aKind; varying float vKind;',
     vertex: 'vBake = aBake; vKind = aKind;',
-    fragmentHead: /* glsl */ `
-      varying vec2 vBake; varying float vKind;
-      // 崖用: 東西と南北の2面から投影して混ぜる。縦に伸びたり渦を巻いたりしない
-      vec4 cliffTex(vec3 p, vec2 scale, vec3 n) {
-        float k = smoothstep(0.25, 0.75, abs(n.z) / (abs(n.x) + abs(n.z) + 1e-4));
-        return mix(texture2D(uNoise, p.zy / scale), texture2D(uNoise, p.xy / scale + 0.31), k);
-      }`,
+    fragmentHead: `varying vec2 vBake; varying float vKind; ${CLIFF_GLSL}`,
     color: /* glsl */ `
       {
         vec3 wn = normalize(vONormal);
@@ -63,68 +60,20 @@ const groundMaterial = () =>
 
 /** 島1つぶんのメッシュ。日陰と谷の暗さを頂点に焼き込む */
 function buildIsland(t: Terrain, index: number, detail: number) {
-  const d = t.islands[index];
-  const ext = Terrain.extent(d);
-  const cell = (d.kind === 'stack' ? 4.2 : 12.5) / detail;
-  const n = Math.min(300, Math.ceil((ext * 2) / cell));
-  const size = ext * 2, step = size / n, N = n + 1;
-  const h = new Float32Array(N * N);
-  const pos = new Float32Array(N * N * 3);
-  // 1つの島だけを評価すれば速い
-  const only = new Terrain(t.islands, t.seed);
-  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
-    const x = d.x - ext + i * step, z = d.z - ext + j * step;
-    const y = only.heightAt(x, z);
-    h[j * N + i] = y;
-    pos.set([x, y, z], (j * N + i) * 3);
-  }
-  const idx: number[] = [];
-  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
-    const a = j * N + i, b = a + 1, c = a + N, e = c + 1;
-    if (Math.max(h[a], h[b], h[c], h[e]) < -9) continue;
-    if (Math.abs(h[a] - h[e]) < Math.abs(h[b] - h[c])) idx.push(a, c, e, a, e, b);
-    else idx.push(a, c, b, b, c, e);
-  }
+  const d = t.islands[index], ext = Terrain.extent(d), n = Math.min(300, Math.ceil((ext * 2) / ((d.kind === 'stack' ? 4.2 : 12.5) / detail)));
+  const f = field((x, z) => t.land(x, z), d.x - ext, d.z - ext, ext * 2, n), N = n + 1, pos = new Float32Array(N * N * 3);
+  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) pos.set([d.x - ext + i * f.step, f.h[j * N + i], d.z - ext + j * f.step], (j * N + i) * 3);
   const g = new BufferGeometry();
   g.setAttribute('position', new BufferAttribute(pos, 3));
-  g.setIndex(idx);
+  g.setIndex(gridTriangles(f.h, n, n));
   g.computeVertexNormals();
-
-  const sample = (x: number, z: number) => {
-    const fx = clamp((x - d.x + ext) / step, 0, n - 0.001), fz = clamp((z - d.z + ext) / step, 0, n - 0.001);
-    const i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j;
-    const a = h[j * N + i], b = h[j * N + i + 1], c = h[(j + 1) * N + i], e = h[(j + 1) * N + i + 1];
-    return a + (b - a) * u + (c - a) * v + (a - b - c + e) * u * v;
-  };
-  const sun = atmo.uSunDir.value;
-  const bake = new Float32Array(N * N * 2);
-  const kind = new Float32Array(N * N).fill(d.kind === 'green' ? 0 : 1);
-  const R = d.kind === 'stack' ? 26 : 70;
-  for (let k = 0; k < N * N; k++) {
-    const x = pos[k * 3], y = pos[k * 3 + 1], z = pos[k * 3 + 2];
-    let lit = 1;
-    if (y > -9) {
-      for (let s = 1; s <= 22; s++) {
-        const r = s * s * step * 0.32;
-        const over = sample(x + sun.x * r, z + sun.z * r) - (y + 1 + sun.y * r);
-        if (over > 0) lit = Math.min(lit, 1 - clamp(over / (2 + r * 0.05), 0, 1));
-        if (lit <= 0) break;
-      }
-    }
-    let occ = 0;
-    if (y > -2) for (let a = 0; a < 8; a++) {
-      const q = (a / 8) * Math.PI * 2;
-      occ += clamp((sample(x + Math.cos(q) * R, z + Math.sin(q) * R) - y) / R, 0, 1.4);
-    }
-    bake[k * 2] = lit;
-    bake[k * 2 + 1] = 1 - clamp(occ / 8, 0, 1) * 0.72;
-  }
-  g.setAttribute('aBake', new BufferAttribute(bake, 2));
-  g.setAttribute('aKind', new BufferAttribute(kind, 1));
+  const bake = bakeLight(pos, f, d.kind === 'stack' ? 26 : 70);
+  g.setAttribute('aBake', bake);
+  g.setAttribute('aKind', new BufferAttribute(new Float32Array(N * N).fill(d.kind === 'green' ? 0 : 1), 1));
   g.computeBoundingSphere();
-  return { geo: g, sample, lit: (x: number, z: number) => {
-    const i = clamp(Math.round((x - d.x + ext) / step), 0, n), j = clamp(Math.round((z - d.z + ext) / step), 0, n);
-    return bake[(j * N + i) * 2];
+  return { geo: g, sample: f.sample, lit: (x: number, z: number) => {
+    const i = clamp(Math.round((x - d.x + ext) / f.step), 0, n), j = clamp(Math.round((z - d.z + ext) / f.step), 0, n);
+    return bake.array[(j * N + i) * 2];
   } };
 }
 
@@ -141,22 +90,34 @@ const treeGeo = () => {
   return g;
 };
 
+/** 焼き込んだ日陰を、直射光にだけ掛ける */
+function shadeSun(mat: MeshStandardMaterial) {
+  const base = mat.onBeforeCompile;
+  mat.onBeforeCompile = (sh, r) => {
+    base.call(mat, sh, r);
+    sh.fragmentShader = sh.fragmentShader.replace('reflectedLight.directDiffuse *= cloudShadow(vWPos);', 'reflectedLight.directDiffuse *= cloudShadow(vWPos) * vBake.x; reflectedLight.directSpecular *= vBake.x;');
+  };
+  return mat;
+}
+
+const GROWN = { green: 3400, ridge: 1700, stack: 130 };
+const FORMS = { berg: iceGeometry, horn: iceGeometry, basalt: basaltGeometry, slag: slagGeometry, cone: coneGeometry, rim: rimGeometry };
+
 export class Islands {
   readonly group = new Group();
-  private readonly mat = groundMaterial();
+  private readonly mat = shadeSun(groundMaterial());
+  private readonly ice = shadeSun(iceMaterial());
+  private readonly rock = shadeSun(rockMaterial());
   private readonly treeMat = patchMaterial(new MeshStandardMaterial({ roughness: 1, color: 0xffffff }), {
     key: 'tree',
     color: 'diffuseColor.rgb *= mix(0.32, 1.15, smoothstep(-0.6, 1.3, vOPos.y));',
   });
   private readonly tree = treeGeo();
 
-  constructor() {
-    // 焼き込んだ日陰を直射光にだけ掛ける
-    const base = this.mat.onBeforeCompile;
-    this.mat.onBeforeCompile = (sh, r) => {
-      base.call(this.mat, sh, r);
-      sh.fragmentShader = sh.fragmentShader.replace('reflectedLight.directDiffuse *= cloudShadow(vWPos);', 'reflectedLight.directDiffuse *= cloudShadow(vWPos) * vBake.x;');
-    };
+  private place(geo: BufferGeometry, mat: MeshStandardMaterial) {
+    const mesh = new Mesh(geo, mat);
+    mesh.layers.enable(OCCLUDER_LAYER);
+    this.group.add(mesh);
   }
 
   setStage(s: StageDef, terrain: Terrain, detail: number) {
@@ -167,14 +128,16 @@ export class Islands {
     }
     const m = new Matrix4(), q = new Quaternion(), p = new Vector3(), sc = new Vector3(), up = new Vector3(0, 1, 0), col = new Color();
     s.islands.forEach((d, i) => {
+      if (d.kind in FORMS) {
+        this.place(FORMS[d.kind as keyof typeof FORMS](terrain, i, detail), d.kind === 'berg' || d.kind === 'horn' ? this.ice : this.rock);
+        return;
+      }
       const { geo, sample, lit } = buildIsland(terrain, i, detail);
-      const mesh = new Mesh(geo, this.mat);
-      mesh.layers.enable(OCCLUDER_LAYER);
-      this.group.add(mesh);
+      this.place(geo, this.mat);
 
       const r = rng(s.seed * 50 + i);
       const ext = Terrain.extent(d);
-      const want = Math.round((d.kind === 'green' ? 3400 : d.kind === 'ridge' ? 1700 : 130) * detail * detail);
+      const want = Math.round(GROWN[d.kind as keyof typeof GROWN] * detail * detail);
       const list: { m: Matrix4; c: Color }[] = [];
       for (let k = 0; k < want * 4 && list.length < want; k++) {
         const x = d.x + (r() * 2 - 1) * ext, z = d.z + (r() * 2 - 1) * ext;

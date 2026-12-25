@@ -99,6 +99,12 @@ export class Human {
   private leaving = false;
   private handX = 0;
   private handY = 0;
+  /** 砲手の席: 着ける席に気づいてからの秒数、動きを読まれていると気づいてからの秒数、席を立ったあと次に着くまで(秒) */
+  private offered = 0;
+  private readFor = 0;
+  private stand = 0;
+  /** 席を替える。画面のある所では、画面の操作に差し替える */
+  sit = (s: FlightSession) => void s.takeSeat();
 
   /** target が body なら、照準の丸ではなく敵そのものを狙う(FPS に慣れた人の癖) */
   constructor(readonly skill: Skill, private readonly seed: number, readonly device: Device = 'keys', readonly target: 'ring' | 'body' = 'ring', readonly bankCap = 35) {
@@ -110,6 +116,7 @@ export class Human {
     const input = neutralInput();
     this.t += dt;
     if (s.battle && s.phase !== 'flight') return input;
+    if (s.gunner) this.seats(s, dt);
     if (!d.active || d.down || !d.enemy.alive) return s.battle ? this.loiter(s) : input;
     // 狙う敵が替わったら、見えていたものは忘れて、探し直す
     if (this.chased !== d.focus) {
@@ -124,14 +131,15 @@ export class Human {
     const dir = now.dir.clone();
     const span = now.t - prev.t;
     if (span > 0) dir.addScaledVector(now.dir.clone().sub(prev.dir), (k.predict * k.react) / span).normalize();
-    const h = c.heading;
+    /** 照準の向き。ふだんは機首、砲手の席では砲 */
+    const nose = d.player.nose, h = nose.heading;
     const yaw = Math.atan2(dir.x * Math.cos(h) + dir.z * Math.sin(h), dir.x * Math.sin(h) - dir.z * Math.cos(h)) * DEG;
-    const pitch = (Math.asin(clamp(dir.y, -1, 1)) - c.pitch) * DEG;
+    const pitch = (Math.asin(clamp(dir.y, -1, 1)) - nose.pitch) * DEG;
     const visible = Math.abs(yaw) < 46 && Math.abs(pitch) < 33;
     this.lostFor = visible ? 0 : this.lostFor + dt;
 
     // 動かない的(砲台、艦橋)は、通り過ぎたら、いったん離れてから攻め直す。近くで回り続けても、機首は向かない
-    if (d.focus.gear && !d.focus.def.torpedo) {
+    if (d.focus.gear && !d.focus.def.torpedo && !s.seat) {
       if (now.dist < 420 && Math.abs(yaw) > 40) this.leaving = true;
       else if (now.dist > 1250) this.leaving = false;
     } else this.leaving = false;
@@ -147,7 +155,9 @@ export class Human {
       this.next = this.t + k.tick * (0.8 + this.rand() * 0.4);
       if (visible) {
         this.steer(yaw, pitch);
-        this.boost = (now.dist > 1000 || c.speed < 230) && this.rand() < 0.4 + k.craft * 0.6;
+        // 氷が付いてきたら、溶かすためにも加速する
+        const iced = s.climate.id === 'frost' && s.climate.level > 0.5 && c.ab > 0.3 && this.rand() < k.craft;
+        this.boost = iced || ((now.dist > 1000 || c.speed < 230) && this.rand() < 0.4 + k.craft * 0.6);
         this.brake = now.dist < 330 && now.closing > 45 && this.rand() < k.craft;
       } else if (this.lostFor > k.find) {
         // 画面の外: 矢印の向きへ曲がる。正確な角度は分からない
@@ -166,12 +176,14 @@ export class Human {
     input.gun = this.t < this.gunUntil;
     // ミサイル: 捕捉の表示を見て、ひと呼吸おいて押す
     this.lockFor = now.locked ? this.lockFor + dt : 0;
-    if (this.lockFor > 0.35 && this.t > this.missileAt && !d.missiles.some((m) => m.side === 'player')) {
+    // 超化の「流星」は、撃てるだけ続けて押す
+    const { pause } = d.player.missile;
+    if (this.lockFor > (pause ? 0 : 0.35) && this.t > this.missileAt && (pause || !d.missiles.some((m) => m.side === 'player'))) {
       input.missile = true;
-      this.missileAt = this.t + 1.5;
+      this.missileAt = this.t + (pause ? pause + 0.1 : 1.5);
     }
 
-    input.ult = this.special(s, now, yaw, pitch, dt);
+    if (s.seat !== 'turret') input.ult = this.special(s, now, yaw, pitch, dt);
     // 別の敵に後ろを取られたら、そちらへ狙いを替えて向き直る。慣れない人ほど、気づくのが遅い
     const six = d.foes.length > 1 ? d.onSix : null;
     this.sixFor = six && six !== d.focus ? this.sixFor + dt : 0;
@@ -180,9 +192,9 @@ export class Human {
       this.sixFor = 0;
     }
 
-    // ミサイルが来たら: 一度だけ、どうするかを決める
+    // ミサイルが来たら: 一度だけ、どうするかを決める。結界を張っている間は、避けずに攻め続ける
     if (!d.incoming('player')) this.plan = null;
-    else if (now.dodge && this.plan === null) {
+    else if (now.dodge && this.plan === null && !(d.ult.uses && d.ult.spec.kind === 'shield')) {
       this.plan = this.rand() < k.dodge ? 'dodge' : this.rand() < k.flare ? 'flare' : 'none';
       if (this.plan === 'flare' && !d.player.flares) this.plan = 'dodge';
       this.dodgeKey = now.dodge;
@@ -190,13 +202,21 @@ export class Human {
       input.flare = this.plan === 'flare';
     }
     // 対艦ミサイルの警報を聞いたら、狙いを切り替えて止めに行く
-    const torpedo = s.battle && d.focus.def.role !== 'torpedo' && d.foes.some((x) => x.def.role === 'torpedo' && x.alive && !x.def.torpedo!.big);
+    const torpedo = s.battle && !s.seat && d.focus.def.role !== 'torpedo' && d.foes.some((x) => x.def.role === 'torpedo' && x.alive && !x.def.torpedo!.big);
     this.alertFor = torpedo ? this.alertFor + dt : 0;
     if (this.alertFor > k.react + k.find) {
       input.next = this.rand() < 0.35 + k.craft * 0.6;
       this.alertFor = input.next ? 0 : -1.5;
     }
     let dodging = this.plan === 'dodge' && this.t < this.dodgeUntil;
+    if (s.seat) {
+      // 旋回射撃: 急旋回の代わりに、ロールでかわす。動きを読まれたときも、ロールで外す
+      const g = s.gunner!;
+      this.readFor = g.read > 0.6 ? this.readFor + dt : 0;
+      if (s.seat === 'orbit' && g.shedIn <= 0 && (dodging || this.readFor > k.react + (1 - k.craft) * 3)) input.barrel = 1;
+      dodging = false;
+      input.missile &&= s.seat === 'orbit';
+    }
     // ボスの ULT: 予告を見て、画面の指示どおりに急旋回する
     const u = d.foeUlt;
     if (!u?.phase) this.brave = null;
@@ -216,7 +236,7 @@ export class Human {
 
     const rollKey = dodging ? this.dodgeKey : this.t < this.rollUntil ? this.roll : 0;
     // 地面が近いときは、下へは押さない
-    const low = c.pos.y - Math.max(0, s.terrain.heightAt(c.pos.x, c.pos.z)) < 130;
+    const low = !s.seat && c.pos.y - Math.max(0, s.terrain.heightAt(c.pos.x, c.pos.z)) < 130;
     const pitchKey = dodging ? 0 : this.t < this.pitchUntil ? (low ? Math.max(0, this.pitch) : this.pitch) : 0;
     if (this.device === 'thumb') {
       // 親指: ずれに応じて倒す。中央の位置は手探りなので、ゆっくりふらつく
@@ -253,10 +273,29 @@ export class Human {
       input.roll = this.ax.update(rollKey, dt, this.bankCap / (MAX_BANK * DEG), strong);
       input.pitch = this.ay.update(pitchKey, dt, 1, strong);
     }
+    if (s.seat) return input;
     if (s.battle) this.clear(s, input);
     input.boost = this.boost && !dodging;
     input.brake = this.brake && !dodging;
     return input;
+  }
+
+  /** 砲手の席の出入り。慣れない人ほど、ボタンに気づくのが遅い */
+  private seats(s: FlightSession, dt: number) {
+    const d = s.duel!, k = this.skill, { offer, seat } = s, hp = d.player.hp / d.player.maxHp;
+    this.stand -= dt;
+    this.offered = offer ? this.offered + dt : 0;
+    // 旋回射撃は、傷ついたか、戦闘機に後ろを取られたら、席を立つ
+    if (seat === 'orbit' && !offer && s.gunner!.t > 2 && (hp < 0.35 || (d.onSix && this.rand() < dt * 1.5))) {
+      this.stand = 6;
+      return this.sit(s);
+    }
+    const wait = k.react + k.find + (offer === 'orbit' ? 0.8 : 0.3);
+    if (!offer || this.offered < wait) return;
+    if (offer === 'orbit' && (this.stand > 0 || hp < 0.5 || d.onSix || d.incoming('player'))) return;
+    this.offered = 0;
+    this.seen.length = 0;
+    this.sit(s);
   }
 
   /** 母艦戦では、低く飛んで船を狙うので、行く手の島や船を見て上へ避ける */
@@ -294,6 +333,8 @@ export class Human {
     const good = {
       laser: off < 14, bird: off < 40 && now.dist > 250, emp: true, bits: true, barrage: off < 60, frenzy: off < 16 && now.dist < d.player.gun.range * 0.9, chrono: off < 60 && now.dist < 1100,
       stealth: chased || d.player.hp < 60, blink: chased || off > 70 || now.dist > 900,
+      shield: chased || !!d.incoming('player') || !!d.foeUlt?.phase, bless: u.spec.reach > 0 || d.player.hp < d.player.maxHp - u.spec.power * u.spec.count * 0.8,
+      leech: off < 16 && now.dist < d.player.gun.range * 0.9 && (!u.spec.power || d.player.hp < d.player.maxHp * 0.85), over: off < (u.spec.size ? 40 : 16) && now.dist < 1500,
     }[u.spec.kind];
     return (good && u.reaches(now.dist)) || (this.readyFor > 9 && this.rand() > k.craft);
   }
@@ -310,7 +351,7 @@ export class Human {
   }
 
   private look(s: FlightSession) {
-    const d = s.duel!, c = s.craft, e = d.enemy.craft;
+    const d = s.duel!, c = d.player.nose, e = d.enemy.craft;
     // 姿を消した敵は見えない。最後に見たほうを探す
     if (d.enemy.hidden && this.seen.length) {
       this.seen.push({ ...this.seen[this.seen.length - 1], t: this.t, onTarget: false, locked: false });
@@ -323,10 +364,10 @@ export class Human {
     const shot = d.incoming('player');
     this.seen.push({
       t: this.t,
-      dir: dist < d.player.sight.range * 1.15 && this.target === 'ring' ? lead : to,
+      dir: dist < d.player.reach * 1.15 && this.target === 'ring' ? lead : to,
       dist,
       closing: c.vel.clone().sub(e.vel).dot(to),
-      onTarget: dist < d.player.sight.range && lead.angleTo(c.fwd) < Math.max(d.tolerance(dist), this.skill.trigger / DEG),
+      onTarget: dist < d.player.reach && lead.angleTo(c.fwd) < Math.max(d.tolerance(dist), this.skill.trigger / DEG),
       locked: d.player.lock >= 1 && d.player.missiles > 0 && d.zone === 'ok',
       dodge: shot && shot.time < DODGE.from && shot.time > DODGE.to ? shot.turn : 0,
     });

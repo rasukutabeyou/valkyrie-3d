@@ -35,6 +35,8 @@ export interface AimHelp {
   pull: { x: number; y: number };
   /** 敵を狙っているあいだの、操作の強さ 0..1 */
   sens: number;
+  /** 照準の先の動きのうち、補助が追う割合 0..1 */
+  share: number;
 }
 
 /**
@@ -53,6 +55,8 @@ export const neutralInput = (): ControlInput => ({ pitch: 0, roll: 0, boost: fal
 
 const GRAVITY = 20; // 速度と高度の交換が体感できるよう、実際より強め
 const BARREL_TIME = 0.62;
+/** 海や地面への引き起こし。clear: 残しておく高さ(m)  effort: 使う旋回性能の割合  lag: 舵が効くまでの遅れ(秒)  gain: 効きの強さ(1/s) */
+const PULL = { clear: 16, effort: 0.7, lag: 0.3, gain: 10 };
 /** 瞬発ブースター: 上乗せが続く時間と、次に効くまで AB を休ませる時間(秒) */
 const DASH = { time: 0.7, rest: 1.2 };
 /** アシスト操縦で全力旋回したときの傾き(rad) */
@@ -90,6 +94,8 @@ export class Aircraft {
   drift = 1;
   /** AB が減らない状態(背水タンク) */
   abFree = false;
+  /** AB の回復の速さの倍率(空域の環境) */
+  abRate = 1;
   /** 舵の見た目用 -1..1 */
   readonly surf = { pitch: 0, roll: 0, brake: 0 };
 
@@ -103,7 +109,7 @@ export class Aircraft {
   /** 補助で曲がるときの、見た目の傾き -1..1 */
   private lean = 0;
   private readonly tmp = new Vector3();
-  private readonly dq = new Quaternion();
+  protected readonly dq = new Quaternion();
 
   constructor(public spec: FlightSpec) {}
 
@@ -149,7 +155,7 @@ export class Aircraft {
     if (this.boosting && cruising && this.rested >= DASH.rest) this.dashT = DASH.time;
     this.rested = this.boosting ? 0 : this.rested + dt;
     this.dashT = Math.max(0, this.dashT - dt);
-    this.ab = clamp(this.ab + (this.boosting ? (this.abFree ? 0 : -dt / s.abSeconds) : dt / s.abRecover), 0, 1);
+    this.ab = clamp(this.ab + (this.boosting ? (this.abFree ? 0 : -dt / s.abSeconds) : (dt * this.abRate) / s.abRecover), 0, 1);
     this.throttle += ((input.brake ? 0.12 : input.boost ? 1 : 0.7) - this.throttle) * damp(7, dt);
     /** 遅いとき・速いときにだけ効くパーツの、効き 0..1 */
     const slow = 1 - smoothstep(220, 330, this.speed), fast = smoothstep(370, 470, this.speed);
@@ -195,12 +201,8 @@ export class Aircraft {
       if (wPitch > 0) wPitch *= smoothstep(0, 0.35, limit - p);
       else wPitch *= smoothstep(0, 0.35, limit + p);
 
-      // 地面が迫ったら機首を持ち上げる
-      const margin = this.pos.y + this.vel.y * 0.75 - Math.max(groundAhead, 0);
-      if (margin < 48) {
-        const want = clamp((48 - margin) / 48, 0, 1.4);
-        wPitch = Math.max(wPitch, (0.1 + want * 0.5 - p) * 2.4 * agility);
-      }
+      // 地面が迫ったら、下げられる機首の角度を狭めていく。境目で急に効くと、低い的を狙うあいだ機首が上下に暴れる
+      wPitch = Math.max(wPitch, (this.lowest(groundAhead, pitchMax) - p) * PULL.gain);
       wRoll = clamp((this.lean * MAX_BANK - this.bank) * 9, -s.rollRate, s.rollRate);
       if (flipped && this.barrelT <= 0) wRoll = s.rollRate * (this.bank > 0 ? -1 : 1);
     } else {
@@ -270,6 +272,17 @@ export class Aircraft {
     this.surf.pitch += (inPitch - this.surf.pitch) * damp(20, dt);
     this.surf.roll += (clamp(wRoll / s.rollRate, -1, 1) - this.surf.roll) * damp(20, dt);
     this.surf.brake += ((input.brake ? 1 : 0) - this.surf.brake) * damp(6, dt);
+  }
+
+  /**
+   * いまの高さで下げてよい、機首の角度の下限(rad)。ここから rate(rad/s)で引き起こせば、地面に触れずに済む。
+   * 引き起こしに入るまでの遅れで下がるぶん(v sinθ T)と、弧を描いて下がるぶん(v(1-cosθ)/ω)から逆算する
+   */
+  private lowest(ground: number, rate: number) {
+    const room = this.pos.y - Math.max(ground, 0) - PULL.clear;
+    if (room <= 0) return 0.04 + clamp(-room / 80, 0, 1) * 0.8;
+    const a = this.speed / Math.max(0.2, rate * PULL.effort), b = this.speed * PULL.lag, r = Math.hypot(a, b);
+    return -(Math.atan2(a, b) + Math.asin(clamp((room - a) / r, -1, 1)));
   }
 
   /** 向きを直接決めて進む(神鳥の突進)。fwd は単位ベクトル、lean は翼の傾き -1..1 */

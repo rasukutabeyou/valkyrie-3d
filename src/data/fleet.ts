@@ -14,8 +14,8 @@ export interface OpDef {
 }
 
 export const OPS: OpDef[] = [
-  { id: 'guard', name: '母艦防衛', desc: '攻撃機は母艦を、護衛機は自機を狙ってきます。撃墜の数ではなく、母艦を守りきれるかで決まります。', win: '3分間、母艦を守りきる', lose: '母艦が沈む' },
-  { id: 'raid', name: '敵艦強襲', desc: '敵の母艦へ攻め込みます。対空砲をかいくぐって砲台をすべて壊すと、艦橋の装甲が開きます。', win: '敵艦の艦橋を壊す', lose: '敵艦の大型ミサイルで、母艦が沈む' },
+  { id: 'guard', name: '母艦防衛', desc: '攻撃機は母艦を、護衛機は自機を狙ってきます。対艦ミサイルが来たら、母艦の「迎撃砲座」に着いて撃ち落とします。', win: '3分間、母艦を守りきる', lose: '母艦が沈む' },
+  { id: 'raid', name: '敵艦強襲', desc: '敵の母艦へ攻め込みます。近づいたら「旋回射撃」で砲台をすべて壊すと、艦橋の装甲が開きます。', win: '敵艦の艦橋を壊す', lose: '敵艦の大型ミサイルで、母艦が沈む' },
 ];
 export const opById = (id: string): OpDef => OPS.find((o) => o.id === id) ?? OPS[0];
 
@@ -24,6 +24,9 @@ export const LEVELS: { id: LevelId; name: string }[] = [{ id: 1, name: '標準' 
 
 /** 出撃できる機体の数と、呼び名 */
 export const PLANES = ['1番機', '2番機', '3番機'];
+
+/** 母艦戦での、船の大きさの倍率(絵の寸法に対して)。遠くからでも見つけやすく、低く飛ばなくても部位を狙えるようにする */
+export const SCALE = { own: 1.6, foe: 2.2 };
 
 export type PartKind = 'gun' | 'sam' | 'bridge';
 export interface ShipPart {
@@ -37,7 +40,7 @@ export interface ShipPart {
   half: number;
 }
 
-/** 敵の母艦。砲台(gun と sam)をすべて壊すと、艦橋の装甲が開く。絵は、この位置と大きさに合わせる */
+/** 敵の母艦。砲台(gun と sam)をすべて壊すと、艦橋の装甲が開く。絵は、この位置と大きさに合わせる(戦いでは SCALE.foe 倍になる) */
 export const ENEMY_SHIP = {
   /** 船体の半分の長さと幅、甲板の高さ(m) */
   length: 156,

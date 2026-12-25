@@ -1,10 +1,11 @@
 import type { App } from '../app/app';
 import { TAP, type Action } from '../app/input';
 import type { Screen } from '../app/screen';
+import { ULT_CUES } from '../audio/ult-sounds';
 import { DRILL } from '../data/opponents';
 import { partById } from '../data/parts';
 import { duelKey, fleetKey, save } from '../data/save';
-import { ultById } from '../data/ults';
+import { ultSpec } from '../data/ults';
 import type { UltKind, UltSpec } from '../sim/arms';
 import type { Battle } from '../sim/battle';
 import type { Duel, DuelEvent } from '../sim/duel';
@@ -12,17 +13,20 @@ import { DODGE } from '../sim/fighter';
 import { clamp } from '../sim/noise';
 import type { RunEvent } from '../sim/gauntlet';
 import type { FlightResult, FlightSession, SessionEvent } from '../sim/session';
+import { atmo } from '../render/atmosphere';
 import { aimRows } from '../ui/aim-settings';
+import { climateEdge } from '../ui/climate';
 import { touchRows } from '../ui/touch-settings';
 import { fmt, h } from '../ui/dom';
+import { crashText } from '../ui/format';
 import { Hud } from '../ui/hud';
 import { perkBoard } from '../ui/perks';
 import { touchControls } from '../ui/touch';
 import { BattleFlow } from './flight-battle';
 import { foeOf, newSession } from './launch';
 
-/** 初めてたまったときに教える、ULT の使いどころ。[押す前にすること, 押すとどうなるか] */
-const USAGE: Record<UltKind, [string, string]> = {
+/** 初めてたまったときに教える、ULT の使いどころ。[押す前にすること, 押すとどうなるか]。使い方が大きく違う改造は、改造の id でも書く */
+const USAGE: Record<UltKind, [string, string]> & Record<string, [string, string]> = {
   laser: ['機首を敵に向けて', '光線を放つ'],
   stealth: ['追われたときに', '姿を消す'],
   bird: ['敵を前に見て', '体当たりする'],
@@ -32,9 +36,21 @@ const USAGE: Record<UltKind, [string, string]> = {
   barrage: ['', '捕捉しなくても撃てる'],
   frenzy: ['狙いながら', '過熱せずに撃てる'],
   chrono: ['', 'まわりが遅くなる'],
+  shield: ['狙われる前に', '攻撃を決まった回数だけ防ぐ'],
+  bless: ['傷ついたら', '鐘の音に合わせて治る'],
+  'bless-curse': ['敵に近づいて', '敵が弱り、傷つきやすくなる'],
+  leech: ['狙いながら', '与えた損害のぶん治る'],
+  'leech-rage': ['狙いながら', '当てるほど強くなる'],
+  over: ['狙いながら', '機体の力がすべて上がる'],
+  'over-ray': ['狙いながら', '敵を突き抜ける光弾を撃てる'],
+  'over-meteor': ['', '捕捉しなくても、ミサイルを次々に撃てる'],
 };
+/** 結界が防いだものの呼び名 */
+const BLOCKED = { gun: '機銃', missile: 'ミサイル', ult: '大技', crash: '体当たり' };
 /** 効果がなかったときに伝えるもの。ほかの ULT は、使えば必ず効くか、当たり方が見て分かる */
-const MISS: Partial<Record<UltKind, string>> = { laser: 'は外れた', bird: 'は外れた。速さが落ちている', emp: 'は敵に届かなかった' };
+const MISS: Partial<Record<UltKind, string>> = { laser: 'は外れた', bird: 'は外れた。速さが落ちている', emp: 'は敵に届かなかった', bless: 'は、敵に届かなかった' };
+/** 使い方の説明が、順番を待てる長さ(秒) */
+const LATE = 8;
 /** もう教えた使い方。出撃し直しても繰り返さない */
 const told = new Set<string>();
 
@@ -49,6 +65,8 @@ export class FlightScreen implements Screen {
   private s!: FlightSession;
   /** 母艦戦の進行。ほかの任務では null */
   private flow: BattleFlow | null = null;
+  /** 画面の縁の氷や熱 */
+  private edge: ReturnType<typeof climateEdge> = null;
   private paused = false;
   private ended = 0;
   private t = 0;
@@ -63,6 +81,8 @@ export class FlightScreen implements Screen {
   private threatT = 0;
   /** 音を鳴らし終えた射撃の数 */
   private shots = 0;
+  /** 魂喰いで吸い取った損害のうち、まだ音にしていないぶん */
+  private drained = 0;
   private openings = 0;
   /** 連戦の強化を選んでいる間の板と、出すまでの間(秒) */
   private board: ReturnType<typeof perkBoard> | null = null;
@@ -87,7 +107,7 @@ export class FlightScreen implements Screen {
         ...(this.touch ? [h('h2', { text: '操作ボタン' }), touchRows(app, () => this.arrange())] : []))));
     const { loadout } = save.data;
     this.hud = new Hud({ gun: partById(loadout.gun).name, missile: partById(loadout.missile).name }, () => this.pad?.spots() ?? []);
-    this.pad = this.touch ? touchControls(app.input, foeOf(app) ? ultById(loadout.ult) : null) : null;
+    this.pad = this.touch ? touchControls(app.input, foeOf(app) ? ultSpec(loadout.ult, loadout.mod) : null) : null;
     this.el = h('div', { class: `screen flight${this.touch ? ' touching' : ''}` }, this.hud.el, this.msg, this.pad?.el, this.pause);
     // マウスで撃つ。メニューの上では反応させない。
     // 1つ押したまま2つ目を押すと、pointerdown ではなく pointermove で届く(button が -1 以外になる)
@@ -107,7 +127,7 @@ export class FlightScreen implements Screen {
     this.hud.arms = { gun: partById(loadout.gun).name, missile: partById(loadout.missile).name };
     if (!this.pad) return;
     this.pad.release();
-    const next = touchControls(this.app.input, ultById(loadout.ult));
+    const next = touchControls(this.app.input, ultSpec(loadout.ult, loadout.mod));
     this.pad.el.replaceWith(next.el);
     this.pad = next;
     this.arrange();
@@ -125,6 +145,10 @@ export class FlightScreen implements Screen {
       this.app.world.snapChase(this.s);
       this.app.renderer.toneMappingExposure = this.s.stage.exposure;
     } else this.s = this.app.session;
+    this.edge = climateEdge(this.s.climate);
+    if (this.edge) this.el.prepend(this.edge.el);
+    this.el.classList.toggle('env', this.s.climate.id !== 'calm');
+    this.el.classList.toggle('lap', !this.s.duel);
     const { battle } = this.s;
     if (battle) {
       this.flow = new BattleFlow({
@@ -134,7 +158,10 @@ export class FlightScreen implements Screen {
           this.lessonT = 0;
           this.say(t, secs);
         },
-        teach: (id, t, secs) => this.teach(id, t, secs),
+        teach: (id, t, secs, now) => {
+          if (now) this.lessonT = 0;
+          return this.teach(id, t, secs);
+        },
         slow: (secs) => { this.slow = Math.max(this.slow, secs); },
         overlay: (el) => this.el.insertBefore(el, this.pause),
         refit: () => this.refit(),
@@ -207,21 +234,51 @@ export class FlightScreen implements Screen {
     this.msg.replaceChildren(...text.match(/[^、。]+[、。]?/g)!.map((t) => h('span', { text: t })));
     this.msg.classList.add('on');
     this.msgT = secs;
+    this.hud.floor = this.msg.getBoundingClientRect().bottom;
   }
 
-  /** 使い方を、初めてのときだけ伝える。もう伝えたものなら false */
+  /** 使い方を、初めてのときだけ伝える。もう伝えたものか、いま出せないものなら false */
   private teach(id: string, text: string, secs: number) {
     if (told.has(id)) return false;
+    if (this.lessonT > 0) {
+      // 別の説明を読んでいる間は、順番を待つ。待ちきれなければ、次の機会にまた教える
+      const x = this.waiting.find((v) => v.id === id);
+      if (x) x.t = LATE;
+      else this.waiting.push({ id, text, secs, t: LATE });
+      return false;
+    }
     told.add(id);
+    this.waiting = this.waiting.filter((x) => x.id !== id);
     this.say(text, secs);
     this.lessonT = 3;
     return true;
   }
+  /** 順番を待っている説明。t: あと何秒、場面に合っているとみなすか */
+  private waiting: { id: string; text: string; secs: number; t: number }[] = [];
+  /** 待っている説明を、前の言葉を読み終えたころに出す */
+  private nextLesson(dt: number) {
+    if (this.ended || this.s.duel?.outcome) this.waiting = [];
+    if (!this.waiting.length) return;
+    for (const x of this.waiting) x.t -= dt;
+    this.waiting = this.waiting.filter((x) => x.t > 0);
+    const [x] = this.waiting;
+    if (x && this.lessonT <= 0 && this.msgT < 0.5) this.teach(x.id, x.text, x.secs);
+  }
 
   /** 満タンになった ULT の使い方 */
-  private howTo({ kind, name }: UltSpec) {
-    const [when, then] = USAGE[kind];
+  private howTo({ kind, mod, name }: UltSpec) {
+    const [when, then] = USAGE[mod] ?? USAGE[kind];
     return this.touch ? `${name}のボタンが光った。${when}押すと、${then}` : `${name}が使える。${when && `${when} `}X を押すと、${then}`;
+  }
+
+  /** 空域の環境を、画面の縁に映し、初めて効いたときに伝える */
+  private weather({ climate: c, duel, phase, phaseTime, seat }: FlightSession) {
+    this.edge?.update(this.ended || this.flow?.outside || seat === 'turret' ? 0 : c.level);
+    if (phase !== 'flight' || this.ended || duel?.outcome) return;
+    if (c.id === 'frost' && c.level > 0.45) this.teach('frost', '機体に氷が付いて、曲がりにくくなってきた。加速すると溶ける', 4.5);
+    else if (c.id === 'heat' && duel && phaseTime > 7) this.teach('heat', '溶岩の熱で、機体が傷んでいく。高く飛ぶと、ゆるやかになる', 4.5);
+    else if (c.id === 'cloud' && duel && c.level > 0.7) this.teach('cloud', '雲の中では、敵も味方も、相手を捕捉できない', 3.5);
+    else if (c.id === 'glare' && c.level > 0.7) this.teach('glare', '太陽を背にしている。敵は、捕捉に手間取る', 3.5);
   }
 
   /** 押しても出なかった理由 */
@@ -284,7 +341,12 @@ export class FlightScreen implements Screen {
     const { app, s } = this;
     if (a === 'pause') this.setPause(!this.paused);
     if (this.paused) return;
-    if (a === 'view') app.world.view = app.world.view === 'chase' ? 'cockpit' : 'chase';
+    if (a === 'view' && !s.seat) app.world.view = app.world.view === 'chase' ? 'cockpit' : 'chase';
+    if (a === 'seat' && this.flow?.flying) {
+      const ev = s.takeSeat();
+      if (ev.length) ev.forEach((e) => this.handle(e));
+      else app.audio.deny();
+    }
     if (a === 'return' && this.flow) {
       if (s.battle!.outcome) this.finish();
       else if (this.flow.flying) this.flow.home();
@@ -359,7 +421,7 @@ export class FlightScreen implements Screen {
         break;
       case 'ready':
         a.ultReady();
-        this.teach(d.ult.spec.kind, this.howTo(d.ult.spec), 5);
+        this.teach(d.ult.spec.mod in USAGE ? d.ult.spec.mod : d.ult.spec.kind, this.howTo(d.ult.spec), 5);
         break;
       case 'ult':
         a.ult(d.ult.spec, e.phase);
@@ -375,6 +437,23 @@ export class FlightScreen implements Screen {
         break;
       case 'shock':
         a.shock();
+        break;
+      case 'ward': {
+        const back = d.ult.spec.power > 0;
+        ULT_CUES.ward(a, e.left, back);
+        this.say(e.left ? `${BLOCKED[e.by]}を${back ? '返した' : '防いだ'}。あと${e.left}回` : '結界が割れた', 1.8);
+        break;
+      }
+      case 'bell':
+        ULT_CUES.bell(a, d.ult.spec.count - d.ult.uses - 1, e.gift);
+        if (e.gift) this.say('ミサイルとフレアが戻った', 1.4);
+        break;
+      case 'curse':
+        ULT_CUES.curse(a);
+        this.teach('cursed', '敵に呪いがかかった。動きが鈍り、傷つきやすい', 3);
+        break;
+      case 'drain':
+        this.drained += e.amount;
         break;
       case 'ram':
         a.ram();
@@ -522,6 +601,9 @@ export class FlightScreen implements Screen {
       case 'war':
         this.flow!.on(e.e);
         break;
+      case 'seat':
+        this.flow!.seat(e.id);
+        break;
       case 'airborne':
         app.audio.release();
         w.shake = 0.4;
@@ -539,7 +621,7 @@ export class FlightScreen implements Screen {
           this.flow.crashed(e.what);
           break;
         }
-        this.say({ sea: '海面に接触', land: '地形に接触', ship: '空母に接触', shot: '機体を撃墜された' }[e.what], 5);
+        this.say(crashText(e.what, s.stage), 5);
         this.ended = 0.001;
         this.el.classList.add('over');
         this.pad?.release();
@@ -571,13 +653,16 @@ export class FlightScreen implements Screen {
 
     const input = app.input.poll(dt);
     if (!still) {
-      if (input.barrel && !s.craft.rolling && s.phase === 'flight') app.audio.whoosh();
-      w.lookBack = app.input.lookBack;
+      if (input.barrel && !s.craft.rolling && s.phase === 'flight' && s.seat !== 'turret') app.audio.whoosh();
+      w.lookBack = app.input.lookBack && !s.seat;
       // 狙う敵を替えるための短押しでは、カメラを動かさない
       const several = !!s.duel && s.duel.foes.length > 1 && s.duel.live.length > 1;
-      w.focusFoe = app.input.focus && (!several || app.input.focusFor >= TAP) && !!s.duel && s.duel.dying < 0 && s.duel.enemy.alive && !s.duel.enemy.hidden && s.phase === 'flight';
+      w.focusFoe = app.input.focus && (!several || app.input.focusFor >= TAP) && !!s.duel && s.duel.dying < 0 && s.duel.enemy.alive && !s.duel.enemy.hidden && s.phase === 'flight' && !s.seat;
+      s.climate.clock = atmo.uTime.value;
       for (const e of s.update(input, dt)) this.handle(e);
+      this.weather(s);
       w.syncSession(s, dt);
+      if (s.seat) w.updateSeat(s, dt);
       this.pad?.sync(s, this.hud.seen);
       if (s.duel) {
         w.syncDuel(s.duel, dt);
@@ -587,12 +672,13 @@ export class FlightScreen implements Screen {
       if (this.ended === 99) return;
       this.el.classList.toggle('over', !!this.ended || (!!flow && !flow.flying));
       if (!this.ended && !flow?.outside) {
-        w.updateChase(s, dt);
+        if (!s.seat) w.updateChase(s, dt);
         const c = s.craft;
-        app.audio.engine({ throttle: s.phase === 'flight' ? c.throttle : 1, boost: c.boosting, speed: c.speed, g: c.g });
+        // 母艦の砲座では、機体の音は聞こえない
+        if (s.seat !== 'turret') app.audio.engine({ throttle: s.phase === 'flight' ? c.throttle : 1, boost: c.boosting, speed: c.speed, g: c.g });
       }
     }
-    const outside = !!flow?.outside && !this.ended, [focus, reach] = outside ? flow!.camera(dt) : [s.craft.pos, s.phase === 'stroke' ? 75 : 26] as const;
+    const outside = !!flow?.outside && !this.ended, [focus, reach] = outside ? flow!.camera(dt) : [s.aimPos, s.phase === 'stroke' ? 75 * s.size : s.seat === 'turret' ? 60 : 26] as const;
     if (this.ended > 0 && this.ended < 50) {
       this.ended += dt;
       w.watchCrash(s, dt);
@@ -601,14 +687,18 @@ export class FlightScreen implements Screen {
     w.update(dt, focus, reach);
     const away = !!this.ended || outside;
     app.pipeline.blur = away ? 0 : w.rush;
-    app.pipeline.swing = away || still ? 0 : w.swing;
+    app.pipeline.swing = away || still || s.seat ? 0 : w.swing;
     app.pipeline.screen = away ? null : w.screen;
 
     this.lessonT -= dt;
-    if (this.msgT > 0 && (this.msgT -= dt) <= 0) this.msg.classList.remove('on');
+    if (this.msgT > 0 && (this.msgT -= dt) <= 0) {
+      this.msg.classList.remove('on');
+      this.hud.floor = 0;
+    }
+    this.nextLesson(dt);
     const c = s.craft;
     const ahead = Math.max(0, s.terrain.heightAt(c.pos.x + c.vel.x * 1.6, c.pos.z + c.vel.z * 1.6));
-    const warn = !this.ended && s.phase === 'flight' && !outside && c.pos.y + Math.min(0, c.vel.y) * 1.6 < ahead + 8;
+    const warn = !this.ended && s.phase === 'flight' && !outside && !s.seat && c.pos.y + Math.min(0, c.vel.y) * 1.6 < ahead + 8;
     if (warn && !still && (this.warnT -= dt) <= 0) {
       app.audio.warn();
       this.warnT = 0.5;
@@ -622,9 +712,14 @@ export class FlightScreen implements Screen {
     const fired = Math.round((d.shots - this.shots) / me.gun.pellets);
     this.shots = d.shots;
     a.shots(me.gun, fired, me.gun.rate * me.rapid, me.glow);
-    if (fired && this.touch) this.teach('slide', '機銃を押したまま、加速へ指を滑らせると、両方効く', 4);
+    if (fired && this.touch && !d.outcome && !this.s.seat) this.teach('slide', '機銃を押したまま、加速へ指を滑らせると、両方効く', 4);
     const { battle } = this.s, over = this.ended > 0 || (battle ? !!battle.outcome || !this.flow!.flying : d.down);
     a.ultHum(u.spec, over ? null : u.phase, u.t / (u.spec.charge || 1), dt);
+    // 魂喰い: 吸い込む音。当てるたびに鳴らすと細切れになるので、まとまった量ごとに鳴らす
+    if (this.drained > 9) {
+      ULT_CUES.drain(a, clamp(this.drained / 60 + u.surge, 0, 1));
+      this.drained = 0;
+    }
     if (over) return;
     // 手綱は捕捉がいらないので、捕捉音を鳴らし続けない
     if (me.missiles > 0 && me.missile.guide !== 'nose') a.seeker(me.lock, dt);

@@ -20,6 +20,9 @@ export function createSky() {
       void main() {
         vec3 d = normalize(vD);
         vec3 c = skyColor(d);
+        if (uAurora.g > 0.0) c += auroraGlow(d);
+        // 溶岩の照り返し。じかには見えないが、機体への映り込みで、腹が下から赤く照らされる
+        c += uUnder * smoothstep(-0.03, -0.4, d.y);
         // 高層の巻雲
         if (d.y > 0.02) {
           vec2 p = d.xz / (d.y + 0.12);

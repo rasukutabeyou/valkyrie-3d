@@ -27,6 +27,8 @@ export function gunshot(g: GunSpec, rate: number, seed: number): Float32Array {
     v *= Math.exp(-t / fade);
     v += low * crack * 2.4 * Math.exp(-t / 0.006);
     if (g.temper) v += (wave(1130, t) * 0.16 + wave(1690, t) * 0.08) * Math.exp(-t / 0.028);
+    // 光弾は、高いところから落ちてくる電子音
+    if (g.pierce) v = v * 0.5 + (wave(lerp(1500, 620, gone), t) + 0.4 * wave(lerp(3000, 1240, gone), t)) * 0.5 * Math.exp(-t / 0.045);
     // 防空砲は「ポポン」と2度はじける
     if (g.flak && t > 0.024) v += lower * 1.2 * Math.exp(-(t - 0.024) / 0.014);
     out[i] = v * Math.min(1, (n - i) / (rate * 0.006));

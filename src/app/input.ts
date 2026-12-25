@@ -3,12 +3,12 @@ import { neutralInput, type ControlInput } from '../sim/aircraft';
 import { clamp } from '../sim/noise';
 import { KeyAxis } from './keyaxis';
 
-export type Action = 'launch' | 'pause' | 'view' | 'return' | SupplyId;
+export type Action = 'launch' | 'pause' | 'view' | 'return' | 'seat' | SupplyId;
 
 const ACTIONS: Record<string, Action> = {
-  Space: 'launch', KeyP: 'pause', KeyV: 'view', Enter: 'return', Digit1: 'smoke', Digit2: 'booster', Numpad1: 'smoke', Numpad2: 'booster',
+  Space: 'launch', KeyP: 'pause', KeyV: 'view', Enter: 'return', KeyG: 'seat', Digit1: 'smoke', Digit2: 'booster', Numpad1: 'smoke', Numpad2: 'booster',
 };
-const PAD_ACTIONS: Record<number, Action> = { 0: 'launch', 3: 'view', 8: 'return', 9: 'pause', 14: 'smoke', 15: 'booster' };
+const PAD_ACTIONS: Record<number, Action> = { 0: 'launch', 3: 'view', 8: 'return', 9: 'pause', 13: 'seat', 14: 'smoke', 15: 'booster' };
 
 /** 注視を押して、これより早く離したら、狙う敵の切り替えとみなす(秒) */
 export const TAP = 0.2;

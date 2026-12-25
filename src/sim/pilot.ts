@@ -170,7 +170,7 @@ export class Pilot {
         } else if (this.focus > 0 || (dist < me.gun.range * 1.15 && ata < 0.9)) {
           // 射撃位置: 少し先を狙う。狙いは人間らしく揺れる
           leadPoint(me, foe, want).sub(c.pos).normalize();
-          const err = this.focus > 0 ? 0.004 : (d.aim * Math.PI) / 180;
+          const err = (this.focus > 0 ? 0.004 : (d.aim * Math.PI) / 180) * (1 + me.dazzle);
           want.addScaledVector(c.right, noise2(this.t * 0.9, this.seed) * err).addScaledVector(c.up, noise2(this.t * 0.9, this.seed + 40) * err);
         } else {
           // 相手の後ろへ回り込む。遠いほど相手の少し後ろを目指す

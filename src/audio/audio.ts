@@ -182,6 +182,12 @@ export class GameAudio implements Synth {
     this.burst('lowpass', 760 + Math.random() * 200, 120, 0.2, 1.5 * v, 0.004);
   }
   private lastFlak = -1;
+  /** 砲手の席に着く、操縦に戻る */
+  seat(on: boolean) {
+    this.burst('bandpass', on ? 420 : 900, on ? 1300 : 380, 0.16, 0.4, 0.02);
+    this.tone(on ? 150 : 230, 0.02, 0.1, 0.3, 'triangle', on ? 230 : 150);
+    this.burst('lowpass', 1500, 260, 0.09, 0.7, 0.003, 0.15);
+  }
   complete() { [523, 659, 784, 1047].forEach((f, i) => this.tone(f, i * 0.12, 0.6, 0.15, 'triangle')); }
   catapult() { this.burst('lowpass', 900, 90, 2.2, 0.9, 0.03); this.tone(62, 0, 0.5, 0.7, 'sine', 34); }
   release() { this.tone(80, 0, 0.35, 0.6, 'sine', 40); this.burst('highpass', 1800, 600, 0.5, 0.2); }
@@ -192,12 +198,13 @@ export class GameAudio implements Synth {
     if (!c) return;
     if (this.gunFor !== g) {
       this.gunFor = g;
-      // 同じ音の繰り返しに聞こえないよう、少しずつ違うものを3つ作っておく
-      this.gunWaves = [1, 2, 3].map((seed) => {
+      // 同じ音の繰り返しに聞こえないよう、少しずつ違うものを3つ作っておく。ULT で替わったときに引っかからないよう、取っておく
+      this.gunWaves = this.gunStore.get(g) ?? [1, 2, 3].map((seed) => {
         const w = gunshot(g, c.sampleRate, seed), b = c.createBuffer(1, w.length, c.sampleRate);
         b.getChannelData(0).set(w);
         return b;
       });
+      this.gunStore.set(g, this.gunWaves);
       this.gunBus ??= c.createGain();
       this.gunBus.connect(this.fxBus);
       // 速く撃つ銃は音が重なるので、1発を小さくする
@@ -216,6 +223,7 @@ export class GameAudio implements Synth {
   }
   private gunFor: GunSpec | null = null;
   private gunWaves: AudioBuffer[] = [];
+  private readonly gunStore = new Map<GunSpec, AudioBuffer[]>();
   private gunBus: GainNode | null = null;
   private lastShot = 0;
 

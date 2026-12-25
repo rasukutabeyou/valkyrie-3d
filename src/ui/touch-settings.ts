@@ -1,12 +1,12 @@
 import type { App } from '../app/app';
 import { save } from '../data/save';
-import { ultById } from '../data/ults';
+import { ultSpec } from '../data/ults';
 import { h, row, segmented, slider } from './dom';
 import { padMap } from './pads';
 
 /** スマホの操作の設定。ゲーム設定と、飛行中の一時停止の両方に出す。変えるとすぐ効き、画面の縮図にも映る */
 export function touchRows(app: App, changed?: () => void) {
-  const s = save.data.settings, map = padMap(ultById(save.data.loadout.ult));
+  const s = save.data.settings, l = save.data.loadout, map = padMap(ultSpec(l.ult, l.mod));
   const done = () => {
     save.commit();
     map.paint();

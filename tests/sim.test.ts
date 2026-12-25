@@ -86,6 +86,47 @@ describe('飛行モデル', () => {
   });
 });
 
+describe('低く飛ぶときの補助', () => {
+  it('海面近くの的へ機首を向け続けても、機首が上下に暴れない', () => {
+    for (const [y0, h] of [[260, 30], [340, 24], [400, 42]]) {
+      const c = new Aircraft({ ...BASE_STATS }), at = new Vector3(0, h, -1300);
+      c.place(new Vector3(0, y0, 0), 0, -Math.atan2(y0 - h, 1300), 300);
+      let flips = 0, last = 0, low = Infinity, aimed = 0, p0 = c.pitch;
+      for (let k = 0; k < 720 && c.pos.z > -1240; k++) {
+        const to = at.clone().sub(c.pos), want = Math.atan2(to.y, Math.hypot(to.x, to.z));
+        c.step({ ...neutralInput(), pitch: Math.max(-1, Math.min(1, (want - c.pitch) * 4.75)) }, 1 / 120);
+        const w = (c.pitch - p0) * 120;
+        p0 = c.pitch;
+        if (Math.abs(w) > 0.12 && Math.sign(w) !== last) {
+          if (last) flips++;
+          last = Math.sign(w);
+        }
+        low = Math.min(low, c.pos.y);
+        if (Math.abs(want - c.pitch) < 0.03) aimed += 1 / 120;
+      }
+      expect(flips, `高さ${h}mの的`).toBeLessThanOrEqual(1);
+      expect(low).toBeGreaterThan(12);
+      // 1000m手前から、2.7秒は狙い続けられる
+      expect(aimed).toBeGreaterThan(2.7);
+    }
+  });
+  it('どんな速さと角度から押し込んでも、海に落ちない', () => {
+    for (const v of [140, 300, 560, 660]) for (const p of [-0.1, -0.4, -0.8, -1.2]) for (const mul of [1, 0.75]) {
+      const c = new Aircraft({ ...BASE_STATS });
+      c.turnMul = mul;
+      // 急な角度ほど高いところから始める。間に合わない置き方は、補助では救えない
+      c.place(new Vector3(0, 300 + (v / (BASE_STATS.pitchRate * 0.4 * mul)) * (1 - Math.cos(p)) + v * Math.sin(-p) * 0.4, 0), 0, p, v);
+      let low = Infinity;
+      for (let k = 0; k < 1080; k++) {
+        c.step({ ...neutralInput(), pitch: -1, boost: k % 480 < 240, roll: k % 240 < 120 ? 0.6 : -0.6 }, 1 / 120);
+        low = Math.min(low, c.pos.y);
+      }
+      expect(low, `速さ${v} 角度${p} 鈍り${mul}`).toBeGreaterThan(6);
+      expect(low).toBeLessThan(60);
+    }
+  });
+});
+
 describe('出撃の流れ', () => {
   it.each(STAGES.map((s) => [s.id, s] as const))('%s: 発艦して操縦に移れる', (_, stage) => {
     const s = new FlightSession(stage, baseBuild(), { assist: true, sensitivity: 1 }, { smoke: 1, booster: 1 });

@@ -6,6 +6,8 @@ export interface UltMod {
   name: string;
   desc: string;
   price: number;
+  /** 効果が ULT の名前と逆になるときの、飛行中の呼び名 */
+  as?: string;
   /** 標準の数値から変えるところ */
   set?: Partial<Numbers>;
 }
@@ -36,14 +38,14 @@ export const ULTS: UltDef[] = [
     ],
   },
   {
-    // power: 発動中に与える損害の倍率  extra: 1秒あたりに直る耐久
+    // power: 発動中に与える損害の倍率  extra: 旋回と推力の倍率。1 より大きい間は、加速のタンクも減らない
     id: 'ult-stealth', kind: 'stealth', name: '幻影', price: 2600,
     desc: '姿を消す。敵の弾もミサイルもすり抜け、敵はこちらを見失う。その間も攻撃できる。',
-    base: { fill: 0.85, charge: 0, time: 5, power: 1, size: 0, reach: 0, count: 1, extra: 0, color: 0x8ff5ff },
+    base: { fill: 0.85, charge: 0, time: 5, power: 1, size: 0, reach: 0, count: 1, extra: 1, color: 0x8ff5ff },
     mods: [
       std('stealth-std', '5秒間、完全に見えなくなる。'),
       { id: 'stealth-ambush', name: '奇襲', desc: '4秒に縮むが、消えている間に与える損害が1.7倍になる。', price: 1800, set: { time: 4, power: 1.7, color: 0xff9ad8 } },
-      { id: 'stealth-mend', name: '潜伏修復', desc: '4.5秒に縮むが、消えている間、機体が1秒に3ずつ直る。', price: 1600, set: { time: 4.5, extra: 3, color: 0xa8ffb8 } },
+      { id: 'stealth-swift', name: '疾影', desc: '4.5秒に縮むが、消えている間は速く、よく曲がる。加速のタンクも減らないので、背後を取り直せる。', price: 1600, set: { time: 4.5, extra: 1.3, color: 0xa8ffb8 } },
     ],
   },
   {
@@ -60,7 +62,7 @@ export const ULTS: UltDef[] = [
   {
     // power: 1秒あたりの損害  reach: 届く半径  extra: 敵に残る舵の効き
     id: 'ult-emp', kind: 'emp', name: '麻痺網', price: 2800,
-    desc: '電磁波の輪を広げる。届いた敵は舵がほとんど効かず、武器もフレアも使えなくなる。',
+    desc: '電磁波の輪を広げる。届いた敵は舵がほとんど効かず、武器もフレアも使えなくなる。飛んでいるミサイルは落ちる。',
     base: { fill: 0.9, charge: 0.25, time: 4.6, power: 0, size: 0, reach: 1500, count: 1, extra: 0.2, color: 0x7ab8ff },
     mods: [
       std('emp-std', '1500m以内の敵を4.6秒間しびれさせる。'),
@@ -93,7 +95,7 @@ export const ULTS: UltDef[] = [
   {
     // power: 1発の威力  count: 発数  extra: フレアに騙される確率の倍率
     id: 'ult-barrage', kind: 'barrage', name: '全弾斉射', price: 3000,
-    desc: '小型ミサイルを一斉に放つ。煙の尾を引いて四方から敵へ群がる。ミサイルの残りとは関係なく撃てる。',
+    desc: '小型ミサイルを一斉に放つ。四方から敵へ群がる。ミサイルの残りとは関係なく撃てる。敵艦の部位には、効きが7割に落ちる。',
     base: { fill: 1, charge: 0.2, time: 0.9, power: 17, size: 10, reach: 3000, count: 12, extra: 0.8, color: 0xffd9a0 },
     mods: [
       std('barrage-std', '12発を続けざまに撃つ。'),
@@ -123,6 +125,52 @@ export const ULTS: UltDef[] = [
       { id: 'chrono-long', name: '長い一瞬', desc: '9秒続くが、遅くなるのは6割まで。', price: 1600, set: { time: 9, extra: 0.6, color: 0xb0ffe8 } },
     ],
   },
+  {
+    // count: 防げる回数  power: 防いだ攻撃を返すときの、損害の倍率(0 なら返さない)  extra: 1 なら、寒さや熱の影響も受けない
+    id: 'ult-shield', kind: 'shield', name: '結界', price: 2900,
+    desc: '光の壁で、どんな攻撃も、決まった回数だけ完全に防ぐ。続けて当たる機銃は、まとめて1回。使い残しは、次のゲージに回る。',
+    base: { fill: 1, charge: 0, time: 12, power: 0, size: 0, reach: 0, count: 3, extra: 0, color: 0x5cc8ff },
+    mods: [
+      std('shield-std', '12秒の間、3回まで防ぐ。'),
+      { id: 'shield-mirror', name: '照り返し', desc: '防げるのは2回。弾は撃った相手を傷つけ、ミサイルは向きを変えて、撃った相手へ飛んでいく。', price: 1900, set: { count: 2, power: 2, color: 0xffd45a } },
+      { id: 'shield-warm', name: '恒温', desc: '防げるのは2回だが、20秒続く。その間は、空域の寒さや熱も受けつけない。', price: 1600, set: { time: 20, count: 2, extra: 1, color: 0xff9a6a } },
+    ],
+  },
+  {
+    // power: 鐘1回で戻る耐久  count: 鐘の回数  size: 鐘がこの回数鳴るごとに補給する(0 なら補給しない)
+    // reach: 呪いが届く距離(0 なら呪わない)  extra: 呪われた敵の、動きと攻撃の強さの倍率。受ける損害は、その逆数になる
+    id: 'ult-bless', kind: 'bless', name: '祝福', price: 2700,
+    desc: '鐘の音に合わせて、耐久が少しずつ戻る。撃たれながらでも、戦いながらでも治る。',
+    base: { fill: 0.85, charge: 0, time: 10, power: 4, size: 0, reach: 0, count: 10, extra: 1, color: 0xffe9a0 },
+    mods: [
+      std('bless-std', '10秒の間、1秒ごとに耐久が4戻る。'),
+      { id: 'bless-curse', name: '呪い', as: '呪い', desc: '自分は治らない。2600m以内の敵すべての動きと攻撃を3割弱め、受ける損害を4割増やす。10秒続く。', price: 1900, set: { power: 0, count: 0, reach: 2600, extra: 0.7, color: 0xa050ff } },
+      { id: 'bless-alms', name: '施し', desc: '治りは半分。3秒ごとにミサイルとフレアが1つ戻り、砲身も冷える。母艦戦では、母艦も少し直る。', price: 1700, set: { power: 2, size: 3, color: 0x9affa0 } },
+    ],
+  },
+  {
+    // power: 与えた損害のうち、耐久に戻る割合  size: 昂りきったときの威力の倍率(1 なら昂らない)  reach: 昂りきるまでに要る損害
+    // extra: 与えた損害1ごとに、砲身が冷え、加速のタンクが戻る割合
+    id: 'ult-leech', kind: 'leech', name: '魂喰い', price: 3100,
+    desc: '敵に与えた損害を吸い取り、自分の耐久に変える。攻め続けるほど治る。当てられなければ、何も起きない。',
+    base: { fill: 1.1, charge: 0.2, time: 10, power: 0.5, size: 1, reach: 0, count: 1, extra: 0, color: 0xff4452 },
+    mods: [
+      std('leech-std', '10秒の間、与えた損害の半分が耐久に戻る。'),
+      { id: 'leech-rage', name: '血の昂り', desc: '治らないかわりに、与えた損害のぶんだけ、威力・連射・旋回が上がり続ける。威力は2倍まで。', price: 1800, set: { power: 0, size: 2, reach: 50, color: 0xf0143c } },
+      { id: 'leech-feast', name: '貪り', desc: '治りは3割。当てるたびに砲身が冷え、加速のタンクも戻るので、休まず攻め続けられる。', price: 1700, set: { power: 0.3, extra: 0.016, color: 0xff8a3a } },
+    ],
+  },
+  {
+    // power: 威力・連射・推力・捕捉の速さの倍率。受ける損害は、その逆数になる  extra: 旋回の倍率  size: 替わる武器(0 なし / 1 機銃 / 2 ミサイル)  count: 流星の弾数
+    id: 'ult-over', kind: 'over', name: '超化', price: 3400,
+    desc: '機体の力をすべて引き出す。威力、連射、旋回、推力、捕捉の速さ、守りが、少しずつ全部上がる。',
+    base: { fill: 1, charge: 0.4, time: 7, power: 1.22, size: 0, reach: 0, count: 0, extra: 1.12, color: 0xffc84a },
+    mods: [
+      std('over-std', '7秒の間、力が約2割上がる。旋回だけは約1割。'),
+      { id: 'over-ray', name: '光弾', desc: '力の上がり方は1割。機銃が、速くて遠くまで届き、敵を突き抜ける光の弾に替わる。', price: 2000, set: { power: 1.1, extra: 1.06, size: 1, color: 0x8af0ff } },
+      { id: 'over-meteor', name: '流星', desc: '力の上がり方は1割。ミサイルが、捕捉しなくても次々に撃てる流星に替わる。14発まで。', price: 2000, set: { power: 1.1, extra: 1.06, size: 2, count: 14, color: 0xff9a3a } },
+    ],
+  },
 ];
 
 export const ultById = (id: string): UltDef => ULTS.find((u) => u.id === id) ?? ULTS[0];
@@ -130,5 +178,5 @@ export const ultById = (id: string): UltDef => ULTS.find((u) => u.id === id) ?? 
 /** ULT と改造を合わせた性能。その ULT のものでない改造を渡すと、標準の改造になる */
 export function ultSpec(id: string, modId: string): UltSpec {
   const u = ultById(id), m = u.mods.find((x) => x.id === modId) ?? u.mods[0];
-  return { ...u.base, ...m.set, kind: u.kind, mod: m.id, name: u.name };
+  return { ...u.base, ...m.set, kind: u.kind, mod: m.id, name: m.as ?? u.name };
 }

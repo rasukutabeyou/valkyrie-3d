@@ -52,11 +52,15 @@ export class FlybyBackdrop {
   }
 }
 
+/** 空域ごとの指定がないときの、見せ方 */
+const ABOVE = { turn: 0.75, eye: 760, look: 60, far: 3300 };
+
 /** ステージを上空から眺める映像 */
 export class OverviewBackdrop {
   private t = 0;
   private readonly pos = new Vector3();
   private readonly center = new Vector3();
+  private view = ABOVE;
   constructor(private readonly app: App) {}
 
   prepare(stage: StageDef) {
@@ -66,7 +70,8 @@ export class OverviewBackdrop {
     w.setSession(s);
     w.parkOnDeck();
     const xs = stage.gates.map((g) => g[0]), zs = stage.gates.map((g) => g[2]);
-    this.center.set((Math.min(...xs) + Math.max(...xs)) / 2, 60, (Math.min(...zs) + Math.max(...zs)) / 2);
+    this.view = stage.view ?? ABOVE;
+    this.center.set((Math.min(...xs) + Math.max(...xs)) / 2, this.view.look, (Math.min(...zs) + Math.max(...zs)) / 2);
     this.t = 0;
   }
 
@@ -77,8 +82,8 @@ export class OverviewBackdrop {
 
   update(dt: number) {
     this.t += dt;
-    const a = 0.75 + this.t * 0.022;
-    this.pos.set(this.center.x + Math.sin(a) * 3300, 760, this.center.z + Math.cos(a) * 3300);
+    const a = this.view.turn + this.t * 0.022;
+    this.pos.set(this.center.x + Math.sin(a) * this.view.far, this.view.eye, this.center.z + Math.cos(a) * this.view.far);
     this.app.world.aim(this.pos, this.center, UP, 46, dt);
     this.app.world.update(dt, this.app.world.jet.object.position, 60);
   }

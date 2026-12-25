@@ -1,16 +1,18 @@
 import type { App } from '../app/app';
 import type { Screen } from '../app/screen';
+import { CLIMATES } from '../data/climate';
 import { LEVELS, opById, OPS, PLANES } from '../data/fleet';
 import { BOSSES, CHOICES, opponentById } from '../data/opponents';
 import { partById } from '../data/parts';
 import { duelKey, fleetKey, MISSIONS, save, type Mission } from '../data/save';
-import { stageById, STAGES, type StageDef } from '../data/stages';
+import { AFLOAT, stageById, STAGES, type StageDef } from '../data/stages';
 import { SUPPLIES } from '../data/supplies';
 import { EVERY } from '../sim/gauntlet';
-import { fmt, fmtTime, h, panelScreen, segmented } from '../ui/dom';
+import { arrowFocus, fmt, fmtTime, h, panelScreen, segmented } from '../ui/dom';
 import { bestText, gearNote } from '../ui/fleet';
 import { stageMap } from '../ui/map';
 import { armsList, planeArt } from '../ui/planes';
+import { stageArt } from '../ui/stage-art';
 import { OverviewBackdrop } from './backdrop';
 import { customAt } from './custom';
 
@@ -22,7 +24,8 @@ export class SortieScreen implements Screen {
   readonly el: HTMLElement;
   private stage: StageDef = stageById(save.data.lastStage);
   private readonly bg: OverviewBackdrop;
-  private readonly list = h('div', { class: 'stages' });
+  private readonly list = h('div', { class: 'areas', attrs: { role: 'group', 'aria-label': '空域' } });
+  private readonly climate = h('div', { class: 'climate' });
   private readonly detail = h('div');
   private readonly notice = h('p', { class: 'notice' }, h('b', { text: '上級者向け' }), '敵が多く、3機を乗り換えながら戦います。装備を整えてから挑んでください。');
   private readonly body;
@@ -44,9 +47,11 @@ export class SortieScreen implements Screen {
       this.paint();
     }, '任務');
     mission.classList.add('mission');
-    const p = panelScreen(app, 'sortie', { body: [mission, this.notice, h('h2', { text: '空域' }), this.list, this.detail], footer: [this.start] });
+    const p = panelScreen(app, 'sortie', { body: [mission, this.notice, h('h2', { text: '空域' }), this.list, this.climate, this.detail], footer: [this.start] });
     this.el = p.el;
     this.body = p.body;
+    p.panel.classList.add('sortie');
+    arrowFocus(p.panel);
     this.paint();
   }
 
@@ -77,22 +82,36 @@ export class SortieScreen implements Screen {
     setTimeout(() => {
       this.prepare();
       this.app.renderer.toneMappingExposure = s.exposure;
-      curtain.classList.remove('on');
-      this.loading = false;
+      // 初めて見る空域は、材質の組み立てで1コマ目が止まる。それが終わってから、明るくする
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        curtain.classList.remove('on');
+        this.loading = false;
+      }));
     }, 270);
   }
 
   private paint() {
     const { lastMission } = save.data, course = lastMission === 'course', fleet = lastMission === 'fleet';
-    this.list.replaceChildren(...STAGES.map((s) =>
-      h('button', { onclick: () => this.pick(s), attrs: { 'aria-pressed': String(s === this.stage) } },
-        h('span', { class: 'num', text: s.time }), h('b', { text: s.name }), course ? h('em', { text: LEVEL[s.level] }) : null)));
+    this.list.replaceChildren(...STAGES.map((s) => {
+      // 名前は「暁の / 群島」のように、2行にそろえる
+      const cut = s.name.indexOf('の') + 1;
+      return h('button', { onclick: () => this.pick(s), attrs: { 'aria-pressed': String(s === this.stage) } },
+        stageArt(s), h('span', { class: 'num', text: s.time }), h('b', {}, s.name.slice(0, cut), h('br'), s.name.slice(cut)), course ? h('em', { text: LEVEL[s.level] }) : null);
+    }));
+    this.paintClimate();
     this.detail.className = course ? 'stage-detail' : '';
-    // 母艦戦は選ぶものが多いので、空域は横に並べて短くし、作戦まで見えるようにする
-    this.list.classList.toggle('three', fleet);
     this.notice.hidden = !fleet;
     this.start.textContent = `${PLANES[save.data.plane]}で出撃`;
     this.detail.replaceChildren(...{ duel: () => this.duelDetail(), gauntlet: () => this.runDetail(), fleet: () => this.fleetDetail(), course: () => this.courseDetail() }[lastMission]());
+  }
+
+  /** 選んだ空域の環境。影響のない空域では、控えめに1行だけ */
+  private paintClimate() {
+    const def = CLIMATES[this.stage.climate], c = (save.data.lastMission === 'course' && def.course) || def;
+    this.climate.style.setProperty('--tint', `#${this.stage.tint.toString(16).padStart(6, '0')}`);
+    this.climate.classList.toggle('plain', !c.bad);
+    this.climate.replaceChildren(h('p', {}, h('b', { text: def.name }), c.desc, save.data.lastMission === 'fleet' && this.stage.surface === 'lava' ? AFLOAT : null),
+      ...(c.bad && c.good ? [h('dl', {}, h('div', {}, h('dt', { class: 'lose', text: '注意' }), h('dd', { text: c.bad })), h('div', {}, h('dt', { text: '有利' }), h('dd', { text: c.good })))] : []));
   }
 
   private readonly fact = (k: string, v: string) => [h('dt', { text: k }), h('dd', { class: 'num', text: v })];

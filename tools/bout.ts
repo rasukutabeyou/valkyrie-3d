@@ -39,7 +39,7 @@ export interface Bout {
   kills: number;
 }
 
-export function bout(opp: OpponentDef | OpponentDef[], skill: Skill, seed: number, device: Device = 'keys', stage = STAGES[seed % 3], loadout: Partial<Loadout> = {}): Bout {
+export function bout(opp: OpponentDef | OpponentDef[], skill: Skill, seed: number, device: Device = 'keys', stage = STAGES[seed % STAGES.length], loadout: Partial<Loadout> = {}): Bout {
   const s = new FlightSession(stage, computeBuild({ ...DEFAULT_LOADOUT, ...loadout }), { assist: true, sensitivity: 1, aimAssist: 1 }, { smoke: 0, booster: 0 }, opp, seed);
   // 本番と同じく、カタパルトから始める
   s.launch();
@@ -49,9 +49,9 @@ export function bout(opp: OpponentDef | OpponentDef[], skill: Skill, seed: numbe
   const b: Bout = { outcome: 'none', cause: '', time: LIMIT, hp: 0, foeHp: 1, modes: {}, mine: 0, theirs: 0, swings: 0, fired: 0, incoming: 0, later: 0, struck: 0, gunDamage: 0, accuracy: 0, ults: 0, ultHits: 0, ultDamage: 0, kills: 0 };
   // ULT で与えた損害だけを数える
   const hurt = d.damage.bind(d);
-  d.damage = (f, amount, from, by, out) => {
+  d.damage = (f, amount, from, by, out, owner) => {
     const before = f.hp;
-    hurt(f, amount, from, by, out);
+    hurt(f, amount, from, by, out, owner);
     if (by === 'ult' || (by === 'missile' && amount === d.ult.swarm.damage)) b.ultDamage += before - f.hp;
   };
   let n = 0, last = 0;

@@ -124,4 +124,97 @@ export const ULT_SOUNDS: Record<UltKind, Voice> = {
       a.burst('bandpass', 200, 1400, 0.5, 0.28, 0.35);
     },
   },
+  // 結界: 六角の面が次々にはまる、硝子のような音
+  shield: {
+    start(a) {
+      [880, 1175, 1568, 2093].forEach((f, i) => a.tone(f, i * 0.05, 0.42, 0.11, 'triangle'));
+      a.tone(98, 0, 0.6, 0.3, 'sine', 165);
+      a.burst('highpass', 3600, 6500, 0.55, 0.12, 0.2);
+    },
+    running: () => ({ buzz: [0.018, 98], air: [0.03, 2500] }),
+    end(a) {
+      a.tone(1175, 0, 0.4, 0.09, 'triangle', 588);
+      a.tone(784, 0.06, 0.4, 0.07, 'triangle', 392);
+    },
+  },
+  // 祝福: 鐘そのものは、鳴るたびに鳴らす(ULT_CUES.bell)。呪いは、濁った低い響き
+  bless: {
+    start(a, s) {
+      if (!s.reach) return a.burst('bandpass', 700, 1900, 0.9, 0.2, 0.35);
+      a.tone(78, 0, 1.2, 0.3, 'sawtooth', 49);
+      a.tone(83, 0, 1.2, 0.24, 'sawtooth', 52);
+      a.burst('lowpass', 900, 90, 1.1, 0.6, 0.03);
+    },
+    running: (s) => (s.reach ? { buzz: [0.05, 49], air: [0.05, 260] } : {}),
+    end(a, s) {
+      if (s.reach) a.burst('bandpass', 200, 900, 0.6, 0.26, 0.4);
+      else [784, 1047].forEach((f, i) => a.tone(f, i * 0.12, 0.7, 0.09, 'sine'));
+    },
+  },
+  // 魂喰い: 息を吸い込み、牙が閉じる
+  leech: {
+    charge: (a) => a.burst('bandpass', 320, 1700, 0.24, 0.36, 0.2),
+    start(a) {
+      a.burst('lowpass', 2600, 160, 0.24, 0.95, 0.003);
+      a.tone(150, 0, 0.34, 0.5, 'sine', 48);
+      a.tone(92, 0.05, 0.8, 0.16, 'sawtooth', 58);
+    },
+    running: () => ({ buzz: [0.05, 55], air: [0.04, 330] }),
+    end(a) {
+      a.burst('bandpass', 1000, 220, 0.55, 0.26, 0.04);
+      a.tone(196, 0, 0.5, 0.12, 'sawtooth', 82);
+    },
+  },
+  // 超化: 力が高まって、和音で解き放たれる
+  over: {
+    filling: (k) => ({ buzz: [lerp(0.05, 0.14, k), lerp(80, 330, k * k)], air: [lerp(0.05, 0.2, k), lerp(420, 2400, k)] }),
+    start(a) {
+      [262, 392, 523, 784].forEach((f, i) => a.tone(f, i * 0.015, 1, 0.095, 'triangle', f * 1.01));
+      a.tone(120, 0, 0.6, 0.45, 'sine', 44);
+      a.burst('bandpass', 700, 3000, 0.6, 0.32, 0.02);
+    },
+    running: () => ({ buzz: [0.055, 131], air: [0.06, 1900] }),
+    end(a) {
+      a.tone(523, 0, 0.6, 0.12, 'triangle', 131);
+      a.burst('bandpass', 2300, 320, 0.6, 0.24, 0.02);
+    },
+  },
+};
+
+/** 祝福の鐘の高さ。鳴るたびに、この順で替わる */
+const CHIME = [523, 659, 784, 659];
+/** 発動中に起きた出来事の音 */
+export const ULT_CUES = {
+  /** 結界が防いだ。left は残りの回数で、0 なら割れる。back は、撃った相手へ返したか */
+  ward(a: Synth, left: number, back: boolean) {
+    // 澄んだ硬い音
+    a.tone(1976, 0, 0.6, 0.36, 'triangle');
+    a.tone(2960, 0, 0.36, 0.2, 'sine');
+    a.tone(5270, 0, 0.12, 0.1, 'sine');
+    a.burst('lowpass', 1300, 220, 0.16, 1, 0.002);
+    if (back) a.tone(900, 0.02, 0.2, 0.28, 'triangle', 2900);
+    if (left) return;
+    // 割れて、破片が降る
+    a.burst('highpass', 5600, 1700, 0.75, 0.42, 0.004, 0.02);
+    [2637, 2093, 1661, 1319, 988].forEach((f, i) => a.tone(f, 0.05 + i * 0.055, 0.2, 0.1, 'triangle', f * 0.94));
+    a.tone(170, 0, 0.45, 0.4, 'sine', 55);
+  },
+  /** 祝福の鐘。n は何回目か、gift は弾も戻ったか */
+  bell(a: Synth, n: number, gift: boolean) {
+    const f = CHIME[n % CHIME.length];
+    // 鐘の音は、整数倍からずれた高さの重なりでできている
+    for (const [k, len, vol] of [[1, 1.5, 0.17], [2, 1, 0.08], [2.76, 0.6, 0.055], [5.4, 0.22, 0.03]]) a.tone(f * k, 0, len, vol, 'sine');
+    if (gift) [1568, 2093].forEach((x, i) => a.tone(x, 0.1 + i * 0.08, 0.5, 0.08, 'triangle'));
+  },
+  /** 呪いが敵に絡みついた */
+  curse(a: Synth) {
+    a.tone(98, 0, 0.8, 0.26, 'sawtooth', 58);
+    a.tone(104, 0, 0.8, 0.2, 'sawtooth', 61);
+    for (let i = 0; i < 4; i++) a.burst('bandpass', 1500 - i * 220, 500, 0.09, 0.3, 0.003, 0.04 + i * 0.07);
+  },
+  /** 魂喰いが吸い込んだ。k は量の多さと昂り 0..1 で、強いほど高く大きい */
+  drain(a: Synth, k: number) {
+    a.burst('bandpass', 380 + 160 * k, 1300 + 900 * k, 0.2, 0.16 + 0.16 * k, 0.15);
+    a.tone(165 + 165 * k, 0.1, 0.16, 0.07, 'triangle', 250 + 250 * k);
+  },
 };

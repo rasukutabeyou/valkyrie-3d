@@ -15,6 +15,8 @@ export interface ShipUniforms {
   uNight: { value: number };
   uBeat: { value: number };
   uTall: { value: number };
+  /** 溶岩に浮いているか(0 か 1) */
+  uLava: { value: number };
 }
 
 const f = (x: number) => x.toFixed(2);

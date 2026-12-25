@@ -12,6 +12,7 @@ import { computeBuild } from '../data/parts';
 import { Gauntlet } from '../sim/gauntlet';
 import { Terrain } from '../sim/terrain';
 import { atmo, setAtmosphere } from './atmosphere';
+import { Aurora } from './aurora';
 import { CarrierModel } from './carrier';
 import { Clouds, OCCLUDER_LAYER } from './clouds';
 import { ChaseRig, type ChaseTarget } from './chase';
@@ -19,14 +20,17 @@ import { AirStreaks, GateRings, Particles, Ribbon, VaporCone } from './effects';
 import { ArmsFx, tint } from './fx/arms-fx';
 import type { FoeView } from './fx/fx';
 import { Kit, RING, uPx } from './fx/ink';
+import { EMBER, splash, surf } from './fx/splash';
 import { StatusFx } from './fx/status';
 import { Islands } from './islands';
 import { JetModel } from './jet';
 import { Ocean } from './ocean';
 import { QUALITY } from './pipeline';
 import { bakeSkyEnv, createSky } from './sky';
+import { TurretView } from './turret';
 import { UltFx } from './ult-fx';
 import { WarScene } from './war';
+import { Motes, Plume } from './weather';
 
 export type ViewMode = 'chase' | 'cockpit';
 
@@ -96,6 +100,9 @@ export class World {
   private readonly sky = createSky();
   private ocean: Ocean;
   private readonly clouds = new Clouds();
+  private readonly aurora = new Aurora();
+  private readonly plume = new Plume();
+  private readonly motes = new Motes();
   private readonly islands = new Islands();
   private readonly particles = new Particles();
   private readonly ribbons = [new Ribbon(), new Ribbon()];
@@ -111,6 +118,9 @@ export class World {
   /** foeUlt の演出の持ち主。墜ちたあとも、次のボスが現れるまで替わらない */
   private master: Foe | null = null;
   private readonly war = new WarScene(this.scene, this.kit, this.carrier.object);
+  private readonly turret = new TurretView();
+  /** 自機とカメラの大きさの倍率。大きくした母艦の甲板にいる間だけ、母艦に合わせる */
+  bulk = 1;
   private readonly streaks = new AirStreaks();
   private readonly cone = new VaporCone();
   private readonly rig = new ChaseRig();
@@ -136,7 +146,7 @@ export class World {
     this.sun.shadow.normalBias = 0.06;
     this.sun.shadow.bias = -0.0002;
     this.ocean = new Ocean(QUALITY[quality].detail);
-    this.scene.add(this.sky, this.ocean.mesh, this.sun, this.sun.target, this.hemi, this.carrier.object, this.jet.object, this.islands.group, this.particles.mesh, this.streaks.mesh, this.cone.mesh, this.clouds.composite, this.kit.group, this.arms.missiles.mesh, this.ult.group, this.foeUlt.group);
+    this.scene.add(this.sky, this.ocean.mesh, this.sun, this.sun.target, this.hemi, this.carrier.object, this.jet.object, this.islands.group, this.particles.mesh, this.streaks.mesh, this.cone.mesh, this.clouds.composite, this.aurora.mesh, this.plume.mesh, this.motes.mesh, this.kit.group, this.arms.missiles.mesh, this.ult.group, this.foeUlt.group, this.turret.object);
     for (const r of this.ribbons) this.scene.add(r.mesh);
     this.crew(1);
     this.carrier.object.traverse((o) => { if (o instanceof Mesh) o.layers.enable(OCCLUDER_LAYER); });
@@ -183,9 +193,11 @@ export class World {
     this.warmTarget.dispose();
     this.warmTarget = new WebGLRenderTarget(4, 4, { type: HalfFloatType, samples: o.samples });
     if (this.stage && this.detailBuilt !== this.detail) {
+      const { ship } = this.ocean;
       this.scene.remove(this.ocean.mesh);
-      this.ocean.mesh.geometry.dispose();
+      this.ocean.dispose();
       this.ocean = new Ocean(this.detail);
+      this.ocean.setShip(ship);
       this.scene.add(this.ocean.mesh);
       const s = this.stage;
       this.stage = null;
@@ -199,6 +211,7 @@ export class World {
     this.stage = s;
     this.detailBuilt = this.detail;
     setAtmosphere(s);
+    surf.lava = s.surface === 'lava';
     this.terrain = new Terrain(s.islands, s.seed);
     this.ocean.setStage(s, this.terrain);
     this.islands.setStage(s, this.terrain, this.detail);
@@ -208,9 +221,15 @@ export class World {
     this.sun.color.set(s.sun.color);
     this.sun.intensity = s.sun.intensity;
     this.hemi.color.set(s.sky.ambient);
-    const night = 1 - smoothstep(4, 22, s.sun.elevation);
+    // 下からの照り返し。溶岩の空域では、機体と船の腹が赤く照らされる
+    this.hemi.groundColor.set(s.sky.under ?? 0x24343c);
+    this.hemi.intensity = s.sky.fill ?? 0.3;
+    this.aurora.mesh.visible = !!s.sky.aurora;
+    this.plume.setStage(s);
+    this.motes.setStage(s);
+    const night = s.surface === 'lava' ? 1 : 1 - smoothstep(4, 22, s.sun.elevation);
     this.carrier.setNight(night);
-    this.war.setNight(night);
+    this.war.setNight(night, s.surface === 'lava');
     this.renderer.toneMappingExposure = s.exposure;
     this.resetEffects();
   }
@@ -221,6 +240,7 @@ export class World {
     this.war.clear();
     this.streaks.mesh.visible = this.cone.mesh.visible = false;
     this.smokeN = 0;
+    this.vel.set(0, 0, 0);
     this.kit.clear();
     this.arms.clear();
     this.ult.clear();
@@ -240,6 +260,10 @@ export class World {
     }
     this.focusFoe = false;
     this.master = null;
+    this.bulk = s?.size ?? 1;
+    this.carrier.object.scale.setScalar(this.bulk);
+    this.ocean.setShip(this.bulk);
+    this.turret.object.visible = false;
     this.duel = s?.duel ?? null;
     for (const r of this.foes) {
       r.object.visible = false;
@@ -390,11 +414,11 @@ export class World {
   }
 
   blast(at: Vector3, k: number, sea: boolean) {
-    const vel = new Vector3();
+    const vel = new Vector3(), flame = sea && surf.lava ? EMBER : FIRE;
     for (let i = 0; i < 90 * k; i++) {
       vel.set(Math.random() - 0.5, Math.random() * 0.9, Math.random() - 0.5).normalize().multiplyScalar((18 + Math.random() * 60) * (0.5 + k * 0.5));
-      if (sea) this.particles.add({ pos: at, vel, size: 6 + Math.random() * 8, grow: 14, life: 1.4 + Math.random() * 1.6, color: WHITE, alpha: 0.7, drag: 1.6 });
-      if (i < 55 * k) this.particles.add({ pos: at, vel: vel.multiplyScalar(0.55), size: (5 + Math.random() * 9) * (0.4 + k * 0.6), grow: 12, life: 0.5 + Math.random() * 0.9, color: FIRE, alpha: 0.9, glow: 1, drag: 1.9 });
+      if (sea) this.particles.add(splash({ pos: at, vel, size: 6 + Math.random() * 8, grow: 14, life: 1.4 + Math.random() * 1.6, alpha: 0.7, drag: 1.6 }));
+      if (i < 55 * k) this.particles.add({ pos: at, vel: vel.multiplyScalar(0.55), size: (5 + Math.random() * 9) * (0.4 + k * 0.6), grow: 12, life: 0.5 + Math.random() * 0.9, color: flame, alpha: 0.9, glow: 1, drag: 1.9 });
       if (i < 50 * k) this.particles.add({ pos: at, vel: vel.multiplyScalar(0.7), size: 9 * (0.4 + k * 0.6), grow: 15, life: 3 + Math.random() * 3, color: SOOT, alpha: 0.75, drag: 1.1 });
     }
   }
@@ -415,11 +439,14 @@ export class World {
     obj.position.copy(s.viewPos);
     obj.quaternion.copy(s.viewQuat);
     const flying = s.phase === 'flight' || s.phase === 'climb';
+    // 甲板を離れたら、上昇しながら元の大きさに戻す。カメラも同じだけ寄るので、画面の上では変わって見えない
+    this.bulk = s.phase === 'ready' || s.phase === 'stroke' ? s.size : s.phase === 'climb' ? lerp(s.size, 1, smoothstep(0.2, 2.4, s.phaseTime)) : 1;
+    obj.scale.setScalar(this.bulk);
 
     if (s.phase === 'ready' || s.phase === 'stroke') {
       obj.position.y += Math.sin(this.time * 23) * 0.012;
       this.jet.setGear(1);
-      this.carrier.setCatapult(s.phase === 'ready' ? 0 : clamp((CAT_START - c.pos.z) / (CAT_START - CAT_END), 0, 1));
+      this.carrier.setCatapult(s.phase === 'ready' ? 0 : clamp((CAT_START - c.pos.z / s.size) / (CAT_START - CAT_END), 0, 1));
       this.carrier.setDeflector(1);
     } else {
       this.jet.setGear(s.phase === 'climb' ? 1 - smoothstep(0.4, 1.8, s.phaseTime) : 0);
@@ -434,7 +461,7 @@ export class World {
     this.gates?.update(dt);
 
     const steps = this.tickEmit(dt, 60);
-    if (s.phase === 'ready' || s.phase === 'stroke') this.catapultSteam(steps, s.phase === 'stroke');
+    if (s.phase === 'ready' || s.phase === 'stroke') this.catapultSteam(steps, s.phase === 'stroke', s.size);
     if (s.phase === 'crashed' || s.phase === 'aboard' || s.phase === 'ended') {
       if (s.phase === 'aboard') obj.visible = false;
       for (const r of this.ribbons) r.mesh.visible = false;
@@ -454,22 +481,22 @@ export class World {
         this.particles.add({ pos: this.v, size: 2.2, grow: 2.6, life: 7, color: col, alpha: 0.5, vel: this.v2.set((Math.random() - 0.5) * 2, (Math.random() - 0.5) * 2, 0) });
       }
     }
-    // 海面すれすれの水しぶき
+    // 海面すれすれの水しぶき。溶岩では、火の粉が舞い上がる
     const low = 1 - smoothstep(9, 34, c.pos.y);
     if (flying && low > 0 && (this.terrain?.heightAt(c.pos.x, c.pos.z) ?? -1) < 0) {
       for (let i = 0; i < steps; i++) {
-        const side = i % 2 ? 1 : -1;
-        this.v.set(c.pos.x + c.right.x * side * (2 + Math.random() * 4) - c.fwd.x * 14, 0.6, c.pos.z + c.right.z * side * (2 + Math.random() * 4) - c.fwd.z * 14);
+        const side = i % 2 ? 1 : -1, back = 14 + Math.random() * 5;
+        this.v.set(c.pos.x + c.right.x * side * (2 + Math.random() * 4) - c.fwd.x * back, 0.6, c.pos.z + c.right.z * side * (2 + Math.random() * 4) - c.fwd.z * back);
         this.v2.set(c.right.x * side * 9, 7 + Math.random() * 9, c.right.z * side * 9).addScaledVector(c.vel, 0.12);
-        this.particles.add({ pos: this.v, vel: this.v2, size: 1.6, grow: 9, life: 1.1, color: WHITE, alpha: 0.42 * low, drag: 1.4 });
+        this.particles.add(splash({ pos: this.v, vel: this.v2, size: 1.6, grow: 9, life: 1.1, alpha: 0.42 * low, drag: 1.4 }));
       }
     }
     this.cone.update(dt, obj.position, obj.quaternion);
     const fast = smoothstep(200, 560, c.speed);
-    this.streaks.update(c.vel, c.speed, flying ? (0.15 + 0.85 * fast) * smoothstep(170, 260, c.speed) * this.speedFx : 0);
+    this.streaks.update(c.vel, c.speed, flying && !s.seat ? (0.15 + 0.85 * fast) * smoothstep(170, 260, c.speed) * this.speedFx : 0);
     // 旋回中は景色が横に流れるので、放射状のぼかしは弱める
     const steady = 1 - smoothstep(0.25, 0.9, this.rig.turn) * 0.7;
-    this.rush = (flying ? fast * 0.062 + (c.boosting ? 0.02 : 0) : s.phase === 'stroke' ? 0.03 : 0) * this.speedFx * steady;
+    this.rush = s.seat ? 0 : (flying ? fast * 0.062 + (c.boosting ? 0.02 : 0) : s.phase === 'stroke' ? 0.03 : 0) * this.speedFx * steady;
   }
 
   /** 空中戦の出来事のうち、見た目に関わるもの。火花(spark)と爆発(pop)は、このあとに呼ばれる */
@@ -571,6 +598,8 @@ export class World {
     this.ult.update(dt, cockpit, lag);
     this.foeUlt.update(dt, false, lag);
     this.war.sync(d, this.camera.position, dt);
+    if (d.seat === 'turret') this.turret.update(this.camera, this.kit, d.shots !== this.shots, dt);
+    this.shots = d.shots;
     for (const f of d.flares) {
       for (let i = 0; i < Math.min(steps, 1); i++) {
         this.particles.add({ pos: f.pos, vel: f.vel, size: 3.2, grow: -4, life: 0.3, color: SPARK, alpha: 1, glow: 1 });
@@ -629,21 +658,22 @@ export class World {
     return n;
   }
 
-  private catapultSteam(n: number, stroke: boolean) {
+  private catapultSteam(n: number, stroke: boolean, k: number) {
     for (let i = 0; i < n; i++) {
       this.smokeN++;
       if (!stroke && this.smokeN % 3) continue;
       const z = lerp(CAT_START + 4, CAT_END, Math.random() ** (stroke ? 1 : 1.7));
-      this.v.set(CAT_X + (Math.random() - 0.5) * 0.8, DECK_Y + 0.3, z);
-      this.v2.set(0.6 + Math.random() * 1.6, 0.8 + Math.random() * 1.6, 5 + Math.random() * 4);
-      this.particles.add({ pos: this.v, vel: this.v2, size: 0.9, grow: 2.3, life: 1.5 + Math.random() * 1.6, color: WHITE, alpha: stroke ? 0.42 : 0.24, drag: 0.4 });
+      this.v.set(CAT_X + (Math.random() - 0.5) * 0.8, DECK_Y + 0.3, z).multiplyScalar(k);
+      this.v2.set(0.6 + Math.random() * 1.6, 0.8 + Math.random() * 1.6, 5 + Math.random() * 4).multiplyScalar(k);
+      this.particles.add({ pos: this.v, vel: this.v2, size: 0.9 * k, grow: 2.3 * k, life: 1.5 + Math.random() * 1.6, color: WHITE, alpha: stroke ? 0.42 : 0.24, drag: 0.4 });
     }
   }
 
   /** 甲板に置いた状態にする */
   parkOnDeck() {
-    const o = this.jet.object;
-    o.position.set(CAT_X, DECK_Y + GEAR_H, CAT_START);
+    const o = this.jet.object, k = this.bulk;
+    o.position.set(CAT_X, DECK_Y + GEAR_H, CAT_START).multiplyScalar(k);
+    o.scale.setScalar(k);
     o.quaternion.identity();
     o.visible = true;
     this.jet.setGear(1);
@@ -684,6 +714,7 @@ export class World {
     t.rolling = c.rolling;
     t.assist = c.assist || s.phase !== 'flight';
     t.extra = this.jet.camera;
+    t.size = this.bulk;
     t.pos = s.viewPos;
     t.quat = s.viewQuat;
     return t;
@@ -729,6 +760,31 @@ export class World {
     this.camQuat.copy(cam.quaternion);
   }
 
+  /** 砲手の席からの眺め。向きは照準そのもの。機体に載っているときは、機体の後ろの上から見る */
+  updateSeat(s: FlightSession, dt: number, snap = false) {
+    const cam = this.camera, turret = s.seat === 'turret';
+    this.outside();
+    this.nearBy(1);
+    cam.quaternion.copy(s.aimQuat);
+    cam.position.copy(s.aimPos);
+    if (turret) cam.position.y += 2.6;
+    else {
+      const back = 25 + this.jet.camera * 1.5;
+      cam.position.addScaledVector(this.v.set(0, 0, 1).applyQuaternion(cam.quaternion), back).addScaledVector(this.v.set(0, 1, 0).applyQuaternion(cam.quaternion), back * 0.3);
+    }
+    this.setFov(turret ? 50 : 49, snap ? 1 : damp(4, dt));
+    this.turret.object.visible = turret;
+    this.camPos.copy(cam.position);
+    this.camQuat.copy(cam.quaternion);
+  }
+  private shots = 0;
+  /** 砲手の席に着いた、または操縦に戻った。カメラを一度で移す */
+  changeSeat(s: FlightSession) {
+    this.turret.object.visible = false;
+    if (s.seat) this.updateSeat(s, 0, true);
+    else this.snapChase(s);
+  }
+
   /** 音速を超えた瞬間の演出 */
   sonicBoom() {
     this.cone.fire();
@@ -744,16 +800,17 @@ export class World {
   /** 機体の外から見る。操縦席の視点だったら、機体の絵を戻す */
   private outside() {
     this.jet.setCockpitView(false);
+    this.turret.object.visible = this.streaks.mesh.visible = false;
     this.rush = 0;
   }
 
-  /** 船を、少し離れた所からゆっくり回って見る(母艦戦の乗り換えと決着)。t: 見始めてからの秒数  low: 画面の下に板が出ている */
-  watchShip(at: Vector3, t: number, low: boolean) {
+  /** 船を、少し離れた所からゆっくり回って見る(母艦戦の乗り換えと決着)。t: 見始めてからの秒数  low: 画面の下に板が出ている  size: 船の大きさの倍率 */
+  watchShip(at: Vector3, t: number, low: boolean, size: number) {
     this.outside();
-    const tall = smoothstep(1.2, 0.5, this.camera.aspect), far = 430 + tall * 240, a = 0.95 + t * 0.03;
+    const tall = smoothstep(1.2, 0.5, this.camera.aspect), far = (275 + tall * 285) * size, a = 0.95 + t * 0.03;
     this.v.set(at.x + Math.sin(a) * far, 0, at.z + Math.cos(a) * far);
-    this.v.y = Math.max(115 + tall * 50, (this.terrain?.heightAt(this.v.x, this.v.z) ?? 0) + 30);
-    this.aim(this.v, this.look.set(at.x, low ? -far * 0.16 : 24, at.z), this.v2.set(0, 1, 0), this.baseFov, 0);
+    this.v.y = Math.max((82 + tall * 60) * size, (this.terrain?.heightAt(this.v.x, this.v.z) ?? 0) + 30);
+    this.aim(this.v, this.look.set(at.x, low ? -far * 0.16 : 24 * size, at.z), this.v2.set(0, 1, 0), this.baseFov, 0);
   }
 
   /** 墜落地点から距離を取り、少し上から見下ろす */
@@ -774,6 +831,9 @@ export class World {
     this.shake = Math.max(0, this.shake - dt * 0.8);
     this.carrier.update(dt);
     this.particles.update(dt, this.camera.position);
+    this.motes.update(this.vel.length());
+    // 溶岩の照り返しは、高く上がるほど弱まる
+    if (surf.lava) this.hemi.groundColor.copy(atmo.uUnder.value).multiplyScalar(0.35 + 1.1 * Math.exp(-Math.max(0, focus.y) / 260));
 
     const cam = this.sun.shadow.camera;
     if (cam.right !== shadowRadius) {

@@ -3,9 +3,10 @@ import { clamp, lerp } from '../../sim/noise';
 import { atmo } from '../atmosphere';
 import { toward, type Fx, type Stage } from './fx';
 import { BALL, inkMaterial, RING, STAR, uPx } from './ink';
+import { splash } from './splash';
 
 const SEG = 44;
-const EMBER = new Color(1, 0.5, 0.16), SPRAY = new Color(1, 1, 1), DUST = new Color(0.42, 0.36, 0.3);
+const EMBER = new Color(1, 0.5, 0.16), DUST = new Color(0.42, 0.36, 0.3);
 
 /** 根元からの距離 s での、柱の太さ(半径)。機体のかげで開ききり、敵のいる先のほうでは当たる太さどおりになる */
 const RADIUS = /* glsl */ `
@@ -209,7 +210,8 @@ export class LaserFx implements Fx {
     for (let i = 0; i < steps; i++) {
       const sea = this.ground === 'sea';
       this.v.set((Math.random() - 0.5) * 22, 26 + Math.random() * 44, (Math.random() - 0.5) * 22).multiplyScalar(big ** 0.6);
-      kit.particles.add({ pos: this.end, vel: this.v, size: 5 * big, grow: 11 * big, life: 1 + Math.random() * 0.7, color: sea ? SPRAY : DUST, alpha: 0.7, drag: 1.7 });
+      const p = { pos: this.end, vel: this.v, size: 5 * big, grow: 11 * big, life: 1 + Math.random() * 0.7, alpha: 0.7, drag: 1.7 };
+      kit.particles.add(sea ? splash(p) : { ...p, color: DUST });
       if (!sea) kit.sparks.burst(this.end, null, 1, 90 * big, EMBER, { life: 0.8, fall: 80, width: 2 });
     }
   }

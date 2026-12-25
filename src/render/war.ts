@@ -1,4 +1,5 @@
 import { Color, Vector3, type Object3D, type Scene } from 'three';
+import { SCALE } from '../data/fleet';
 import type { Battle, Target } from '../sim/battle';
 import type { Duel, DuelEvent } from '../sim/duel';
 import type { FlightSession } from '../sim/session';
@@ -7,7 +8,7 @@ import type { Kit } from './fx/ink';
 import { CARRIER_SPOTS, ENEMY_SPOTS, muzzleBlast, pointDefense, ShipDamage, Torpedoes } from './fx/ship-fx';
 
 /** 味方の母艦の、近接防御の砲座(carrier.ts の張り出しと同じ位置) */
-const MOUNTS = [new Vector3(38.2, 20.5, 112), new Vector3(-40, 20.5, 60)];
+const MOUNTS = [new Vector3(38.2, 20.5, 112), new Vector3(-40, 20.5, 60)].map((p) => p.multiplyScalar(SCALE.own));
 const SPARK = new Color(1, 0.8, 0.5);
 
 /** 母艦戦の絵。敵艦、両軍の船の傷み、対艦ミサイル、砲火。戦っていない間は、何も描かない */
@@ -19,6 +20,7 @@ export class WarScene {
   private readonly at = new Vector3();
   private battle: Battle | null = null;
   private night = 0;
+  private lava = false;
 
   constructor(private readonly scene: Scene, private readonly kit: Kit, private readonly carrier: Object3D) {
     this.own = new ShipDamage(kit, CARRIER_SPOTS);
@@ -34,16 +36,18 @@ export class WarScene {
     const t = this.battle?.target ?? null;
     if (t && !this.ship) {
       this.ship = new EnemyShip();
+      this.ship.object.scale.setScalar(SCALE.foe);
       this.scene.add(this.ship.object);
     }
     if (!this.ship) return;
     this.ship.object.visible = !!t;
-    this.ship.setNight(this.night);
+    this.ship.setNight(this.night, this.lava);
     if (t) this.pose(t, 0);
   }
-  setNight(k: number) {
+  setNight(k: number, lava: boolean) {
     this.night = k;
-    this.ship?.setNight(k);
+    this.lava = lava;
+    this.ship?.setNight(k, lava);
   }
   clear() {
     for (const x of [this.own, this.foe, this.torpedoes]) x.clear();
@@ -75,7 +79,7 @@ export class WarScene {
     if (e.type === 'impact') this.own.hit(e.pos, e.big);
     else if (e.type === 'flash') {
       const i = b.target?.parts.indexOf(e.foe) ?? -1;
-      muzzleBlast(this.kit, i >= 0 && this.ship ? this.ship.muzzle(i, this.at) : e.pos, e.dir, 1);
+      muzzleBlast(this.kit, i >= 0 && this.ship ? this.ship.muzzle(i, this.at) : e.pos, e.dir, 1.8);
     } else if (e.type === 'block') this.kit.sparks.burst(e.pos, null, 5, 60, SPARK, { life: 0.35, width: 1.1 });
     else if (e.type === 'down' && e.foe.gear && e.foe.def.role !== 'torpedo') this.foe.burst(e.pos, e.foe.def.role === 'bridge' ? 2.5 : 1);
   }

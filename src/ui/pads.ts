@@ -41,6 +41,8 @@ const COURSE_KEYS: Key[] = [
 ];
 /** ボタン全体が占める幅と高さ。置き場所は変えずに太らせられる倍率(隣と触れない上限) */
 const SPAN = { x: 250, y: 263, fat: 1.16 };
+/** 砲手の席へ移るボタン。縦向きでは ULT の上、横向きでは ULT の左上に出す。x と y は、右下の角から中心まで */
+const SEAT = { tall: { x: 86, y: 318 }, wide: { x: 224, y: 262 }, w: 128, h: 48 };
 /** 操縦桿の外の輪の半径(倒しきる距離)と、中心を画面の端から離しておく幅 */
 export const BASE = { r: 53, edge: 58 };
 
@@ -99,7 +101,8 @@ export function padView(ult: UltName | null) {
   const lean = `M${BASE.r * Math.cos(0.55)} ${-BASE.r * Math.sin(0.55)}A${BASE.r} ${BASE.r} 0 0 1 ${BASE.r * Math.cos(0.55)} ${BASE.r * Math.sin(0.55)}`;
   const base = svg(`<circle class="rim" r="${BASE.r}"/><circle class="half" r="${BASE.r / 2}"/><path class="ticks" d="M0-49V-42M0 49V42M-49 0H-42M49 0H42"/><path class="lean" d="${lean}"/>`, '-60 -60 120 120', 'base');
   const knob = h('i'), stick = h('div', { class: 'stick', attrs: { 'aria-label': '操縦桿' } }, base, knob);
-  const el = h('div', { class: 'touch' }, plate, stick, ...keys.map((k) => k.el));
+  const seat = h('button', { class: 'seat', attrs: { hidden: '' } }, h('span'), h('b'));
+  const el = h('div', { class: 'touch' }, plate, stick, ...keys.map((k) => k.el), seat);
   const geo = { w: 0, h: 0, scale: 1, lefty: false, pads: [] as Pad[], home: { x: 0, y: 0 } };
   let laid = '';
 
@@ -125,6 +128,8 @@ export function padView(ult: UltName | null) {
     });
     const fw = (SPAN.x + 10) * scale, fh = (SPAN.y + 10) * scale;
     put(plate, lefty ? l : w - r - fw, H - b - fh, fw, fh);
+    const at = SEAT[w > H ? 'wide' : 'tall'], sw = SEAT.w * scale, sh = SEAT.h * scale, sx = lefty ? l + at.x * scale : w - r - at.x * scale;
+    put(seat, sx - sw / 2, H - b - at.y * scale - sh / 2, sw, sh);
     const side = 58 * scale;
     Object.assign(geo, { w, h: H, scale, lefty, home: { x: lefty ? w - Math.max(16, r) - side : Math.max(16, l) + side, y: H - Math.max(24, b + 14) - side } });
     stick.style.setProperty('--s', `${scale}`);
@@ -136,10 +141,25 @@ export function padView(ult: UltName | null) {
     return true;
   };
   return {
-    el, stick, knob, geo, place, keys, key: Object.fromEntries(keys.map((k) => [k.id, k])),
+    el, stick, knob, seat, geo, place, keys, key: Object.fromEntries(keys.map((k) => [k.id, k])),
     lean: base.querySelector<SVGElement>('.lean')!,
     ways: [...plate.querySelectorAll<SVGElement>('[data-to]')],
   };
+}
+
+/**
+ * ボタンの文字を、出撃前の暗転の間に一度置いておく。
+ * 砲手の席のボタンは、戦いの途中で初めて出る。文字の大きさがほかと違うので、WebKit では書体の用意に数十ミリ秒かかり、止まって見える
+ */
+export function warmPad(ult: UltName) {
+  const { el, seat, place } = padView(ult);
+  el.style.visibility = 'hidden';
+  seat.removeAttribute('hidden');
+  seat.lastElementChild!.textContent = '迎撃砲座旋回射撃操縦へ戻る';
+  document.getElementById('ui')?.append(el);
+  place();
+  seat.getBoundingClientRect();
+  el.remove();
 }
 
 /** 画面の縮図。いまの画面の大きさと設定での並びを、板の幅に縮めて見せる。設定を変えたら paint を呼ぶ */

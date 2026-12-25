@@ -68,10 +68,11 @@ export interface OpponentDef {
   hull?: Hull;
   /** 狙う敵を選ぶときの優先度。大きいほど先に選ばれる(1 で、1rad または 2.5km ぶん近いのと同じ) */
   heed?: number;
-  /** 対艦ミサイル。攻撃機なら、撃つもの。big は、敵艦が撃つ大型 */
-  torpedo?: { damage: number; speed: number; hp: number; big: boolean };
-  /** 攻撃機: 1回の攻撃で撃つ数と、後ろへ撃ち返す銃座の有無 */
+  /** 対艦ミサイル。攻撃機なら、撃つもの。big は、敵艦が撃つ大型。weave は、左右に振れて狙いを外す強さ 0..1 */
+  torpedo?: { damage: number; speed: number; hp: number; big: boolean; weave?: number };
+  /** 攻撃機: 1回の攻撃で撃つ数、引き上げるまでに撃ちに来る回数、後ろへ撃ち返す銃座の有無 */
   load?: number;
+  runs?: number;
   tail?: boolean;
   /** 絵の大きさの倍率。書かなければ、敵機の標準(1.3) */
   scale?: number;

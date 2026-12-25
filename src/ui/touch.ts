@@ -17,7 +17,7 @@ const round = (v: number) => Math.round(v * 50) / 50;
 
 /** スマホの操作。片方の親指は操縦桿、もう片方は中心のボタンのまわり。空中戦なら、ULT を渡す */
 export function touchControls(input: Input, ult: UltName | null) {
-  const view = padView(ult), { el, keys, key, geo, ways } = view;
+  const view = padView(ult), { el, keys, key, geo, ways, seat } = view;
   const tool = (id: IconId, label: string, a: 'view' | 'pause') => {
     const b = h('button', { attrs: { 'aria-label': label } }, icon(id));
     b.addEventListener('pointerdown', () => input.press(a));
@@ -26,6 +26,8 @@ export function touchControls(input: Input, ult: UltName | null) {
   // 母艦戦で、母艦の近くにいるときだけ出す
   const swap = h('button', { class: 'swap', text: '交代', attrs: { 'aria-label': '母艦へ戻って乗り換える', hidden: '' } });
   swap.addEventListener('pointerdown', () => input.press('return'));
+  // 母艦戦の、砲手の席。着けるときと、着いている間だけ出す
+  seat.addEventListener('pointerdown', () => input.press('seat'));
   el.append(h('div', { class: 'top' }, swap, tool('view', '視点を切り替える', 'view'), tool('menu', '一時停止', 'pause')));
 
   /** いまの空中戦。滑らせてミサイルに乗ったとき、撃てるかを見る */
@@ -97,7 +99,7 @@ export function touchControls(input: Input, ult: UltName | null) {
   // Safari は、画面の端から指を滑らせると前のページへ戻り、長押しでは拡大鏡を出す。触れた瞬間に断っておく
   el.addEventListener('touchstart', (e) => e.preventDefault(), { passive: false });
   el.addEventListener('pointerdown', (e) => {
-    if ((e.target as Element).closest('.top')) return;
+    if ((e.target as Element).closest('.top, .seat')) return;
     const { pointerId: id, clientX: x, clientY: y } = e;
     layout();
     if (buttons.down(id, x, y)) press();
@@ -123,7 +125,18 @@ export function touchControls(input: Input, ult: UltName | null) {
   el.addEventListener('pointerup', end);
   el.addEventListener('pointercancel', end);
 
-  let frame = 0, empty = false;
+  let frame = 0, empty = false, shown = '';
+  /** 席のボタン。着ける席があればその名前、着いていて行き先がなければ、操縦へ戻る */
+  const offer = (s: FlightSession) => {
+    const to = s.offer ?? (s.seat ? 'fly' : ''), now = `${to} ${s.seat ?? ''}`;
+    if (now === shown) return;
+    shown = now;
+    seat.toggleAttribute('hidden', !to);
+    seat.dataset.to = to;
+    seat.firstElementChild!.replaceChildren(icon(to || 'fly'));
+    seat.lastElementChild!.textContent = { turret: '迎撃砲座', orbit: '旋回射撃', fly: '操縦へ戻る', '': '' }[to];
+    el.dataset.seat = s.seat ?? '';
+  };
   /** 残り、熱、押しどきを、ボタンに映す。seen は、敵が画面に見えているか */
   const sync = (s: FlightSession, seen: boolean) => {
     // 向きを変えた直後は、切り欠きの値が遅れて決まることがあるので、ときどき測り直す
@@ -142,6 +155,7 @@ export function touchControls(input: Input, ult: UltName | null) {
       key.refill.state(s.supplies.booster ? '' : 'off');
       return;
     }
+    offer(s);
     swap.toggleAttribute('hidden', !s.canReturn);
     swap.classList.toggle('hot', duel.player.hp < duel.player.maxHp * 0.45);
     const me = duel.player, u = ultView(duel), blocked = me.sight !== me.gun || duel.ult.flying, shot = duel.incoming('player');
@@ -156,6 +170,8 @@ export function touchControls(input: Input, ult: UltName | null) {
     key.flare.count(me.flares);
     key.flare.state(!me.flares ? 'off' : shot && shot.time < DODGE.from ? 'hot' : '');
     key.roll.el.classList.toggle('left', input.touch.x < 0);
+    // 旋回射撃では、動きを読まれたときと、ミサイルの避けどきに、ロールを促す
+    key.roll.state(s.seat === 'orbit' && s.gunner!.shedIn <= 0 && (s.gunner!.read > 0.6 || (shot && shot.time < DODGE.from)) ? 'hot' : '');
     key.focus.state(seen ? '' : 'call');
     // 短く押すと、狙う敵が替わる(Input が見分ける)
     key.focus.text(duel.foes.length > 1 && duel.live.length > 1 ? '切替' : '注視');

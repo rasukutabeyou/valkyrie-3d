@@ -16,8 +16,8 @@ import { CARRIER_SPOTS, ENEMY_SPOTS, muzzleBlast, pointDefense, ShipDamage, Torp
 import { Pipeline } from '../render/pipeline';
 import { World } from '../render/world';
 
-/** 船を置く場所。どの空域でも、島のない海 */
-const SPOT = new Vector3(0, 0, 5500);
+/** 船を置く場所。どの空域でも島がなく、溶岩湖では外輪山の内側になる */
+const SPOT = new Vector3(0, 0, 2600);
 const STEP = 1 / 60;
 
 export function shipView(renderer: WebGLRenderer, q: URLSearchParams, cam: Vector3, at: Vector3) {
@@ -35,7 +35,7 @@ export function shipView(renderer: WebGLRenderer, q: URLSearchParams, cam: Vecto
   ship.object.position.copy(SPOT);
   ship.object.rotation.y = (num('turn', 0) * Math.PI) / 180;
   world.scene.add(ship.object);
-  ship.setNight(1 - smoothstep(4, 22, stage.sun.elevation));
+  ship.setNight(1 - smoothstep(4, 22, stage.sun.elevation), stage.surface === 'lava');
   ENEMY_SHIP.parts.forEach((_, i) => ship.setPart(i, { yaw, pitch, hp: dead.includes(i) ? 0 : 1 }));
   ship.setArmor(num('armor', 1));
 
