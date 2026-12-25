@@ -390,7 +390,7 @@ export class Hud extends Paint {
     }
     if (d.foeUlt) this.boss(d, o);
     /** 後ろを取っている敵。狙っていない敵なら、赤で知らせる */
-    const six = d.onSix, other = six && six !== d.focus ? six : null;
+    const six = s.seat === 'turret' ? null : d.onSix, other = six && six !== d.focus ? six : null;
     // 狙っている敵は、ほかの敵の印に隠れないよう、最後に描く
     for (const x of [...d.foes.filter((v) => v !== d.focus && v.alive), d.focus]) {
       const f = x.fighter, main = x === d.focus, z = (main ? 1 : 0.8) * u, { role } = x.def, torpedo = role === 'torpedo';
@@ -530,7 +530,8 @@ export class Hud extends Paint {
       const locking = d.live.some(({ fighter: f }) => f.lock > 0.35 && f.missiles > 0);
       // 対艦ミサイルの警告があれば、自機への警告はその下に出す
       const above = !!war && this.war.alarm(d, top, o, blink), top2 = above ? top + 34 * u : top;
-      if (above && !six && !locking) { /* 1つで足りる */ }
+      // 母艦の砲座では、機体は狙われないので、機体への警告は出さない
+      if (s.seat === 'turret' || (above && !six && !locking)) { /* 1つで足りる */ }
       else if (me.hidden) this.tag('敵から見えていない', w / 2, top2, 21 * u, MAIN);
       else if (foe.hidden) this.tag('敵が姿を消している', w / 2, top2, 21 * u, WARN);
       else if (six) this.tag(other ? '別の敵が後ろにいる' : '後ろを取られている', w / 2, top2, 23 * u, WARN);
