@@ -134,8 +134,8 @@ export function slider(label: string, value: number, min: number, max: number, s
   return h('div', { class: 'slider' }, inp, out);
 }
 
-export const row = (name: string, note: string | null, control: Node) =>
-  h('div', { class: 'row' }, h('div', { class: 'row-name' }, h('b', { text: name }), note ? h('span', { text: note }) : null), control);
+export const row = (name: string, note: string | Node | null, control: Node) =>
+  h('div', { class: 'row' }, h('div', { class: 'row-name' }, h('b', { text: name }), note ? h('span', {}, note) : null), control);
 
 /** 性能の棒。base との差を重ねて見せる。良くなった分は緑、悪くなった分は赤 */
 export function statBars(stats: Stat[], base = stats) {

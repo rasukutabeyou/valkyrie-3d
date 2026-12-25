@@ -2,6 +2,7 @@ import type { ScreenDef } from './screen';
 import { AboutScreen } from '../screens/about';
 import { ControlsScreen } from '../screens/controls';
 import { CustomScreen } from '../screens/custom';
+import { DataScreen } from '../screens/data';
 import { ExtrasScreen } from '../screens/extras';
 import { FlightScreen } from '../screens/flight';
 import { HangarMenuScreen } from '../screens/hangar';
@@ -24,12 +25,13 @@ export const ROUTES: Record<string, ScreenDef> = {
   'hangar/custom': { title: 'カスタム', desc: 'パーツを見比べて、付け替える', create: (a) => new CustomScreen(a) },
   'hangar/supply': { title: '備品調達', desc: 'パーツと消耗品を買う', create: (a) => new SupplyScreen(a) },
 
-  sortie: { title: '戦闘準備', desc: '任務と相手を選んで出撃する', create: (a) => new SortieScreen(a) },
+  sortie: { title: '戦闘', desc: '任務と相手を選んで出撃する', create: (a) => new SortieScreen(a) },
   'sortie/launch': { title: '発艦', menu: false, create: (a) => new LaunchScreen(a) },
   'sortie/flight': { title: '飛行', menu: false, create: (a) => new FlightScreen(a) },
   'sortie/result': { title: '結果', menu: false, create: (a) => new ResultScreen(a) },
 
-  settings: { title: 'ゲーム設定', desc: '操縦、画質、音量', create: (a) => new SettingsScreen(a) },
+  settings: { title: 'ゲーム設定', desc: '操縦、画質、音量、セーブ', create: (a) => new SettingsScreen(a) },
+  'settings/data': { title: 'セーブ', desc: '書き出しと読み込み', create: (a) => new DataScreen(a) },
 
   extras: { title: 'その他', desc: '操作ガイド、飛行記録', create: (a) => new ExtrasScreen(a) },
   'extras/controls': { title: '操作ガイド', desc: '操作の一覧と、空中戦のコツ', create: (a) => new ControlsScreen(a) },

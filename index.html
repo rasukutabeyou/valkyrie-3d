@@ -18,10 +18,12 @@
   <div id="ui"></div>
   <div id="curtain"><p>読み込み中</p></div>
   <script>
-    // このファイルは開発用の部品で、直接開いても動かない。遊べる1枚版(VALKYRIE.html)へ案内する。
+    // このファイルは開発と公開のための部品で、直接開いても動かない。遊べる1枚版(VALKYRIE.html)へ案内する。
     // PLAY の値は、ビルド時に置き場所に合わせて書き換わる(vite.config.ts)
     (function () {
       var PLAY = './VALKYRIE.html';
+      // 書き換わっていなければ、開発中のもの。公開したページには、1枚版が無いので案内しない
+      var DEV = PLAY.indexOf('./') === 0;
       if (PLAY && location.protocol === 'file:') {
         location.replace(PLAY + location.hash);
         return;
@@ -30,14 +32,14 @@
         var box = document.getElementById('curtain');
         box.className = 'on';
         box.querySelector('p').textContent = text;
-        if (!PLAY || box.querySelector('a')) return;
+        if (!DEV || box.querySelector('a')) return;
         var a = document.createElement('a');
         a.href = PLAY;
         a.textContent = '遊べる版(VALKYRIE.html)を開く';
         box.appendChild(a);
       };
       addEventListener('error', function (e) {
-        if (e.target && e.target.tagName === 'SCRIPT') window.bootFail('ゲーム本体を読み込めませんでした。開発用サーバーが止まっているか、開くファイルが違います。');
+        if (e.target && e.target.tagName === 'SCRIPT') window.bootFail('ゲーム本体を読み込めませんでした。' + (DEV ? '開発用サーバーが止まっているか、開くファイルが違います。' : '通信の状態を確かめて、ページを読み込み直してください。'));
       }, true);
       setTimeout(function () {
         if (!window.booted) window.bootFail('ゲーム本体の読み込みが終わりません。ページを再読み込みしてください。');

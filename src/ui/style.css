@@ -127,10 +127,12 @@ em { font-style: normal; }
 .plane-art .bands { fill: none; stroke-width: .75; }
 .plane-art .glass { fill: var(--ink); }
 .plane-tabs { position: absolute; left: 100%; top: 14px; display: grid; gap: 2px; }
-.plane-tabs button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; width: 74px; height: 66px; padding: 0; background: var(--paper); transition: background-color .12s; }
+.plane-tabs button { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; width: 74px; height: 66px; padding: 0; background: var(--paper); transition: background-color .12s; }
 .plane-tabs button[aria-pressed="true"] { background: var(--yellow); }
 .plane-tabs .plane-art { flex: 0 1 38px; min-height: 0; width: 34px; }
 .plane-tabs b { font-size: 13px; line-height: 1.1; }
+/* 機体のレベル。上げた機体だけ、札の角に出す */
+.plane-tabs i { position: absolute; right: 0; top: 0; min-width: 19px; padding: 2px 4px; background: var(--ink); color: var(--paper); font-size: 13px; font-style: normal; font-weight: 700; line-height: 1; text-align: center; }
 @media (hover: hover) { .plane-tabs button:not([aria-pressed="true"]):hover { background: #d2d6cc; } }
 
 /* ---- パーツを選ぶ画面(カスタム、備品調達) ---- */
@@ -162,6 +164,15 @@ em { font-style: normal; }
 .tile.slim span:not(.num) { font-size: 11px; }
 
 .mods h2 { font-size: 13px; line-height: 1.3; margin-bottom: 5px; }
+.mods h2 small { margin-left: 8px; font-size: 11.5px; font-weight: 400; color: var(--ink-2); }
+/* 機体のレベル。済んだところは塗りつぶし、この先は枠だけで値段を見せる */
+.tiles.five { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.five .tile { justify-items: center; padding-inline: 2px; }
+.five .tile b { font-size: 18px; line-height: 1.15; }
+.five .tile span { font-size: 11.5px; white-space: nowrap; }
+.five .tile .num { font-size: 14px; }
+.tile.past { background: var(--ink); color: var(--paper); }
+.tile.past span { color: #c3ccd0; }
 .detail .name { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
 .detail .name b { font-size: 17px; line-height: 1.4; }
 .detail .name span { font-size: 12px; color: var(--ink-2); }
@@ -216,7 +227,7 @@ input[type="range"] { flex: 1; min-width: 0; appearance: none; height: 28px; bac
 input[type="range"]::-webkit-slider-thumb { appearance: none; width: 14px; height: 26px; background: var(--ink); border: 0; border-radius: 0; }
 input[type="range"]::-moz-range-thumb { width: 14px; height: 26px; background: var(--ink); border: 0; border-radius: 0; }
 
-/* ---- 戦闘準備 ---- */
+/* ---- 戦闘(出撃の準備) ---- */
 .stages { display: grid; gap: 2px; }
 .stages button { display: flex; align-items: baseline; gap: 14px; padding: 12px 14px; background: var(--paper-2); }
 .stages .num { font-size: 19px; font-weight: 600; width: 46px; }
@@ -303,15 +314,62 @@ input[type="range"]::-moz-range-thumb { width: 14px; height: 26px; background: v
 .time .num { font-size: 72px; line-height: .95; font-weight: 700; }
 .time em { font-weight: 700; }
 
-/* ---- 操作表 ---- */
-.keys { width: 100%; border-collapse: collapse; font-size: 13px; }
-.keys th, .keys td { text-align: left; padding: 7px 8px 7px 0; border-bottom: 1px solid var(--line); font-weight: 400; vertical-align: middle; }
-.keys thead th { color: var(--ink-2); }
-.keys tbody th { font-weight: 700; }
+/* ---- セーブデータ ---- */
+.last { word-break: keep-all; }
+.last b { margin: 0 2px; font-size: 1.45em; line-height: 1; }
+.last.late { padding: 2px 8px; background: var(--yellow); color: var(--ink); box-decoration-break: clone; -webkit-box-decoration-break: clone; }
+h2 + p:has(.last) { font-weight: 700; }
+.body > div:first-child > h2:first-child { margin-top: 0; }
+.last + small { margin-left: 10px; font-size: 12.5px; font-weight: 400; color: var(--ink-2); }
+.pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+.pair .btn { padding-inline: 8px; text-align: center; }
+.pair ~ .lead { margin-top: 8px; }
+.pair ~ h2 + .lead { margin-top: 0; }
+.told { margin-top: 8px; font-size: 14px; font-weight: 700; color: var(--green); }
+.told.bad { color: var(--red); }
+.told:empty { display: none; }
+/* 字が 16px より小さいと、iPhone は触れたときに画面を拡大する */
+textarea { display: block; width: 100%; margin-top: 8px; padding: 9px 12px; border: 0; border-radius: 0; background: var(--paper-2); color: var(--ink); font: 16px/1.4 var(--jp); resize: none; }
+textarea::placeholder { color: var(--ink-2); font-size: 14px; }
+textarea.offscreen { position: fixed; left: 0; top: 0; width: 1px; height: 1px; padding: 0; opacity: 0; }
+/* 入れ替えるセーブと、いまのセーブを見比べる表 */
+.versus { width: 100%; border-collapse: collapse; margin-bottom: 14px; table-layout: fixed; }
+.versus th, .versus td { padding: 7px 6px 7px 10px; border-bottom: 1px solid var(--line); text-align: left; font-size: 14px; line-height: 1.35; font-weight: 400; }
+.versus td { font-variant-numeric: tabular-nums; }
+.versus tr > :first-child { width: 27%; padding-left: 0; font-size: 13px; color: var(--ink-2); }
+.versus thead th { font-weight: 700; border-bottom: 0; background: var(--paper-2); }
+.versus thead th:nth-child(2) { background: var(--yellow); }
+.versus tbody td:nth-child(2) { font-weight: 700; }
+.versus ~ .lead { margin-top: 6px; }
+
+/* 書き出しを勧める帯。空いている所(空や、機体のまわり)に出す */
+.nudge { position: absolute; display: flex; align-items: center; gap: 6px; padding: 8px 8px 8px 14px; background: var(--ink); color: var(--paper); animation: show .3s ease; }
+@keyframes show { from { opacity: 0; } }
+.nudge p { flex: 1; margin: 0; font-size: 13px; line-height: 1.45; font-weight: 600; word-break: keep-all; }
+.nudge .btn { min-height: 40px; padding: 4px 12px; font-size: 13.5px; background: var(--yellow); color: var(--ink); }
+.nudge .btn.quiet { padding-inline: 10px; background: none; color: var(--paper); box-shadow: none; font-weight: 400; }
+.title > .nudge { top: max(14px, env(safe-area-inset-top)); right: max(14px, env(safe-area-inset-right)); width: 350px; }
+/* 板のある画面では、機体を選ぶ札の右 */
+.panel > .nudge { left: calc(100% + 88px); top: 14px; width: min(340px, 100vw - 100% - 102px - env(safe-area-inset-right)); }
+
+.license { margin-top: 10px; font-size: 13px; }
+.license summary { padding: 8px 0; cursor: pointer; font-weight: 600; }
+.license pre { padding: 10px 12px; background: var(--paper-2); font: 11px/1.5 ui-monospace, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* ---- 操作表 ---- (html.keys と区別するため、table を付ける) */
+table.keys { width: 100%; border-collapse: collapse; font-size: 13px; }
+table.keys th, table.keys td { text-align: left; padding: 7px 8px 7px 0; border-bottom: 1px solid var(--line); font-weight: 400; vertical-align: middle; }
+table.keys thead th { color: var(--ink-2); }
+table.keys tbody th { font-weight: 700; }
 kbd { display: inline-block; font: 600 15px/1 var(--num); padding: 4px 7px; margin-right: 4px; background: var(--ink); color: var(--paper); }
 .tips li { padding: 6px 0; font-size: 14px; }
 
 @media (max-height: 760px) { .picker > .lead { display: none; } }
+/* 縦に短い画面では、見比べる表が、送らずに収まるようにする */
+@media (max-height: 700px) {
+  .comparing h1 { display: none; }
+  .comparing .body { padding-block: 10px; }
+}
 /* 縦向きのスマホ: 板は下から。見るもの(機体、説明、性能)を上に、触るものを親指の届く下に置く */
 @media (max-width: 760px) and (orientation: portrait) {
   .panel { inset: auto 0 0 0; width: 100%; height: 66%; animation-name: rise; }
@@ -330,6 +388,8 @@ kbd { display: inline-block; font: 600 15px/1 var(--num); padding: 4px 7px; marg
   .plane-tabs button { width: 54px; height: auto; min-height: 0; gap: 1px; }
   .plane-tabs .plane-art { flex-basis: 27px; }
   .plane-tabs b { font-size: 11px; }
+  .title > .nudge { left: 14px; width: auto; }
+  .panel > .nudge { left: 62px; right: 8px; top: auto; bottom: calc(100% + 6px); width: auto; }
 
   /* 格納庫: メニューを横に並べ、いまの構成が見えるようにする */
   .panel:has(.menu.two) { height: min(72%, 600px); }
@@ -367,6 +427,11 @@ kbd { display: inline-block; font: 600 15px/1 var(--num); padding: 4px 7px; marg
 @media (max-width: 370px) and (orientation: portrait) {
   .picker { height: min(82%, 600px); }
   .detail p { font-size: 12px; }
+  .picker .credits span:first-child, .mods h2 small { display: none; }
+  .picker .crumbs { font-size: 11.5px; }
+  .picker .crumbs .sep { padding-inline: 4px; }
+  /* 機体は、レベルの段が増えるぶん、説明を省いて、一覧の1段を残す。違いは、性能の棒で分かる */
+  .picker.leveled .detail .name + p { display: none; }
 }
 /* 横向きのスマホ: 左右の切り欠きと、下端の帯を避ける */
 @media (max-height: 500px) and (orientation: landscape) {
@@ -389,6 +454,9 @@ kbd { display: inline-block; font: 600 15px/1 var(--num); padding: 4px 7px; marg
   .sortie .mission + .notice[hidden] + h2 { margin-top: 14px; }
   .plane-cards .pick { padding-block: 7px 8px; }
   .plane-tabs { top: 8px; }
+  .versus th, .versus td { padding-block: 3px; font-size: 13px; }
+  .comparing .body { padding-block: 4px 8px; }
+  .panel > .nudge { left: calc(100% + 64px); top: 8px; width: min(320px, 100vw - 100% - 72px - env(safe-area-inset-right)); }
   .plane-tabs button { width: 56px; height: 44px; gap: 1px; }
   .plane-tabs .plane-art { flex-basis: 27px; }
   .plane-tabs b { font-size: 11px; }
@@ -398,7 +466,7 @@ kbd { display: inline-block; font: 600 15px/1 var(--num); padding: 4px 7px; marg
   /* 備品調達は10項目あるので2列にし、一覧を広く取る */
   .picker:has(.ten) { grid-template-columns: 126px minmax(0, 1fr); width: clamp(390px, 60vw, 560px); }
   .picker > * { grid-column: 2; }
-  .picker > .plane-tabs { grid-area: auto; }
+  .picker > :is(.plane-tabs, .nudge) { grid-area: auto; }
   .picker > h1, .picker > .lead { display: none; }
   .picker > .tabs { grid-area: 1 / 1 / -1 / 2; grid-template-columns: 1fr; gap: 1px; margin: 0; }
   .picker > .tabs.ten { grid-template-columns: 1fr 1fr; }
@@ -411,6 +479,7 @@ kbd { display: inline-block; font: 600 15px/1 var(--num); padding: 4px 7px; marg
   .picker footer .btn { min-height: 44px; }
   .picker > .detail { grid-area: auto; position: absolute; left: 100%; bottom: 0; width: calc(100vw - 100%); padding: 7px max(14px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) 14px; background: var(--paper); border: 0; }
   .picker .crumbs { font-size: 12px; }
+  .picker .credits span:first-child { display: none; }
   .picker .crumbs .sep { padding-inline: 5px; }
   .picker .stats { gap: 5px 14px; margin-top: 5px; }
   .picker .stats i { margin-top: 2px; }

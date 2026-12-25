@@ -25,10 +25,10 @@ export const foeOf = (app: App) => (app.training ? TARGET : { duel: opponentById
 export function newSession(app: App) {
   const { foeCount, lastMission, lastOp, fleetLevel, planes, plane } = save.data, area = stageById(save.data.lastStage);
   const run = !app.training && lastMission === 'gauntlet' ? new Gauntlet() : null;
-  const war = !app.training && lastMission === 'fleet' ? new Battle(lastOp, fleetLevel, planes, plane) : null;
+  const war = !app.training && lastMission === 'fleet' ? new Battle(lastOp, fleetLevel, planes, plane, save.data.levels) : null;
   const stage = war ? stageFor(area, war.op) : area, foe = foeOf(app);
   app.world.load(stage);
-  app.session = new FlightSession(stage, computeBuild(save.data.loadout), app.handling(), save.data.supplies, war ? null : run?.first ?? (foe && !foe.target && lastMission === 'duel' ? squad(foe, foeCount) : foe), undefined, run, war);
+  app.session = new FlightSession(stage, computeBuild(save.data.loadout, save.data.levels), app.handling(), save.data.supplies, war ? null : run?.first ?? (foe && !foe.target && lastMission === 'duel' ? squad(foe, foeCount) : foe), undefined, run, war);
   app.world.setSession(app.session);
   if (app.session.duel) warmText((war ? castOf(war.grade) : run ? Gauntlet.cast : [app.session.duel.def]).flatMap((o) => [o.name, o.rank, ...(o.ults ?? []).flatMap((u) => [u.name, u.hint])]));
   if (war && !HAS_MOUSE) warmPad(ultSpec(save.data.loadout.ult, save.data.loadout.mod));

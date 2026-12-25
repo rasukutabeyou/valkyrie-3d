@@ -1072,7 +1072,8 @@ export class Duel {
     const foe = f.side === 'enemy' ? this.foeOf(f) : null, before = f.hp;
     if (foe) {
       foe.rested = 0;
-      if (by === 'gun' || by === 'missile') amount *= this.player.power * this.player.might[by];
+      // 母艦の砲座の威力は、機体のレベルでは変わらない
+      if (by === 'gun' || by === 'missile') amount *= this.player.power * this.player.might[by] * (this.seat === 'turret' ? 1 : this.player.kit.force);
     }
     f.hp = Math.max(0, f.hp - amount);
     if (foe && by !== 'ground' && by !== 'ship') this.ult.feed(this, before - f.hp, foe, out);

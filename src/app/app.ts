@@ -37,7 +37,7 @@ export class App {
   private broken = false;
   private queued: string | null = null;
   private last = 0;
-  /** 格納庫から始めた射撃訓練の最中か。戦闘準備で選んだ任務と相手は、変えずに残す */
+  /** 格納庫から始めた射撃訓練の最中か。「戦闘」の画面で選んだ任務と相手は、変えずに残す */
   training = false;
   private readonly ui = document.getElementById('ui')!;
   private readonly curtain = document.getElementById('curtain')!;
@@ -186,7 +186,7 @@ export class App {
     this.path = path;
     this.screen = next;
     if (this.hashPath() !== path) {
-      // 発艦 → 飛行 → 結果 は履歴を1件にまとめ、ブラウザの「戻る」で戦闘準備へ帰れるようにする
+      // 発艦 → 飛行 → 結果 は履歴を1件にまとめ、ブラウザの「戻る」で「戦闘」の画面へ帰れるようにする
       const inFlow = ROUTES[path].menu === false && ROUTES[from]?.menu === false;
       history[inFlow ? 'replaceState' : 'pushState'](null, '', `#/${path}`);
     }
@@ -279,7 +279,7 @@ export class App {
     const dir = { ArrowDown: 1, ArrowUp: -1 }[e.code];
     if (!dir || !this.screen || this.path === 'sortie/flight') return;
     const cur = document.activeElement as HTMLElement | null;
-    if (cur instanceof HTMLInputElement) return;
+    if (cur instanceof HTMLInputElement || cur instanceof HTMLTextAreaElement) return;
     const list = [...this.screen.el.querySelectorAll<HTMLElement>('button:not(:disabled), input')].filter((b) => b.offsetParent !== null);
     if (!list.length) return;
     e.preventDefault();

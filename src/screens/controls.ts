@@ -1,10 +1,11 @@
 import { HAS_MOUSE, type App } from '../app/app';
 import { save } from '../data/save';
+import { growthText } from '../data/parts';
 import { ultSpec } from '../data/ults';
 import { h, panelScreen } from '../ui/dom';
 import { icon, type IconId } from '../ui/icons';
 import { padMap, type UltName } from '../ui/pads';
-import { ExtrasBase } from './extras';
+import { FlybyBacked } from './base';
 
 const ROWS: [string, string, string][] = [
   ['向きを決める', 'マウス', '左スティック'],
@@ -61,10 +62,10 @@ function touchGuide() {
 
 const tips = (list: string[]) => h('ul', { class: 'tips' }, ...list.map((text) => h('li', { text })));
 
-export class ControlsScreen extends ExtrasBase {
+export class ControlsScreen extends FlybyBacked {
   readonly el: HTMLElement;
   constructor(app: App) {
-    super(app);
+    super(app, 'extras');
     const pc = HAS_MOUSE;
     this.el = panelScreen(app, 'extras/controls', {
       body: [
@@ -83,7 +84,7 @@ export class ControlsScreen extends ExtrasBase {
         ]),
         h('h2', { text: '敵が2機以上のとき' }),
         tips([
-          '戦闘準備で、敵の数を3機まで選べます。照準の補助、ミサイルの捕捉、ULT は、狙っている敵に効きます。弾は、どの敵にも当たります。',
+          '「戦闘」の画面で、敵の数を3機まで選べます。照準の補助、ミサイルの捕捉、ULT は、狙っている敵に効きます。弾は、どの敵にも当たります。',
           `狙っている敵には、枠か、距離の付いた矢印が出ます。ほかの敵の印は、小さく出ます。${pc ? 'R を短く押すかホイールを回す' : '「切替」を短く押す'}と、狙う敵が替わります。別の敵に照準を合わせ続けても替わります。`,
           `敵は入れ替わりながら攻めてきます。「別の敵が後ろにいる」と出たら、追うのをやめて急旋回します。このとき${pc ? '切り替える' : '「切替」を押す'}と、後ろの敵をすぐに狙えます。`,
           '麻痺網、刻止め、幻影、祝福の「呪い」は、すべての敵に効きます。全弾斉射は、届く敵に振り分けられます。閃光砲と超化の「光弾」は、並んだ敵にまとめて当たります。',
@@ -117,11 +118,16 @@ export class ControlsScreen extends ExtrasBase {
         ]),
         h('h2', { text: '空域の環境' }),
         tips([
-          '空域によって、機体に影響が出ます。戦闘準備で、空域を選ぶと説明が出ます。',
+          '空域によって、機体に影響が出ます。「戦闘」の画面で空域を選ぶと、説明が出ます。',
           '白昼の雲海: 雲の中では、敵も味方も相手を捕捉できません。追ってくるミサイルも、雲に飛び込むと振り切れます。',
           '夕凪の石柱群: 太陽を背にすると、敵は捕捉に手間取り、狙いも甘くなります。敵が太陽の側にいると、こちらの捕捉が遅くなります。',
           '極夜の氷海: 飛んでいるうちに機体に氷が付き、曲がりにくく、捕捉も遅くなります。加速すると溶けます。寒さのおかげで、機銃は熱くなりにくくなります。',
           '灼熱の溶岩湖: 熱で、耐久が少しずつ減ります(残り4分の1で止まります)。低く飛ぶほど早く減ります。そのかわり、ULT と加速が早くたまります。',
+        ]),
+        h('h2', { text: '機体のレベル' }),
+        tips([
+          '出撃でかせいだお金で、機体をレベルVまで上げられます。格納庫のカスタムで機体を選び、上げたいレベルを押すと、伸び方を見てから決められます。',
+          `1つ上がるごとに、${growthText()}。上げた機体は、3機のどれに付けても同じように強くなります。母艦の砲座の威力は変わりません。`,
         ]),
         h('h2', { text: 'ULT(必殺技)' }),
         tips([
@@ -149,6 +155,8 @@ export class ControlsScreen extends ExtrasBase {
           'ゲートの中央を通ると、報酬が増えます。',
           '宙返りをしたいときは、ゲーム設定で操縦を「手動」にします。',
         ]),
+        h('h2', { text: 'セーブ' }),
+        tips(['セーブは、ブラウザの中に残ります。しばらく開かないと消えることがあるので、ときどき、ゲーム設定の「セーブデータ」から書き出してください。書き出したものは、別のスマホや PC でも読み込めます。']),
       ],
     }).el;
   }

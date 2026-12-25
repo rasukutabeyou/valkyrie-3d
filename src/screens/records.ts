@@ -4,12 +4,12 @@ import { OPPONENTS } from '../data/opponents';
 import { STAGES } from '../data/stages';
 import { fmt, fmtTime, h, panelScreen } from '../ui/dom';
 import { bestText, fleetRows } from '../ui/fleet';
-import { ExtrasBase } from './extras';
+import { FlybyBacked } from './base';
 
-export class RecordsScreen extends ExtrasBase {
+export class RecordsScreen extends FlybyBacked {
   readonly el: HTMLElement;
   constructor(app: App) {
-    super(app);
+    super(app, 'extras');
     const fleets = fleetRows(save.data.fleets);
     this.el = panelScreen(app, 'extras/records', {
       body: [
