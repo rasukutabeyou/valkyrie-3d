@@ -56,7 +56,7 @@ export class DataScreen extends FlybyBacked {
         h('button', { class: 'btn', text: 'ファイルに保存', onclick: () => void this.toFile() }),
         h('button', { class: 'btn quiet', text: '文字列をコピー', onclick: () => void this.toText() })),
       this.told, this.raw,
-      h('p', { class: 'lead', text: 'ブラウザの中のセーブは、しばらく開かないと消えることがあります。ときどき書き出して、別の場所に残してください。' }),
+      h('p', { class: 'lead', text: 'ブラウザの中のセーブは、しばらく開かないと消えることがあります。ときどき書き出して、' + (TOUCH ? 'スマホの「ファイル」など、' : '') + '別の場所に残してください。' }),
       h('h2', { text: '読み込む' }),
       h('p', { class: 'lead', text: '中身を見比べてから、入れ替えます。' }),
       h('button', { class: 'btn wide', text: 'ファイルを選ぶ', onclick: () => { app.audio.confirm(); file.click(); } }), file, this.paste, this.wrong,
@@ -145,7 +145,8 @@ export class DataScreen extends FlybyBacked {
     if (!next) return;
     if (!replaceSave(next)) {
       app.audio.deny();
-      this.check.append(h('p', { class: 'told bad', text: 'いまのセーブを残せなかったので、入れ替えませんでした。ブラウザに、保存する空きがあるかを確かめてください。' }));
+      this.check.replaceChildren(h('p', { class: 'told bad', text: 'いまのセーブを残せなかったので、入れ替えませんでした。ブラウザに、保存する空きがあるかを確かめてください。' }));
+      this.go.hidden = true;
       return;
     }
     app.applySettings();
