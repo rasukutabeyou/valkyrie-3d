@@ -1,5 +1,5 @@
 import { LEVELS, OPS, PLANES, type LevelId, type OpId } from './fleet';
-import { DEFAULT_LOADOUT, findPart, modsOf, PARTS, SLOTS, partById, type Loadout, type PartDef } from './parts';
+import { DEFAULT_LOADOUT, findPart, levelOf, MAX_LEVEL, modsOf, PARTS, SLOTS, partById, upgradeCost, type Levels, type Loadout, type PartDef } from './parts';
 import { SUPPLIES, type SupplyId } from './supplies';
 
 export type Quality = 'low' | 'mid' | 'high';
@@ -79,8 +79,10 @@ export interface SaveData {
   plane: number;
   /** ULT ごとに、最後に選んだ改造 */
   mods: Record<string, string>;
-  /** 「全パーツを試す」を入れる前の装備と改造。切ったときに、ここへ戻す */
-  kept: (Pick<SaveData, 'loadout' | 'mods'> & { planes?: Loadout[] }) | null;
+  /** 機体の形ごとのレベル。1 のものは書かない */
+  levels: Levels;
+  /** 「全パーツを試す」を入れる前の装備と改造、機体のレベル。切ったときに、ここへ戻す */
+  kept: (Pick<SaveData, 'loadout' | 'mods'> & { planes?: Loadout[]; levels?: Levels }) | null;
   supplies: Record<SupplyId, number>;
   settings: Settings;
   records: Record<string, StageRecord>;
@@ -116,6 +118,7 @@ export const defaultSave = (): SaveData => share({
   planes: PLANES.map(() => ({ ...DEFAULT_LOADOUT })),
   plane: 0,
   mods: {},
+  levels: {},
   kept: null,
   supplies: { smoke: 2, booster: 1 },
   settings: { assist: true, invertPitch: false, sensitivity: 1, bank: 35, aimAssist: 1, aimSens: 0.4, mouse: true, mouseSens: 1, quality: coarse ? 'low' : 'high', fov: 62, tilt: 0.3, speedFx: 0.8, master: 0.7, engine: 0.7, effects: 0.8, padSize: 1, padAlpha: 0.8, stickFloat: true, lefty: false, unlockAll: false },
@@ -130,6 +133,17 @@ export const defaultSave = (): SaveData => share({
   fleetLevel: 1,
   fleets: {},
 });
+
+const BODIES = PARTS.filter((p) => p.slot === 'body');
+/** 機体のレベル。持っている(または全部使える)機体の、2〜5だけを拾う */
+const readLevels = (from: unknown, ok: (id: string) => boolean): Levels => {
+  const out: Levels = {};
+  for (const { id } of BODIES) {
+    const n = (from as Levels | undefined)?.[id];
+    if (typeof n === 'number' && Number.isInteger(n) && n > 1 && ok(id)) out[id] = Math.min(MAX_LEVEL, n);
+  }
+  return out;
+};
 
 /** 別の装備に差し替えた、古い id と新しい id。買った人の持ち物と選んだものを、そのまま引き継ぐ */
 const RENAMED: [string, string][] = [['stealth-mend', 'stealth-swift']];
@@ -170,9 +184,11 @@ export function parseSave(raw: string | null): SaveData {
     if ([0, 1, 2].includes(s.plane!)) d.plane = s.plane!;
     d.planes = three(s, d.loadout, d.settings.unlockAll);
     share(d);
+    const own = (id: string) => d.owned.includes(id);
+    d.levels = readLevels(s.levels, (id) => d.settings.unlockAll || own(id));
     if (d.settings.unlockAll && s.kept) {
       const was = read(s.kept, false);
-      d.kept = { ...was, planes: three(s.kept, was.loadout, false) };
+      d.kept = { ...was, planes: three(s.kept, was.loadout, false), levels: readLevels(s.kept.levels, own) };
     }
     if (s.records && typeof s.records === 'object') {
       d.records = s.records;
@@ -235,13 +251,14 @@ class SaveStore {
     d.loadout = d.planes[i];
     this.commit();
   }
-  /** 「全パーツを試す」の切り替え。切ると、買っていない装備だけが、入れる前のものに戻る */
+  /** 「全パーツを試す」の切り替え。切ると、買っていない装備だけが、入れる前のものに戻る。機体のレベルも、入れる前に戻る */
   tryAll(on: boolean) {
     const d = this.data, { mods } = d;
-    if (on && !d.settings.unlockAll) d.kept = { loadout: { ...d.loadout }, mods: { ...mods }, planes: d.planes.map((l) => ({ ...l })) };
+    if (on && !d.settings.unlockAll) d.kept = { loadout: { ...d.loadout }, mods: { ...mods }, planes: d.planes.map((l) => ({ ...l })), levels: { ...d.levels } };
     d.settings.unlockAll = on;
     if (!on) {
-      const was = d.kept ?? { loadout: DEFAULT_LOADOUT, mods: {} };
+      const was: NonNullable<SaveData['kept']> = d.kept ?? { loadout: DEFAULT_LOADOUT, mods: {} };
+      d.levels = { ...was.levels };
       for (const [ult, mod] of Object.entries(mods)) if (!this.owns(mod)) {
         if (was.mods[ult]) mods[ult] = was.mods[ult];
         else delete mods[ult];
@@ -262,6 +279,27 @@ class SaveStore {
     if (this.data.owned.includes(id) || this.data.credits < p.price || (p.of && !this.data.owned.includes(p.of))) return false;
     this.data.credits -= p.price;
     this.data.owned.push(id);
+    this.commit();
+    return true;
+  }
+  /** 機体のレベル */
+  levelOf(body: string) {
+    return levelOf(this.data.levels, body);
+  }
+  /** いまのレベルから to まで上げる値段。間のレベルのぶんも足す */
+  raiseCost(body: string, to: number) {
+    let sum = 0;
+    for (let n = this.levelOf(body); n < to; n++) sum += upgradeCost(partById(body), n);
+    return sum;
+  }
+  /** 機体のレベルを to まで上げる。「全パーツを試す」の間は、ただで、下げることもできる */
+  raise(body: string, to: number): boolean {
+    const d = this.data, free = d.settings.unlockAll, cost = free ? 0 : this.raiseCost(body, to);
+    if (!Number.isInteger(to) || to < 1 || to > MAX_LEVEL || to === this.levelOf(body)) return false;
+    if (!free && (to < this.levelOf(body) || !d.owned.includes(body) || d.credits < cost)) return false;
+    d.credits -= cost;
+    if (to > 1) d.levels[body] = to;
+    else delete d.levels[body];
     this.commit();
     return true;
   }

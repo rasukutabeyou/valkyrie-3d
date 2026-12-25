@@ -1,9 +1,9 @@
 import type { Action } from '../app/input';
 import { PLANES } from '../data/fleet';
-import { partById, type Loadout } from '../data/parts';
+import type { Loadout } from '../data/parts';
 import { h, watch } from './dom';
 import { repairView } from './fleet';
-import { armsList, planeArt } from './planes';
+import { armsList, bodyName, planeArt } from './planes';
 
 /** 出た瞬間に、操縦していた指で選んでしまわないようにする(ミリ秒) */
 const GUARD = 380;
@@ -23,7 +23,7 @@ export function planeBoard(o: {
     const left = h('strong', { class: 'num' }), note = h('small');
     // 直っているか分からないうちは、押せないようにしておく
     const el = h('button', { onclick: () => pick(i), disabled: true },
-      h('span', { class: 'name' }, h('b', { text: PLANES[i] }), h('span', { text: partById(l.body).name })),
+      h('span', { class: 'name' }, h('b', { text: PLANES[i] }), h('span', { text: bodyName(l) })),
       h('span', { class: 'shape' }, planeArt(l), h('span', { class: 'wait' }, left, '秒で直る')),
       armsList(l), note, keys && h('kbd', { text: `${i + 1}` }));
     return {

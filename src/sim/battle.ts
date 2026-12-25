@@ -4,7 +4,7 @@ import { GRADES, partDef, strikerOf, torpedoOf, type Grade, type Wave } from '..
 import { STD_GUN } from '../data/guns';
 import { STD_MISSILE } from '../data/missiles';
 import type { OpponentDef } from '../data/opponents';
-import { BASE_STATS, computeBuild, type Build, type Loadout } from '../data/parts';
+import { BASE_STATS, computeBuild, type Build, type Levels, type Loadout } from '../data/parts';
 import type { StageDef } from '../data/stages';
 import { Aircraft } from './aircraft';
 import type { Duel, DuelEvent } from './duel';
@@ -113,10 +113,10 @@ export class Battle {
   private last = false;
   private readonly v = new Vector3();
 
-  /** loadouts: 3機ぶんの装備  at: はじめに乗る機体 */
-  constructor(readonly op: OpId, readonly level: LevelId, loadouts: Loadout[], public at = 0) {
+  /** loadouts: 3機ぶんの装備  at: はじめに乗る機体  levels: 機体のレベル */
+  constructor(readonly op: OpId, readonly level: LevelId, loadouts: Loadout[], public at = 0, levels: Levels = {}) {
     this.grade = GRADES[level];
-    this.planes = loadouts.map((loadout) => ({ loadout: { ...loadout }, build: computeBuild(loadout), repair: 0, lost: 0 }));
+    this.planes = loadouts.map((loadout) => ({ loadout: { ...loadout }, build: computeBuild(loadout, levels), repair: 0, lost: 0 }));
     const craft = new Aircraft({ ...BASE_STATS });
     craft.place(V(0, 14 * SCALE.own, 0), 0, 0, 0);
     this.ship = new Fighter('player', craft, STD_GUN, STD_MISSILE, { ...BASE_STATS, hp: SHIP_HP, flares: 0 }, 'std', OWN_HULL);

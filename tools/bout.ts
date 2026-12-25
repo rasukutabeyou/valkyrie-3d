@@ -1,5 +1,5 @@
 import type { OpponentDef } from '../src/data/opponents';
-import { computeBuild, DEFAULT_LOADOUT, type Loadout } from '../src/data/parts';
+import { computeBuild, DEFAULT_LOADOUT, type Levels, type Loadout } from '../src/data/parts';
 import { STAGES } from '../src/data/stages';
 import { neutralInput } from '../src/sim/aircraft';
 import { FlightSession } from '../src/sim/session';
@@ -10,6 +10,9 @@ const DT = 1 / 60;
 export const LIMIT = 240;
 /** ひととおり買いそろえた人の装備 */
 export const GOOD: Partial<Loadout> = { engine: 'eng-high', wing: 'wing-canard', tank: 'tank-cooler', gun: 'gun-heavy', missile: 'msl-std', ult: 'ult-emp', mod: 'emp-std' };
+
+/** どの形の機体も、同じレベルにする */
+export const allAt = (level: number): Levels => ({ 'body-std': level, 'body-swallow': level, 'body-eagle': level });
 
 export interface Bout {
   outcome: 'win' | 'lose' | 'trade' | 'none';
@@ -39,8 +42,8 @@ export interface Bout {
   kills: number;
 }
 
-export function bout(opp: OpponentDef | OpponentDef[], skill: Skill, seed: number, device: Device = 'keys', stage = STAGES[seed % STAGES.length], loadout: Partial<Loadout> = {}): Bout {
-  const s = new FlightSession(stage, computeBuild({ ...DEFAULT_LOADOUT, ...loadout }), { assist: true, sensitivity: 1, aimAssist: 1 }, { smoke: 0, booster: 0 }, opp, seed);
+export function bout(opp: OpponentDef | OpponentDef[], skill: Skill, seed: number, device: Device = 'keys', stage = STAGES[seed % STAGES.length], loadout: Partial<Loadout> = {}, level = 1): Bout {
+  const s = new FlightSession(stage, computeBuild({ ...DEFAULT_LOADOUT, ...loadout }, allAt(level)), { assist: true, sensitivity: 1, aimAssist: 1 }, { smoke: 0, booster: 0 }, opp, seed);
   // 本番と同じく、カタパルトから始める
   s.launch();
   while (s.phase !== 'flight') s.update(neutralInput(), DT);

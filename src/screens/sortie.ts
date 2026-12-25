@@ -11,7 +11,7 @@ import { EVERY } from '../sim/gauntlet';
 import { arrowFocus, fmt, fmtTime, h, panelScreen, segmented } from '../ui/dom';
 import { bestText, gearNote } from '../ui/fleet';
 import { stageMap } from '../ui/map';
-import { armsList, planeArt } from '../ui/planes';
+import { armsList, bodyName, planeArt } from '../ui/planes';
 import { stageArt } from '../ui/stage-art';
 import { OverviewBackdrop } from './backdrop';
 import { customAt } from './custom';
@@ -183,7 +183,7 @@ export class SortieScreen implements Screen {
       h('button', { class: 'pick', attrs: { 'aria-pressed': String(i === d.plane) }, onclick: () => {
         ride(i);
         redo('最初に乗る機体');
-      } }, h('span', { class: 'name' }, h('b', { text: PLANES[i] }), h('span', { text: partById(l.body).name })), planeArt(l), armsList(l)),
+      } }, h('span', { class: 'name' }, h('b', { text: PLANES[i] }), h('span', { text: bodyName(l) })), planeArt(l), armsList(l)),
       h('button', { class: 'btn quiet', text: '装備を替える', attrs: { 'aria-label': `${PLANES[i]}の装備を替える` }, onclick: () => {
         ride(i);
         customAt.from = { path: 'sortie', scroll: this.body.scrollTop };

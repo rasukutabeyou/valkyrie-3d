@@ -11,6 +11,6 @@ export interface SupplyDef {
 }
 
 export const SUPPLIES: SupplyDef[] = [
-  { id: 'smoke', name: '発煙剤', desc: '10秒間、機体の後ろに煙を引く。使用中のゲート通過は報酬2割増し。', key: '1', price: 80, max: 9 },
-  { id: 'booster', name: '補助ブースター', desc: 'アフターバーナーの残量を即座に全回復する。', key: '2', price: 150, max: 5 },
+  { id: 'smoke', name: '発煙剤', desc: '10秒間、機体の後ろに煙を引く。使用中のゲート通過は報酬2割増し。', key: '1', price: 160, max: 9 },
+  { id: 'booster', name: '補助ブースター', desc: 'アフターバーナーの残量を即座に全回復する。', key: '2', price: 300, max: 5 },
 ];

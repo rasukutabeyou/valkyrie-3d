@@ -3,7 +3,7 @@ import { PLANES } from '../data/fleet';
 import { computeBuild, partById, SLOTS, statsFor, type PartSlot } from '../data/parts';
 import { save } from '../data/save';
 import { arrowFocus, childMenu, foldable, h, panelScreen, statBars } from '../ui/dom';
-import { planeTabs } from '../ui/planes';
+import { bodyName, planeTabs } from '../ui/planes';
 import { ultStats } from '../ui/ult-stats';
 import { HangarBacked } from './base';
 import { customAt } from './custom';
@@ -26,8 +26,8 @@ export class HangarMenuScreen extends HangarBacked {
   }
 
   private build() {
-    const { loadout: l, plane } = save.data, b = computeBuild(l);
-    const name = (s: PartSlot) => partById(l[s]).name;
+    const { loadout: l, plane } = save.data, b = computeBuild(l, save.data.levels);
+    const name = (s: PartSlot) => (s === 'body' ? bodyName(l) : partById(l[s]).name);
     /** 押すと、その項目のカスタムを開く */
     const tile = (id: PartSlot, label: string) => h('button', { class: 'tile', onclick: () => {
       customAt.slot = id === 'mod' ? 'ult' : id;
@@ -39,7 +39,7 @@ export class HangarMenuScreen extends HangarBacked {
       h('h2', { text: `${PLANES[plane]}の構成(押すと付け替え)` }),
       h('div', { class: 'tiles' }, ...SLOTS.flatMap((s) => [tile(s.id, s.name), ...(s.id === 'ult' ? [tile('mod', 'ULT の改造')] : [])])),
       h('p', { class: 'lead', text: 'パーツは、1つ買えば3機とも付けられます。' }),
-      ...group('飛行', statsFor('body', b)),
+      ...group('飛行', statsFor('engine', b)),
       ...group(`機関銃: ${name('gun')}`, statsFor('gun', b)),
       ...group(`ミサイル: ${name('missile')}`, statsFor('missile', b)),
       ...group(`ULT: ${name('ult')}(${name('mod')})`, ultStats(l.ult, l.mod)),
