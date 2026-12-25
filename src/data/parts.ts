@@ -278,7 +278,7 @@ export function statsFor(slot: PartSlot, b: Build): Stat[] {
   ];
   const kt = (a: number) => Math.sqrt(a / (s.drag * s.fastDrag)) * 1.944;
   return [
-    st('耐久', s.hp / s.armor, '', 200), st('最高速', kt(s.abThrust), 'kt', 1650), st('加速', s.abThrust / 9.8, 'G', 16.5, 1),
+    st('耐久', s.hp / s.armor, '', 220), st('最高速', kt(s.abThrust), 'kt', 1650), st('加速', s.abThrust / 9.8, 'G', 17, 1),
     // 機体では、レベルで伸びる威力を見せる。ほかの項目では、威力は変わらない
     st('旋回', s.pitchRate * 57.3, '°/s', 135), slot === 'body' ? st('威力', s.force * 100, '%', 130) : st('ロール', s.rollRate * 57.3, '°/s', 480), st('AB持続', s.abSeconds, '秒', 13, 1),
   ];

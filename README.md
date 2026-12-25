@@ -81,6 +81,7 @@ npm run build          # Web サーバーに置く公開用一式を dist/ に�
   - 絵は `src/render/war.ts` がまとめる。敵艦の形は `enemy-ship*.ts`、火、煙、沈没、対艦ミサイルは `fx/ship-fx.ts`。
   - 3機ぶんの装備は `save.data.planes`。`save.data.loadout` は、選んでいる機体(`plane`)の装備と同じもの。
 - ボスの ULT: 性能と避け方の案内は `src/data/foe-ults.ts`、動きは `src/sim/foe-ult.ts`。見た目は自機の ULT と共通(`ult-fx.ts` が、使う側と相手を入れ替えて描く)。
+- 機体のレベル: 伸び方は `src/data/parts.ts` の `GROWTH`、上げる値段は `upgradeCost`(元の機体の値段から倍ずつ。無料の標準機は `worth`)。強さは、`tools/bout.ts` などの `level` を変えて測る。旋回は、少し上げるだけで勝率が大きく変わる。
 - 装備を足す: `src/data/parts.ts` に1件追加すると、カスタムと備品調達に並ぶ。
   - 機関銃とミサイルは、同じ id で `src/data/guns.ts` / `missiles.ts` に性能も書く。
   - ULT は `src/data/ults.ts` に書く(改造も同じ場所)。動きは `src/sim/ult.ts`。新しい種類なら `UltKind`(`src/sim/arms.ts`)と、見た目(`src/render/ult-fx.ts`)も足す。

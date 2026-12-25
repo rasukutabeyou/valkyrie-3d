@@ -1,5 +1,6 @@
 import { HAS_MOUSE, type App } from '../app/app';
 import { save } from '../data/save';
+import { growthText } from '../data/parts';
 import { ultSpec } from '../data/ults';
 import { h, panelScreen } from '../ui/dom';
 import { icon, type IconId } from '../ui/icons';
@@ -122,6 +123,11 @@ export class ControlsScreen extends ExtrasBase {
           '夕凪の石柱群: 太陽を背にすると、敵は捕捉に手間取り、狙いも甘くなります。敵が太陽の側にいると、こちらの捕捉が遅くなります。',
           '極夜の氷海: 飛んでいるうちに機体に氷が付き、曲がりにくく、捕捉も遅くなります。加速すると溶けます。寒さのおかげで、機銃は熱くなりにくくなります。',
           '灼熱の溶岩湖: 熱で、耐久が少しずつ減ります(残り4分の1で止まります)。低く飛ぶほど早く減ります。そのかわり、ULT と加速が早くたまります。',
+        ]),
+        h('h2', { text: '機体のレベル' }),
+        tips([
+          '出撃でかせいだお金で、機体をレベルVまで上げられます。格納庫のカスタムで機体を選び、上げたいレベルを押すと、伸び方を見てから決められます。',
+          `1つ上がるごとに、${growthText()}。上げた機体は、3機のどれに付けても同じように強くなります。母艦の砲座の威力は変わりません。`,
         ]),
         h('h2', { text: 'ULT(必殺技)' }),
         tips([
