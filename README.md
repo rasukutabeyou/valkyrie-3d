@@ -4,9 +4,13 @@
 
 ## 遊ぶ
 
-**`VALKYRIE.html` をブラウザで開く。** これ1枚で動き、別の PC にコピーしてもよい。
+公開版: https://rasukutabeyou.github.io/valkyrie-3d/
+
+手元で遊ぶなら、**`VALKYRIE.html` をブラウザで開く**(`npm run build:single` で作る)。これ1枚で動き、別の PC にコピーしてもよい。
 
 直下の `index.html` と `dist/index.html` は開発・公開用の部品で、直接開いても動かない(開くと `VALKYRIE.html` へ移る)。
+
+セーブは、開いた場所(URL やファイル)ごとに、ブラウザの中に残る。別の場所へ移すときは、ゲーム設定の「セーブデータ」で書き出して、移した先で読み込む。
 
 ## 開発する
 
@@ -27,6 +31,15 @@ npm run build:single   # VALKYRIE.html を作り直す
 npm run build          # Web サーバーに置く公開用一式を dist/ に出力
 ```
 
+## 公開する
+
+`main` に push すると、GitHub Actions(`.github/workflows/pages.yml`)が `npm run build` をして、GitHub Pages に公開する。1〜2分かかる。進みぐあいと失敗のわけは、リポジトリの Actions タブに出る。
+
+- はじめに1度だけ、リポジトリの Settings → Pages → Build and deployment の Source を「GitHub Actions」にする。
+- 自動では型の検査だけをする。`npm test` は、push の前に手元で通しておく。
+- 置き場所は `/valkyrie-3d/` の下になる。ファイルへの道は、すべて相対(`vite.config.ts` の `base: './'`)にしておく。
+- 版の番号は `package.json` の `version`。「このゲームについて」と、書き出したセーブに出る。
+
 ## 画面の階層
 
 `src/app/routes.ts` の一覧がそのまま親子関係と URL になる(`hangar/custom` の親は `hangar`)。
@@ -39,6 +52,7 @@ npm run build          # Web サーバーに置く公開用一式を dist/ に�
 ├ 戦闘     sortie(空中戦 / 連戦 / 母艦戦 / コース飛行、空域、相手、敵の数、作戦と難しさ、3機の装備)
 │  └ 発艦 sortie/launch → 飛行 sortie/flight → 結果 sortie/result
 ├ ゲーム設定 settings
+│  └ セーブ settings/data(書き出し、読み込み、直前のセーブに戻す)
 └ その他 extras
    ├ 操作ガイド extras/controls
    ├ 飛行記録 extras/records
@@ -82,6 +96,7 @@ npm run build          # Web サーバーに置く公開用一式を dist/ に�
   - 3機ぶんの装備は `save.data.planes`。`save.data.loadout` は、選んでいる機体(`plane`)の装備と同じもの。
 - ボスの ULT: 性能と避け方の案内は `src/data/foe-ults.ts`、動きは `src/sim/foe-ult.ts`。見た目は自機の ULT と共通(`ult-fx.ts` が、使う側と相手を入れ替えて描く)。
 - 機体のレベル: 伸び方は `src/data/parts.ts` の `GROWTH`、上げる値段は `upgradeCost`(元の機体の値段から倍ずつ。無料の標準機は `worth`)。強さは、`tools/bout.ts` などの `level` を変えて測る。旋回は、少し上げるだけで勝率が大きく変わる。
+- セーブの項目を足す: `src/data/save.ts` の `SaveData`、`defaultSave`、`parseSave`(知っている項目だけを拾う)。書き出したファイルの形と、入れ替える前のセーブは `src/data/backup.ts`、共有メニューやダウンロード、書き出しを勧める帯は `src/ui/backup.ts`。いつ勧めるかは `SaveStore` の `advance`。
 - 装備を足す: `src/data/parts.ts` に1件追加すると、カスタムと備品調達に並ぶ。
   - 機関銃とミサイルは、同じ id で `src/data/guns.ts` / `missiles.ts` に性能も書く。
   - ULT は `src/data/ults.ts` に書く(改造も同じ場所)。動きは `src/sim/ult.ts`。新しい種類なら `UltKind`(`src/sim/arms.ts`)と、見た目(`src/render/ult-fx.ts`)も足す。
