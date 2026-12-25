@@ -93,7 +93,7 @@ export const TARGET: OpponentDef = {
   reward: 0,
 };
 
-/** ここに1件足すと、戦闘準備の相手一覧に並ぶ */
+/** ここに1件足すと、「戦闘」の画面の相手一覧に並ぶ */
 export const OPPONENTS: OpponentDef[] = [
   {
     id: 'lark', name: 'ラーク', rank: '訓練生', level: 1,
@@ -195,7 +195,7 @@ export const BOSSES: OpponentDef[] = [
   boss({ id: 'phoenix', name: 'フェニックス', rank: '不死鳥', desc: '炎の鳥となって突っ込んでくる。', hp: 560, power: 1.35, agility: 1.12, loadout: { body: 'body-swallow', engine: 'eng-vec', livery: 'liv-crimson' }, ults: [FOE_ULTS.bird] }),
 ];
 
-/** 戦闘準備で選べる相手。先頭は練習用の的 */
+/** 「戦闘」の画面で選べる相手。先頭は練習用の的 */
 export const CHOICES: OpponentDef[] = [TARGET, ...OPPONENTS];
 
 /** 同じ相手を n 機にする。1機のときと同じ強さのままだと手に負えないので、数が増えるほど、1機ずつの耐久と機銃を弱める */

@@ -24,7 +24,7 @@ export const ROUTES: Record<string, ScreenDef> = {
   'hangar/custom': { title: 'カスタム', desc: 'パーツを見比べて、付け替える', create: (a) => new CustomScreen(a) },
   'hangar/supply': { title: '備品調達', desc: 'パーツと消耗品を買う', create: (a) => new SupplyScreen(a) },
 
-  sortie: { title: '戦闘準備', desc: '任務と相手を選んで出撃する', create: (a) => new SortieScreen(a) },
+  sortie: { title: '戦闘', desc: '任務と相手を選んで出撃する', create: (a) => new SortieScreen(a) },
   'sortie/launch': { title: '発艦', menu: false, create: (a) => new LaunchScreen(a) },
   'sortie/flight': { title: '飛行', menu: false, create: (a) => new FlightScreen(a) },
   'sortie/result': { title: '結果', menu: false, create: (a) => new ResultScreen(a) },

@@ -36,7 +36,7 @@ npm run build          # Web サーバーに置く公開用一式を dist/ に�
 ├ 格納庫 hangar
 │  ├ カスタム hangar/custom
 │  └ 備品調達 hangar/supply
-├ 戦闘準備 sortie(空中戦 / 連戦 / 母艦戦 / コース飛行、空域、相手、敵の数、作戦と難しさ、3機の装備)
+├ 戦闘     sortie(空中戦 / 連戦 / 母艦戦 / コース飛行、空域、相手、敵の数、作戦と難しさ、3機の装備)
 │  └ 発艦 sortie/launch → 飛行 sortie/flight → 結果 sortie/result
 ├ ゲーム設定 settings
 └ その他 extras

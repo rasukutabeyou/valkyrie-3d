@@ -15,7 +15,7 @@ export class HangarMenuScreen extends HangarBacked {
     const menu = childMenu(app, 'hangar', 'menu two');
     const p = panelScreen(app, 'hangar', {
       body: [menu],
-      footer: [h('button', { class: 'btn', text: '戦闘準備へ', onclick: () => { app.audio.confirm(); void app.go('sortie'); } })],
+      footer: [h('button', { class: 'btn', text: '戦闘へ', onclick: () => { app.audio.confirm(); void app.go('sortie'); } })],
     });
     /** 選んでいる機体の構成を書く */
     const paint = () => p.body.replaceChildren(menu, ...this.build());

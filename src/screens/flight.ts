@@ -101,7 +101,7 @@ export class FlightScreen implements Screen {
         btn('飛行を続ける', () => this.setPause(false), 'btn go'),
         btn('発艦からやり直す', () => { app.audio.confirm(); void app.go('sortie/launch'); }),
         btn('帰投して精算する', () => this.finish()),
-        btn('精算せず戦闘準備へ戻る', () => { app.audio.back(); app.session = null; void app.go('sortie'); })),
+        btn('精算せず「戦闘」の画面へ戻る', () => { app.audio.back(); app.session = null; void app.go('sortie'); })),
       // 感度は、飛びながら試して決めるものなので、ここでも変えられるようにする
       h('div', {}, h('h2', { text: '感度と照準' }), ...aimRows(app, !!foeOf(app)),
         ...(this.touch ? [h('h2', { text: '操作ボタン' }), touchRows(app, () => this.arrange())] : []))));

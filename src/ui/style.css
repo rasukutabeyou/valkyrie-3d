@@ -216,7 +216,7 @@ input[type="range"] { flex: 1; min-width: 0; appearance: none; height: 28px; bac
 input[type="range"]::-webkit-slider-thumb { appearance: none; width: 14px; height: 26px; background: var(--ink); border: 0; border-radius: 0; }
 input[type="range"]::-moz-range-thumb { width: 14px; height: 26px; background: var(--ink); border: 0; border-radius: 0; }
 
-/* ---- 戦闘準備 ---- */
+/* ---- 戦闘(出撃の準備) ---- */
 .stages { display: grid; gap: 2px; }
 .stages button { display: flex; align-items: baseline; gap: 14px; padding: 12px 14px; background: var(--paper-2); }
 .stages .num { font-size: 19px; font-weight: 600; width: 46px; }
